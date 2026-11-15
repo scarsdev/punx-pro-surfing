@@ -5,16 +5,20 @@
  * it and is drained out toward the wave, and that water ends up in a thicker,
  * heavier lip. Art-directed values, not a fluid solver.
  */
-import {BREAK_ORIGIN,type BreakId,type BreakProfile} from './break-profile';
+import {BREAK_ORIGIN,breakVariant,type BreakId,type BreakProfile} from './break-profile';
 import {reefInside,reefSlope,sampleReef} from './reef-topography';
+import {suckShelf,suckShelfAlong,suckShelfHeight} from './suck-shelf';
 const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
 
 /** 0-1 per break: how hard the reef sucks. The order follows the user's
  * reference list (heaviest first); Pipeline and Cloudbreak sit just under
  * Teahupoʻo (user call); sand and cobble breaks barely draw. */
 export const REEF_DRAW:Readonly<Record<BreakId,number>>={
- teahupoo:1,cloudbreak:.92,nias:.72,pipeline:.95,'skeleton-bay':.62,hts:.62,temae:.66,
- 'desert-point':0,'g-land':.36,macaronis:.32,beran:.7,snapper:.34,sunset:0,waimea:0,jbay:0,duranbah:0,lowers:0,
+ teahupoo:1,cloudbreak:.92,nias:.9,pipeline:.95,'skeleton-bay':.62,hts:.62,temae:.66,
+ 'desert-point':0,'g-land':.36,macaronis:.32,beran:.7,snapper:.34,
+ // Angourie: the set comes out of deep water onto the Ledge and sucks it dry (the user: "the wave jacks up into a huge
+ // takeoff barrel at the ledge"), near Pipeline's draw.
+ angourie:.8,sunset:0,waimea:0,jbay:0,duranbah:0,lowers:0,
 };
 
 /** 0-1 per break: how far the back of the wave carries the lip's height.
@@ -22,7 +26,7 @@ export const REEF_DRAW:Readonly<Record<BreakId,number>>={
  * stays up near its height and falls away slowly (user note and Surfline's
  * Teahupoʻo diagram: the face is 2-3 times the back). */
 // (Beran: a heavy wave's mass behind its thick crest, not a thin ridge: the user, Oct 2026, "theirs looks fierce".)
-export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'skeleton-bay':1,nias:1,temae:.85,cloudbreak:.45,beran:.85};
+export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'skeleton-bay':1,nias:1,temae:.85,cloudbreak:.45,beran:.85,angourie:.8};
 /** A full back leaves the crown level for PLATEAU metres, then falls away
  * steadily to meet the sea at the wave sheet's edge REACH metres behind (an
  * ordinary wave reaches sea level within 15 m). No level apron and no step
@@ -42,6 +46,12 @@ export const reefBackFullness=(profile:BreakProfile|undefined)=>profile?REEF_BAC
  * instead of ending within a couple of metres of the curl (user note). */
 export const REEF_LIP_LEAD:Readonly<Partial<Record<BreakId,number>>>={teahupoo:50,'skeleton-bay':50};
 export const reefLipLead=(profile:BreakProfile|undefined)=>profile?REEF_LIP_LEAD[profile.id]??16:16;
+/** Where the throw itself (the lip reaching out and pitching) builds over a shorter lead than REEF_LIP_LEAD: the face
+ * still stands up steep down the long lead, but the lip only pitches near the curl, thick from the start (wave.ts
+ * HEAVY_LIP). Teahupoʻo (the user, Oct 29 2026, of its lip over 50 m: "It shouldnt throw from so far on the shoulder";
+ * their clips and the CFD of a plunging lip: it pitches out within a few metres of the curl). */
+export const REEF_THROW_LEAD:Readonly<Partial<Record<BreakId,number>>>={teahupoo:16};
+export const reefThrowLead=(profile:BreakProfile|undefined)=>profile?REEF_THROW_LEAD[profile.id]??reefLipLead(profile):16;
 
 /** Trough depth below sea level at full draw, as a share of the local wave height. */
 export const REEF_DRAW_DEPTH=.42;
@@ -51,15 +61,34 @@ export const REEF_DRAW_DEPTH=.42;
  * slope's outer edge runs at the reef's angle, not along the swell (user
  * note): narrow up the reef where the wave is already over it, wider down the
  * line where the reef edge lies further in. REEF_DRAW_SLOPE is its reach at
- * the lineup; it eases between MIN and MAX. */
+ * the lineup; it eases between MIN and MAX. (Or one long, even taper: REEF_DRAW_TAPER.) */
 export const REEF_DRAW_BASIN=5;
 export const REEF_DRAW_SLOPE=17,REEF_DRAW_SLOPE_MIN=9,REEF_DRAW_SLOPE_MAX=30;
+/** Breaks whose drained water tapers back up to the open sea toward the beach in one long, even gradient: level for
+ * `basin` m in front of the trough, then rising to sea level `reach` m out at least (cross-section units; further where
+ * its reef's own slope is longer, down the line). As drawn only (wave.ts): its reef's own slope still judges the water
+ * over the reef and pulls the paddler in, its takeoff tuned to it (drawn so, Teahupoʻo's tube no longer covered the
+ * hands-off takeoff, surf-teahupoo-takeoff-tube.test.ts). Teahupoʻo's rose
+ * from 2.7 m down to sea level within ~10 m of its 5 m basin at the takeoff, a block of lowered water walled in by a
+ * steep rise in front of the paddler (the user, Oct 31 2026: "its a little extreme can we smooth out the draw down ...
+ * so its less severe and steep"; "there should be no block of lower water level ... it should be a tapered gradient
+ * 60-80m from the trough of the wave out towards the beach"; then, drawing the curve over a side-on plot of it, level a
+ * few metres from the trough and climbing evenly to the sea, "old shape was great it was just too condensed it needed
+ * stretching"; out to ~40 m, "i cant see the effect make it 25m"; then "try 20m its barely visible even at 25"; then
+ * "lets try 15m im not loving 20": back at sea level 15 m out from the trough). */
+export const REEF_DRAW_TAPER:Readonly<Partial<Record<BreakId,{basin:number;reach:number}>>>={teahupoo:{basin:3,reach:19}};
+/** The level basin in front of the trough (m): a taper's own (REEF_DRAW_TAPER). */
+export const reefDrawBasin=(profile:BreakProfile|undefined)=>(profile?REEF_DRAW_TAPER[profile.id]?.basin:undefined)??REEF_DRAW_BASIN;
 /** The lineup along the crest (peak drop-off less the paddle run-up). */
 const LINEUP_X=BREAK_ORIGIN-32;
-export function reefDrawSlope(profile:BreakProfile|undefined,x:number){
+/** (`drawn`: as the water's drawn, a taper's, REEF_DRAW_TAPER; without it, its reef's own.) */
+export function reefDrawSlope(profile:BreakProfile|undefined,x:number,drawn=true){
  if(!profile)return REEF_DRAW_SLOPE;
+ const taper=drawn?REEF_DRAW_TAPER[profile.id]:undefined;
  const raw=REEF_DRAW_SLOPE+reefSlope(profile.id)*(x-LINEUP_X);
- return REEF_DRAW_SLOPE_MIN+(REEF_DRAW_SLOPE_MAX-REEF_DRAW_SLOPE_MIN)*smooth(REEF_DRAW_SLOPE_MIN-6,REEF_DRAW_SLOPE_MAX+6,raw);
+ const slope=Math.max(taper?.reach??0,REEF_DRAW_SLOPE_MIN+(REEF_DRAW_SLOPE_MAX-REEF_DRAW_SLOPE_MIN)*smooth(REEF_DRAW_SLOPE_MIN-6,REEF_DRAW_SLOPE_MAX+6,raw));
+ // (In front of a suck's shallow shelf the drained water climbs back up short of it: suck-shelf.ts.)
+ const k=suckShelfAlong(profile,x);return k>0?slope+(suckShelf(profile)!.slope-slope)*k:slope;
 }
 /** Extra flat forewater (cross-section metres) the wave sheet carries while a
  * reef draws, so the drained slope sits well inside the sheet and the coarse
@@ -75,13 +104,22 @@ export const REEF_DRAW_ONSET={from:-36,to:-16},REEF_DRAW_RELEASE={from:2,to:22};
  * face reaches the lineup ~10 m of travel earlier, while the set is still
  * standing up. The envelope and the hesitation shift with it. */
 export function reefDrawTiming(profile:BreakProfile|undefined){return profile?.id==='teahupoo'?0:-10;}
+/** Draws that set in sooner than the set's hesitation (packet travel, metres). Pipeline's lineup sits 40 m deeper up
+ * the peak (TAKEOFF_SPOT_SHIFT, the user Oct 26), where the face meets the paddler ~8-10 m of travel sooner: the reef
+ * is drawn out by then, while the set still hesitates on the ledge and the draw lets go where they always did.
+ * Teahupoʻo's likewise since its takeoff went 10 m diagonally up the reef (takeoffSpotShift, Oct 30): the face meets
+ * the paddler ~12 m of travel sooner. */
+const REEF_DRAW_LEAD:Readonly<Partial<Record<BreakId,number>>>={pipeline:-14,teahupoo:-12};
+export const reefDrawLead=(profile:BreakProfile|undefined)=>profile?REEF_DRAW_LEAD[profile.id]??0:0;
+/** The packet's travel as the set appears (waveLifecycle at time 0): an early draw still starts from a level sea. */
+const PACKET_START=-48;
 /** Breaks whose drained trough stays for the whole ride instead of releasing
  * after the takeoff (user call: Skeleton Bay and Nias look right drawn all
  * the way down the line). */
 export const REEF_DRAW_SUSTAINED:ReadonlySet<BreakId>=new Set<BreakId>(['skeleton-bay','nias']);
 export const reefDrawSustained=(profile:BreakProfile|undefined)=>!!profile&&REEF_DRAW_SUSTAINED.has(profile.id);
-export function reefDrawEnvelope(travel:number,timing=0,sustained=false){
- const onset=smooth(REEF_DRAW_ONSET.from+timing,REEF_DRAW_ONSET.to+timing,travel);
+export function reefDrawEnvelope(travel:number,timing=0,sustained=false,lead=0){
+ const onset=smooth(Math.max(PACKET_START,REEF_DRAW_ONSET.from+timing+lead),REEF_DRAW_ONSET.to+timing+lead,travel);
  return sustained?onset:onset*(1-smooth(REEF_DRAW_RELEASE.from+timing,REEF_DRAW_RELEASE.to+timing,travel));
 }
 /** Seaward drain under a fully drawn trough, m/s at the heaviest reef. */
@@ -117,9 +155,10 @@ export function reefDrawFormation(envelope:number,collapse:number){
 
 /** Forewater share of the draw (u < 1/7) at `ahead` metres in front of the
  * trough, for a slope reaching `slope` metres (reefDrawSlope): level sea
- * beyond it, one smooth slope down, then a level basin. */
-export function reefForewaterDraw(ahead:number,slope=REEF_DRAW_SLOPE){
- return 1-smooth(REEF_DRAW_BASIN,Math.max(REEF_DRAW_BASIN+1,slope),ahead);
+ * beyond it, one smooth slope down, then a level basin `basin` m wide
+ * (reefDrawBasin). */
+export function reefForewaterDraw(ahead:number,slope=REEF_DRAW_SLOPE,basin=REEF_DRAW_BASIN){
+ return 1-smooth(basin,Math.max(basin+1,slope),ahead);
 }
 
 /** Water always left over the reef at the deepest draw (m): the reef draws
@@ -129,13 +168,19 @@ export const REEF_DRAW_FILM=.8;
  * over the coral: the reef right under it (user, Oct 2026: make the last section feel shallow). */
 export const REEF_DRAW_FILM_INSIDE=.3;
 const drawFilm=(profile:BreakProfile,x:number)=>{const k=reefInside(profile.id,x,profile.length);return k>0?REEF_DRAW_FILM+(REEF_DRAW_FILM_INSIDE-REEF_DRAW_FILM)*k:REEF_DRAW_FILM;};
-let bedProfile:BreakProfile|undefined;
+/** Over a very shallow shelf in front of a suck (suck-shelf.ts, Nias's), its own film: thin water over the reef, never
+ * dry (the user, Oct 27 2026: "very shallow but not out of the water"). */
+const shelfFilm=(profile:BreakProfile,x:number,film:number)=>{const k=suckShelfAlong(profile,x);return k>0?film+(suckShelf(profile)!.film-film)*k:film;};
+let bedProfile:BreakProfile|undefined,bedWave=0;
 const bedCache=new Map<number,number>();
 function seabedAt(profile:BreakProfile,x:number,z:number){
- if(profile!==bedProfile){bedProfile=profile;bedCache.clear();}
+ // (A shelf a suck bares lies along each wave's own pocket line: a new wave, a new bed there.)
+ const wave=suckShelf(profile)?breakVariant(profile):0;
+ if(profile!==bedProfile||wave!==bedWave){bedProfile=profile;bedWave=wave;bedCache.clear();}
  const key=(x+8192)*16384+(z+8192);let v=bedCache.get(key);
  // (The reef's flat, not the coral heads standing up off it: the trough stays one even drop.)
- if(v===undefined){if(bedCache.size>=1<<17)bedCache.clear();const s=sampleReef(profile.id,x,z,profile.length);v=s.floor??s.height;bedCache.set(key,v);}
+ // (And a shelf the suck bares, suck-shelf.ts, in the wave's own coordinates.)
+ if(v===undefined){if(bedCache.size>=1<<17)bedCache.clear();const s=sampleReef(profile.id,x,z,profile.length);v=Math.max(s.floor??s.height,suckShelfHeight(profile,x,z));bedCache.set(key,v);}
  return v;
 }
 /** Bilinear seabed height on a 1 m lattice: smooth as the packet moves, cheap on repeat queries. */
@@ -161,7 +206,7 @@ export function reefDrawSeabedCap(profile:BreakProfile,x:number,troughZ:number,z
  let cap=Infinity;const film=drawFilm(profile,x);
  for(const ahead of CAP_AHEAD){
   const share=reefForewaterDraw(ahead,slope);if(share<=.05)continue;
-  for(const dx of CAP_DX)cap=Math.min(cap,Math.max(0,-seabed(profile,x+dx,troughZ+ahead*zScale)-film)/share);
+  for(const dx of CAP_DX)cap=Math.min(cap,Math.max(0,-seabed(profile,x+dx,troughZ+ahead*zScale)-shelfFilm(profile,x+dx,film))/share);
  }
  const slot=capMemo[capNext];capNext=(capNext+1)%capMemo.length;
  slot.profile=profile;slot.x=x;slot.z=troughZ;slot.scale=zScale;slot.cap=cap;

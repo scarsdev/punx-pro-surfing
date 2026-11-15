@@ -5,6 +5,7 @@
  * Rendering only: gameplay already reads the wave sheet directly. */
 import {sampleTravellingWaveAt,travellingWaveColumn,waveLifecycle,type WaveSettings} from './wave';
 import {reefDrawStrength,reefSeabedHeight} from './reef-draw';
+import {suckShelf,suckShelfAlong} from './suck-shelf';
 
 /** Across-shore window (m) covering one sea cell either side of a vertex, so
  * every sea triangle stays below the drained surface it spans. */
@@ -52,7 +53,9 @@ export function lowerSeaUnderReefDraw(positions:Float32Array,cols:number,rows:nu
     if(!profOn[q])continue;
     for(let i=0;i<n;i++){const j=q*n+i;if(Math.abs(profZ[j]-z)<=WINDOW&&profY[j]<lowest)lowest=profY[j];}
    }
-   const target=Math.max(lowest-CLEARANCE,reefSeabedHeight(s.profile!,positions[k],z)+BED_WATER)-seaOffset;
+   // (Over a suck's very shallow shelf, suck-shelf.ts, under the thin water the draw leaves on it.)
+   const shelf=suckShelfAlong(s.profile!,positions[k]),keep=shelf>0?BED_WATER+(Math.min(BED_WATER,suckShelf(s.profile)!.film-.15)-BED_WATER)*shelf:BED_WATER;
+   const target=Math.max(lowest-CLEARANCE,reefSeabedHeight(s.profile!,positions[k],z)+keep)-seaOffset;
    if(target<positions[k+1]){positions[k+1]=target;moved++;}
   }
  }

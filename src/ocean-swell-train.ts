@@ -10,9 +10,10 @@ import type {BreakId} from './break-profile';
 // range starts at 18 s so the spacing looks right (~120-180 m).
 export const SWELL_PERIOD_RANGE=[18,27] as const;
 /** Breaks whose set stacks closer than the open sea's lines: Snapper's Superbank, where photographs show the
- * lines 60-80 m apart down the point (9.5-12.5 s at the game's wave speed). The next wave of the set comes
- * that much sooner too. */
-export const SET_PERIOD_RANGE:Partial<Record<BreakId,readonly [number,number]>>={snapper:[9.5,12.5]};
+ * lines 60-80 m apart down the point (9.5-12.5 s at the game's wave speed); Angourie at half the open sea's period,
+ * twice the waves (the user, Oct 23: "wave period looks really unrealistic for angourie double it so theres twice as
+ * many waves in the same period"). The next wave of the set comes that much sooner too. */
+export const SET_PERIOD_RANGE:Partial<Record<BreakId,readonly [number,number]>>={snapper:[9.5,12.5],angourie:[9,13.5]};
 export const setPeriodRange=(id:BreakId|undefined):readonly [number,number]=>(id&&SET_PERIOD_RANGE[id])||SWELL_PERIOD_RANGE;
 /** Bigger swell has a longer period (and so wider spacing): about 18 s for
  * 1.5 m surf rising to 27 s at 6 m, with a little variety per session. */

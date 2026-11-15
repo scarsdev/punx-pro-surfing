@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {enhancedWhitewaterForStyle,sprayLayers,visualWindGust,waterArtFromQuery} from './water-v5';
+import {enhancedWhitewaterForStyle,sprayLayers,v5Curtain,v5VeilWind,visualWindGust,waterArtFromQuery} from './water-v5';
+import {weatherWind} from './weather';
+import {surfZoneWind} from './trade-winds';
+import {CALM,TEN_KNOTS} from './wind';
 import {createCrestSpray} from './crest-spray';
 import {defaults} from './wave';
 test('V5 water is opt-in and independent of V4 animations',()=>{
@@ -44,4 +47,25 @@ test('V5 breaking-lip mist remains visible and wind moves it shore-relative',()=
   assert.equal(offshore[i*3+1],onshore[i*3+1]);
  }
  g.dispose();spray.mesh.material.dispose();
+});
+
+test('V5 · Wind & light: the heavy-reef curtain and lip veil only at the breaks the user named, only in V5',()=>{
+ // (The user, Oct 2026: "add this lip and barrel curtain look to pipeline, sunset, beran, cloudbreak, nias"; then
+ // Teahupoʻo and Temae; then "angourie, snapper, HT's, Nias, desert point, g-land, macaronis".)
+ for(const id of ['pipeline','sunset','beran','cloudbreak','nias','teahupoo','temae','g-land','desert-point','hts','macaronis','angourie','snapper'])
+  assert.ok(v5Curtain(3,id)!.curtain>0&&v5Curtain(3,id)!.veil>0,id);
+ for(const id of ['lowers','waimea','duranbah',undefined])assert.equal(v5Curtain(3,id),undefined);
+ for(const style of [0,1,2])assert.equal(v5Curtain(style,'pipeline'),undefined,'not in the other water art directions');
+});
+
+test('V5 lip veil: offshore and cross-shore only, never in an onshore wind',()=>{
+ // (The user, Oct 2026: "its an offshore and cross shore effect if the wind is onshore those spikes should be not shown".)
+ for(const preset of ['calm','offshore','cross-left','cross-right'] as const)
+  for(const preset2 of ['bluebird','windy','storm'] as const)
+   assert.equal(v5VeilWind(weatherWind({preset:preset2,clouds:'preset',wind:preset})),1,`${preset} (${preset2})`);
+ for(const preset of ['bluebird','windy','overcast','rain','storm','cyclonic'] as const)
+  assert.equal(v5VeilWind(weatherWind({preset,clouds:'preset',wind:'onshore'})),0,`onshore (${preset})`);
+ assert.equal(v5VeilWind(surfZoneWind('beran',CALM)),1,"Beran's ever-present trades are cross-shore, a little onshore");
+ const quarter=v5VeilWind([TEN_KNOTS*Math.SQRT1_2,TEN_KNOTS*Math.SQRT1_2]);
+ assert.ok(quarter>0&&quarter<1,'fading in a side-onshore wind');
 });

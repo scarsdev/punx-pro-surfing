@@ -46,7 +46,9 @@ test('landing droplets come back down onto the face, ride it as the wave travels
 });
 
 test('a landing curtain comes down onto the face and fades there',()=>{
- const face=createFaceProfile(),curtain=createSprayCurtain(face),emit=throwFrom(.2);
+ // (Thrown from low on the face: from u .2 it goes up over the crest and falls away behind the wave, which used to be
+ // laid along the crest as the lip's white line.)
+ const face=createFaceProfile(),curtain=createSprayCurtain(face),emit=throwFrom(.12);
  let time=t;const step=(e?:typeof emit)=>{face.update(x,time,s);curtain.update(dt,e);time+=dt;};
  for(let f=0;f<30;f++)step(emit);
  const visible=()=>{
@@ -61,4 +63,19 @@ test('a landing curtain comes down onto the face and fades there',()=>{
  for(const p of left)assert(onFace(face,p),`left off the face at ${p.toArray().map(v=>v.toFixed(2))}`);
  for(let f=0;f<Math.ceil(SPRAY_LANDING.fade/dt)+5;f++)step();
  assert.equal(visible().length,0,'faded out');
+});
+
+test('spray thrown over the crest never lands on it: no white line left lying along the lip (user, Oct 2026)',()=>{
+ const face=createFaceProfile();face.update(x,t,s);
+ const crest=new Vector3(...sampleTravellingWave(x,.3,t,s)),toe=new Vector3(...sampleTravellingWave(x,.04,t,s)),back=crest.clone().addScaledVector(crest.clone().sub(toe).setY(0).normalize(),3);
+ for(const up of [3,1,0,-.5])assert.equal(face.landing(back.x,back.y+up,back.z),-1,`over the back of the wave ${up} m above the crest height: still falling`);
+ // Landing droplets thrown hard up and over: none are left lying on the crest.
+ const spray=createCarveSpray(face),c=faceContact(x,.27,t,s),emit={point:c.position.clone(),tangent:c.along.clone(),normal:c.normal.clone().add(new Vector3(0,1,0)).normalize(),side:1,speed:14,load:1,land:true};
+ let time=t;for(let f=0;f<90;f++){face.update(x,time,s);spray.update(dt,f<20?emit:undefined);time+=dt;}
+ const g=spray.mesh.geometry.attributes,p=new Vector3();let onCrest=0;
+ for(let i=0;i<g.position.count;i++){
+  if(g.strength.getX(i)<=0||g.velocity.getX(i)!==0||g.velocity.getY(i)!==0||g.velocity.getZ(i)!==0)continue;
+  p.set(g.position.getX(i),g.position.getY(i),g.position.getZ(i));if(p.distanceTo(new Vector3(...sampleTravellingWave(x,.3,time,s)))<1.2)onCrest++;
+ }
+ assert.ok(onCrest<5,`${onCrest} landed droplets lying on the crest`);
 });

@@ -1,4 +1,5 @@
 import {startAllocatedSource,connectAllocatedSource,allocatedBuffers,eventForSource,nextVariationIndex} from './audio-allocations';
+import {gameAudioOut} from './game-audio-tape';
 // Leave headroom for the three simultaneous impact layers.
 const WIPEOUT_VOLUME=.55;
 /** Layer user-supplied clips simultaneously on one audio clock at body/water impact. */
@@ -26,7 +27,7 @@ export function createWipeoutAudio(urls:readonly [string,...string[]]){
   if(disposed)return;
   try{
    ctx??=new AudioContext();
-   if(!gain){gain=ctx.createGain();gain.gain.value=muted?0:WIPEOUT_VOLUME;gain.connect(ctx.destination);}
+   if(!gain){gain=ctx.createGain();gain.gain.value=muted?0:WIPEOUT_VOLUME;gain.connect(gameAudioOut(ctx));}
    await ctx.resume();
    if(buffers.length!==urls.length&&!loading)loading=Promise.all(urls.map(async url=>{
     return allocatedBuffers(ctx!,url);

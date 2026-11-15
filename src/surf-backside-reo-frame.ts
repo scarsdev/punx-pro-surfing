@@ -73,8 +73,11 @@ export function backsideReoRail(f:TailFlairState){
  * rolls the deck about the board's own long axis that share of the way toward
  * world up (the crest turning over under a board along it), so a rider on the
  * heel rail of a near-vertical wall is not left hanging off a deck that faces
- * the water. */
-export function lipMoveFrame(c:FaceContact,f:TailFlairState,time:number,s:WaveSettings,surface:((point:Vector3,hint:number)=>{position:Vector3;normal:Vector3}|undefined)|undefined,rail:number,top:number,stand=0){
+ * the water. `minDeckY`: the rail rolls the deck no further down than this
+ * (world y of the deck's normal): on top of a near-vertical wall the face's
+ * own tilt plus the full rail laid the board past vertical, its bottom to the
+ * beach and the rider hanging off it (backside cutback, Oct 2026). */
+export function lipMoveFrame(c:FaceContact,f:TailFlairState,time:number,s:WaveSettings,surface:((point:Vector3,hint:number)=>{position:Vector3;normal:Vector3}|undefined)|undefined,rail:number,top:number,stand=0,minDeckY?:number){
  const up=new Vector3(0,1,0),along=c.along.clone().normalize(),normal=c.normal.clone();
  if(normal.y<REO_FRAME.minNormalY){
   const out=new Vector3(normal.x,0,normal.z);if(out.lengthSq()<1e-8)out.copy(c.across).multiplyScalar(-1).setY(0);
@@ -85,6 +88,10 @@ export function lipMoveFrame(c:FaceContact,f:TailFlairState,time:number,s:WaveSe
  const nose=along.clone().multiplyScalar(Math.cos(h)).addScaledVector(across,Math.sin(h)).normalize();
  const side=new Vector3().crossVectors(nose,normal).normalize();
  const base=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(nose,normal,side));
+ if(minDeckY!==undefined){
+  const deckY=(r:number)=>new Vector3(0,1,0).applyQuaternion(base.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),r))).y;
+  if(deckY(rail)<minDeckY){let a=0,b=rail;if(deckY(0)<minDeckY)b=0;else for(let i=0;i<14;i++){const m=(a+b)/2;if(deckY(m)<minDeckY)b=m;else a=m;}rail=a;}
+ }
  base.multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),rail));
  if(stand>0){
   // Only about the nose axis, so the nose keeps its line on the face; none

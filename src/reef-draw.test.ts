@@ -162,13 +162,23 @@ test('the thick back tapers off toward the unbroken shoulder over ~50 m',()=>{
  assert.equal(full(55),0,'an ordinary back 50 m ahead of the peel');
 });
 
-test('a thick lip tapers off toward the shoulder over ~50 m at Teahupoʻo and Skeleton Bay',()=>{
+test('a thick lip tapers off toward the shoulder over ~50 m at Skeleton Bay',()=>{
  const th=(id:BreakId,ahead:number)=>{const s={...settings(id),thickness:.7},t=(48+10)/(s.waveSpeed/3.6),peel=peelPosition(waveLifecycle(t,s).peelTime,s);return travellingWaveColumn(peel+ahead,t,s).column.th;};
- for(const id of ['teahupoo','skeleton-bay'] as const){
+ for(const id of ['skeleton-bay'] as const){
   const steps=[2,10,20,30,40].map(a=>th(id,a));
   for(let i=1;i<steps.length;i++)assert.ok(steps[i]<steps[i-1]+1e-9,`${id}: thins steadily down the shoulder (${steps.map(v=>v.toFixed(2)).join(' ')})`);
   assert.ok(th(id,30)>.15*th(id,2),`${id}: still carries thickness 30 m ahead`);
   assert.equal(th(id,55),0,`${id}: an unbroken crest 55 m ahead`);
  }
  assert.equal(th('jbay',20),0,'an ordinary wave builds its lip over the last 16 m');
+});
+
+test('Teahupoʻo\'s lip pitches only near the curl, thick from the start; its face still stands steep down the shoulder (user: "It shouldnt throw from so far on the shoulder")',()=>{
+ const s=settings('teahupoo'),c=s.waveSpeed/3.6;
+ for(const at of [120,200]){const t=at/c,peel=peelPosition(waveLifecycle(t,s).peelTime,s),col=(a:number)=>travellingWaveColumn(peel+a,t,s).column;
+  assert.ok(col(0).crest.th>1.2,`a heavy lip at the curl (${col(0).crest.th.toFixed(2)} m)`);
+  assert.ok(col(5).crest.th>.95*col(0).crest.th,'as thick as it throws');
+  assert.equal(col(18).reach,0,'no lip thrown 18 m down the shoulder');assert.equal(col(30).crest.th,0,'nor its thickness');
+  assert.ok(col(30).faceBlend>.2,'the face ahead still standing up');
+ }
 });

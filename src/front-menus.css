@@ -185,6 +185,12 @@ html[data-submerged-type=on] img[data-gl-img]{filter:opacity(0)}
 .sm-atlas-dest.selected .sm-atlas-dot{outline:1px solid var(--sm-cream);outline-offset:6px}
 .sm-atlas-name{position:absolute;left:30px;top:50%;transform:translateY(-50%);font:500 11px var(--sm-ui);letter-spacing:.28em;white-space:nowrap;opacity:.88;text-shadow:0 1px 6px rgba(3,14,30,.95),0 0 2px #03101f}
 .sm-atlas-dest.selected .sm-atlas-name{opacity:1;font-size:13px;letter-spacing:.32em}
+/* Beside its dot where it fits (free-surf-world-map.ts labelBox): left, or above/below to either side. */
+.sm-atlas-name[data-side=l]{left:auto;right:30px}
+.sm-atlas-name[data-side=ru],.sm-atlas-name[data-side=rd]{left:24px}
+.sm-atlas-name[data-side=lu],.sm-atlas-name[data-side=ld]{left:auto;right:24px}
+.sm-atlas-name[data-side=ru],.sm-atlas-name[data-side=lu]{top:calc(50% - 16px)}
+.sm-atlas-name[data-side=rd],.sm-atlas-name[data-side=ld]{top:calc(50% + 16px)}
 .sm-atlas[data-flying=true] .sm-atlas-name{opacity:.55}
 /* The plane flies above the water, its shadow falling further as it climbs. */
 .sm-atlas-plane{position:absolute;left:0;top:0;width:30px;height:30px;z-index:4;pointer-events:none;opacity:0;filter:drop-shadow(calc(8px + var(--lift,0)*12px) calc(12px + var(--lift,0)*16px) 4px rgba(3,14,30,.5))}
@@ -201,4 +207,31 @@ html[data-submerged-type=on] img[data-gl-img]{filter:opacity(0)}
 .sm-map .sm-map-lower>.sm-list{align-items:flex-end;padding-bottom:6px}
 .sm-map .sm-map-lower>.sm-list .sm-item{align-items:flex-end}
 .sm-map .sm-map-lower>.sm-list .sm-row .sm-mark:first-child{display:none}
+/* Two steps (game-front-end.ts setMapStep): while the break is chosen the list waits dimmed; × lights it, the chosen
+   mode bright with its hairline and note, the others stepped back. */
+.sm-map .sm-map-lower>.sm-list{transition:opacity .45s ease}
+.sm-map[data-step=break] .sm-map-lower>.sm-list{opacity:.38}
+.sm-map[data-step=break] .sm-map-lower>.sm-list:hover{opacity:.7}
+.sm-map[data-step=mode] .sm-map-lower>.sm-list .sm-item:not(:focus,:focus-visible){opacity:.58}
 @media(max-width:860px){.sm-atlas{top:13vh;height:36vh}.sm-map-lower{grid-template-columns:1fr;justify-items:start}}
+
+/* Free Surf's TODAY'S SURF under the judges (game-front-end.ts surfReportMarkup, daily-forecast.ts): the day's word on
+   a cream outline (EPIC filled), the swell, wind and tide in small cream capitals, one a line. */
+.sm-dest-report{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.sm-report-label{display:flex;align-items:center;gap:10px;margin-top:4px}
+.sm-rating{font:600 9px var(--sm-ui);letter-spacing:.3em;padding:3px 6px 3px 8px;border:1px solid var(--sm-cream-2);color:var(--sm-cream)}
+.sm-rating[data-rating=EPIC]{background:var(--sm-cream);color:#0b1a24;border-color:var(--sm-cream)}
+.sm-rating[data-rating=MACHINE]{border-style:dashed}
+.sm-report{margin:0;display:flex;flex-direction:column;gap:3px;font:500 10.5px/1.5 var(--sm-ui);letter-spacing:.16em;color:var(--sm-cream)}
+
+/* The Wave of the Day's board (game-front-end.ts wotdScreen): the rankings' ruled list, tries in the movement column,
+   the board ridden where the country goes; the line under it says who's surfed it and when the next wave comes. */
+.sm-wotd .lr-move{color:var(--sm-cream-2)}
+.sm-wotd .lr-country{text-align:right}
+.sm-wotd .lr-list{max-height:44vh;overflow-y:auto;scrollbar-width:thin}
+.sm-wotd .wotd-status{margin:0;padding:10px 0 4px;border-top:1px solid var(--sm-rule);max-width:none;text-align:center;font-size:10px;letter-spacing:.24em}
+/* On dark glass, as the Free Surf map's: the menu loops behind run bright (a white beach under the rows). */
+.sm-wotd .live-rankings{box-sizing:border-box;padding:6px 22px 8px;background:rgba(4,14,28,.58);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.sm-wotd .lr-list{border-top:0}
+.sm-wotd .lr-list li:last-child{border-bottom:0}
+.sm-wotd .wotd-status{color:var(--sm-cream);text-shadow:0 1px 8px rgba(2,8,18,.9)}

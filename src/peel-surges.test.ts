@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PEEL_SURGES,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAt,createBreakProfile,peelSurgeAt,peelSurges,racingStretches,sampleBreak,setBreakVariant,waveMoodAt,type BreakId} from './break-profile';
+import {PEEL_SURGES,TEAHUPOO_FINISH,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAt,createBreakProfile,peelSurgeAt,peelSurges,racingStretches,sampleBreak,setBreakVariant,waveMoodAt,type BreakId} from './break-profile';
 import {barrelDimensions,ridingDefaults,waveColumn,waveLifecycle,waveLineSections} from './wave';
 import {lineSectionShapeAt} from './line-sections';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
@@ -41,6 +41,16 @@ test('each wave rolls its own run of peel speeds: end to end, fast after slow, w
  setBreakVariant(t,0);setBreakVariant(k,0);
 });
 
+test('the peel eases into its first stretch from the takeoff\'s pace as into every other: no step in the lip (Temae, Nov 2026)',()=>{
+ // (Centred on its start as the others are, the first snapped half way there at its start, and the lip's throw with it.)
+ for(const id of ['temae','skeleton-bay','teahupoo','jbay','pipeline','g-land'] as BreakId[])for(let v=1;v<=12;v++){
+  const p=createBreakProfile(id,1);setBreakVariant(p,v);
+  let prev=peelSurgeAt(p,0),worst=0;
+  for(let q=0;q<=1.25;q+=.1/p.length){const k=peelSurgeAt(p,q);worst=Math.max(worst,Math.abs(k-prev));prev=k;}
+  assert.ok(worst<.02,`${id} v${v}: the peel's surge changes ${worst.toFixed(3)} in 10 cm`);
+ }
+});
+
 test('the lip races off and hangs back, at least two to one through a barrel, never reversing or jumping',()=>{
  for(const id of ['skeleton-bay','teahupoo'] as BreakId[])for(const v of [1,2,3,4]){
   const p=createBreakProfile(id,1),speed=ridingDefaults.speed;
@@ -56,7 +66,8 @@ test('the lip races off and hangs back, at least two to one through a barrel, ne
    const closing=closeoutAt(p,breakProgress(p,x+20))>0||closeoutAt(p,breakProgress(p,last-20))>0;
    if(Number.isFinite(lastRate)&&!closing)assert.ok(Math.abs(rate-lastRate)<1.5,`${id} v${v}: the peel speed eases (${lastRate.toFixed(2)} → ${rate.toFixed(2)} m/s at ${t.toFixed(1)} s)`);
    if(x>breakPosition(p,.15)){fast=Math.max(fast,rate);slow=Math.min(slow,rate);}
-   last=x;lastRate=rate;if(x>breakPosition(p,.85))break;
+   // (Teahupoʻo's short ride is all barrel, to its final air.)
+   last=x;lastRate=rate;if(x>breakPosition(p,id==='teahupoo'?TEAHUPOO_FINISH.apex:.85))break;
   }
   assert.ok(fast/slow>2,`${id} v${v}: fastest ${fast.toFixed(1)} vs slowest ${slow.toFixed(1)} m/s`);
   assert.ok(racingStretches(p).length>0,'the fastest stretches glisten ahead');

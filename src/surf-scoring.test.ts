@@ -51,11 +51,21 @@ test('barrels reward sustained cover and controlled exit',()=>{
 
 function turnFixture(){
  const m=startDynamicRide(TIME,defaults),scoring=createSurfScoring();
- m.u=.18;m.bank=.5;m.pressure=.8;m.speed=12;m.heading=m.course=0;
+ // (Up the face, a face carve: a bottom turn is no move of its own, below.)
+ m.u=.2;m.bank=.5;m.pressure=.8;m.speed=12;m.heading=m.course=0;
  const tick=(delta=.012)=>{m.age+=DT;m.heading=m.course+=delta;return scoring.step(m,DT);};
  const release=()=>{m.pressure=0;const result:TrickScore[]=[];for(let i=0;i<20;i++)result.push(...tick(0));return result;};
  return {m,scoring,tick,release};
 }
+// (The user, Oct 26 2026: "lets not note bottom turns as a move at all".)
+test('a bottom turn is the join between moves: banked for the judges, but no points, no count, no popup, no combo',()=>{
+ const {m,scoring,tick,release}=turnFixture();m.u=.18;
+ for(let i=0;i<140;i++)tick();assert.equal(scoring.active,null,'not shown while carving');
+ const results=release();assert.equal(results.length,1);
+ assert.equal(results[0].name,'Bottom turn');assert.equal(results[0].status,'banked');assert.ok(results[0].join);assert.equal(results[0].points,0);
+ assert.equal(scoring.total,0);assert.equal(scoring.count,0);assert.equal(scoring.last,null);assert.equal(scoring.combo.count,0);
+ assert.ok(scoring.judged.some(j=>j.maneuver==='bottom-turn'),'the judges still see it');
+});
 function poweredTurnFixture(){
  const m=startDynamicRide(TIME,defaults),scoring=createSurfScoring();
  m.u=.18;m.bank=.5;m.pressure=.8;m.speed=12;m.heading=m.course=0;m.power=1;
@@ -141,7 +151,7 @@ test('a turn previews then banks exactly once; pause, repeated samples and resta
  for(let i=0;i<140;i++)tick();assert.ok(scoring.active);assert.equal(scoring.total,0);
  const preview=scoring.active!.points;
  assert.deepEqual(scoring.step(m,DT),[]);assert.deepEqual(scoring.step(m,0),[]);assert.equal(scoring.active!.points,preview);
- const results=release();assert.equal(results.length,1);assert.equal(results[0].name,'Bottom turn');
+ const results=release();assert.equal(results.length,1);assert.equal(results[0].name,'Face carve');
  assert.equal(scoring.total,results[0].points);assert.equal(release().length,0);
  scoring.reset();assert.equal(scoring.total,0);assert.equal(scoring.active,null);assert.equal(scoring.last,null);assert.equal(scoring.count,0);
  m.age=0;m.pressure=.8;for(let i=0;i<140;i++)tick();assert.equal(release().length,1);
@@ -235,6 +245,7 @@ test('a Square carve held on past the last sloppy is a Lame: points off the ride
  m.pressure=0;m.power=0;
  const events=tick(0,false);
  assert.equal(events.length,1);assert.equal(events[0].name,'Lame');assert.ok(events[0].lame);
+ assert.equal(events[0].lameOf,'Roundhouse cutback','which move was lame, for the HUD');
  assert.equal(events[0].points,-400);assert.equal(scoring.total,600);
  assert.equal(scoring.combo.count,0,'not in the combo');
 });

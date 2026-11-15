@@ -26,13 +26,17 @@ uniform vec4 lightningFlash;
 uniform vec3 lightningDir;
 ${weatherPanoramaGLSL}
 vec4 weatherClouds(vec3 d){vec2 uv=wxPanoUV(d);return mix(texture(weatherCloudA,uv),texture(weatherCloudB,uv),weatherCloudMix);}
-vec3 weatherSkyRadiance(vec3 d,vec3 clearSky){
+// clouds: how much of the cloud panorama shows (1 the dome; water reflections fade it on steep water).
+vec3 weatherSkyRadianceClouds(vec3 d,vec3 clearSky,float clouds){
  if(weatherSky.x<.5)return clearSky;
  float dark=weatherSky.z;
  // Daylight haze meets the sea; a sunset or night preset (own disc) hazes to its own horizon.
  vec3 horizon=mix(mix(vec3(.57,.69,.77),skyHorizon,skyDisc.x>0.?1.:0.),vec3(.14,.19,.23),dark);
  vec3 sky=mix(clearSky,mix(horizon,horizon*.62,pow(max(d.y,0.),.45)),dark*.66);
- vec4 cloud=mix(vec4(0.,0.,0.,1.),weatherClouds(d),smoothstep(-.03,.005,d.y));
+ // (A clear moonlit night has none: the user's clips show stars down to the horizon, and the few fair-weather cumulus
+ // read as grey bands or dark hair along it.)
+ float clearNight=step(.5,skyDisc.z)*(1.-smoothstep(.25,.6,weatherSky.y));
+ vec4 cloud=mix(vec4(0.,0.,0.,1.),weatherClouds(d),smoothstep(-.03,.005,d.y)*clouds*(1.-clearNight));
  sky=sky*cloud.a+cloud.rgb; // clouds occlude the sky and the sun/moon disc
  vec3 c=mix(horizon,sky,smoothstep(-.10,.06,d.y));
  // A flash lights the deck from inside, brightest round the bolt; cloud far more than clear sky, the haze a little.
@@ -42,4 +46,5 @@ vec3 weatherSkyRadiance(vec3 d,vec3 clearSky){
  }
  return c;
 }
+vec3 weatherSkyRadiance(vec3 d,vec3 clearSky){return weatherSkyRadianceClouds(d,clearSky,1.);}
 `;

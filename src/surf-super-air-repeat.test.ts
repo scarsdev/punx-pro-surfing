@@ -4,7 +4,7 @@ import {Quaternion,Vector3} from 'three';
 import {createSurfScoring,scoreAir,type AirPerformance} from './surf-scoring';
 import {formulaPoints} from './surf-score-formula';
 import {createFlowmeter} from './surf-flowmeter';
-import {superAirAirtimeScale,superAirFlameIntensity} from './surf-super-air';
+import {setSuperAirGrade,superAirAirtimeScale,superAirFlameIntensity} from './surf-super-air';
 import {createAerialState,tryAerialLaunch} from './surf-aerial';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {setRideSpeed} from './ride-pace';
@@ -61,17 +61,21 @@ function fly(id:BreakId,ordinal:number,hz:number){
  }
  return {air:m.aerial,peak};
 }
-// (And at the game's RIDER SPEED, 90% since Oct 14: ride-pace.ts.)
-for(const speed of [1,.9])for(const hz of [30,120])for(const id of ['cloudbreak','jbay','snapper','teahupoo'] as const){
- test(`${id} repeat air gives 30% more actual airtime and a physical landing at ${hz}Hz${speed<1?` at ${speed*100}% rider speed`:''}`,()=>{
-  setRideSpeed(speed);
+// (And at the game's RIDER SPEED, 90% since Oct 14: ride-pace.ts. At the pro grade's long flight, past the old five-second
+// timeout, and a learner's, surf-super-air.ts SUPER_AIR_GRADES: from Snapper's practice launch a learner's ~2.6 s flight
+// comes down as its lip pitches there, as does an ordinary air's at Cloudbreak and J-Bay, so it is left out.)
+for(const grade of ['pro','grom'] as const)for(const speed of [1,.9])for(const hz of [30,120])for(const id of ['cloudbreak','jbay','snapper','teahupoo'] as const){
+ if(grade==='grom'&&id==='snapper')continue;
+ test(`${id} repeat air gives 30% more actual airtime and a physical landing at ${hz}Hz${speed<1?` at ${speed*100}% rider speed`:''}${grade==='pro'?'':' (a grom\'s super air)'}`,()=>{
+  setRideSpeed(speed);setSuperAirGrade(grade);
   try{
   const first=fly(id,1,hz),second=fly(id,2,hz);
   assert.equal(first.air.phase,'landing');assert.equal(second.air.phase,'landing',second.air.failure);
   assert.ok(Math.abs(second.air.flightTime/first.air.flightTime-1.3)<.02,'moving-wave touchdown stays within 2% of the 30% arc extension');
   assert.ok(second.peak>first.peak*1.2);assert.ok(Math.abs(second.air.launchVy-first.air.launchVy)<1e-9,'sustain lift instead of increasing touchdown speed');
-  assert.equal(second.air.landings,1);assert.ok(second.air.flightTime>5,'old five-second timeout cannot cut off the reward');
-  }finally{setRideSpeed(1);}
+  // (Teahupoʻo's lands round its bending end bowl at about 5 s, the West Bowl of Oct 29 2026: the others fly on past it.)
+  assert.equal(second.air.landings,1);if(grade==='pro'&&id!=='teahupoo')assert.ok(second.air.flightTime>5,'old five-second timeout cannot cut off the reward');
+  }finally{setRideSpeed(1);setSuperAirGrade('grom');}
  });
 }
 

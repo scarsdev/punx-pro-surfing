@@ -28,7 +28,7 @@ test('one crest has a broken tail and an unbroken shoulder, rather than closing 
 test('rights and lefts retain their actual hand when viewed from the water',()=>{
  for(const id of BREAK_IDS){const l=BREAK_CONFIG[id].length,a=sampleSwellRoute(id,l,.2),b=sampleSwellRoute(id,l,.8);
   const screenTravel=(b.x-a.x)*BREAK_CONFIG[id].hand;
-  assert.ok(['snapper','hts','jbay','nias','temae','sunset','waimea','duranbah','lowers','beran'].includes(id)?screenTravel<0:screenTravel>0,id);
+  assert.ok(['snapper','hts','jbay','nias','temae','sunset','waimea','duranbah','lowers','beran','angourie'].includes(id)?screenTravel<0:screenTravel>0,id);
  }
 });
 test('Snapper starts beside the rock and rounds Greenmount before the seaward Kirra groyne tip',()=>{

@@ -160,20 +160,22 @@ export function createArcadeCrest(){
  mistGeometry.setAttribute('uv',new THREE.BufferAttribute(corners,2));
  mistGeometry.setAttribute('mistData',new THREE.BufferAttribute(data,4).setUsage(THREE.DynamicDrawUsage));mistGeometry.setIndex(mistIndices);
  // View-space billboards keep their winding when the parent wave is mirrored.
- const mistMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{tubeAerosol:{value:0}},
+ const mistMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{tubeAerosol:{value:0},night:{value:0}},
   vertexShader:`attribute vec4 mistData;uniform float tubeAerosol;varying vec2 mistUv;varying float mistAlpha,mistSeed;
    void main(){mistUv=uv;mistAlpha=mistData.z;mistSeed=mistData.w;
     vec4 p=modelViewMatrix*vec4(position,1.);mistAlpha*=mix(1.,smoothstep(3.,12.,-p.z),tubeAerosol);vec2 q=uv*mistData.xy;
     float a=(mistSeed-.5)*.65;p.xy+=mat2(cos(a),-sin(a),sin(a),cos(a))*q;
     gl_Position=projectionMatrix*p;}`,
-  fragmentShader:`varying vec2 mistUv;varying float mistAlpha,mistSeed;
+  fragmentShader:`varying vec2 mistUv;varying float mistAlpha,mistSeed;uniform float night;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
    void main(){vec2 p=mistUv;float n=noise(p*3.+mistSeed*91.);
     float ragged=1.-smoothstep(.2,.95,abs(p.y+(n-.5)*.35));
     float edge=(1.-smoothstep(.25,1.,abs(p.x)))*ragged;
-    gl_FragColor=vec4(vec3(.91,.98,1.),mistAlpha*edge*(.35+.65*n));
+    // (By moonlight it all but goes: lit, the mist blown off the crest down the line read as a beam over the glowing sea,
+    // even at a fifth of its day alpha, so many veils overlap.)
+    gl_FragColor=vec4(vec3(.91,.98,1.),mistAlpha*edge*(.35+.65*n)*(1.-.96*night));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});followLight(mistMaterial);

@@ -81,7 +81,27 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # the reference's does.
 def direct(J):
  return {'direct':{k:np.array(v,float) for k,v in J.items()}}
-REO=SNAP[:4]+[
+# The re-entry's own opening (the player, 3 Nov 2026), up to the hit as the clip comes in (0.14) with the board along
+# the crest: his chest square to the wave out to sea, the back arm out straight in front of his chest raised well up
+# toward the sky, the front arm relaxed down by his side, the elbow a little bent and the hand just outside his front
+# thigh toward the shoulder of the wave, as at the cutback's start (cutback.py); his head down the line at the shoulder
+# (surfer-lab's turn gaze). (Was the snap's: back arm flung straight up overhead, the front hand wrapped round inside
+# the front leg.) Posed against world up as the game measures it through the re-entry (state().board.up against the
+# clip time, J-Bay and Snapper averaged): the board comes up the face, lies along the crest at the hit and swings on
+# round past vertical, deck down, toward the hook-up; the snap's own up (measured for the Triangle snap) lags it by up
+# to 60 deg there and tipped his arms with it. The last value: facing the wave over the board while it stands on its
+# rail (build `sea`).
+# (t, world up, hips, lean, chest twist, back-knee push)
+REO_OPEN=[k[:3]+(k[3],k[4],[-.02,.34,.41],[-.25,-.45,-.04],k[5],1) for k in [
+ (0.000,[ .92, .38, .03],[-.02,.45,.12],[25, 0],0,0),
+ (0.100,[ .52, .48, .70],[-.05,.38,.15],[15,10],0,.3),
+ (0.122,[ .22, .53, .82],[-.06,.39,.16],[14,10],0,.36),
+ (0.143,[-.10, .51, .85],[-.07,.39,.17],[12,10],2,.43),
+ (0.163,[-.48, .36, .80],[-.07,.39,.17],[12,10],3,.48),
+ (0.176,[-.62, .27, .74],[-.08,.40,.18],[11,10],4,.52),
+ (0.191,[-.72, .08, .70],[-.08,.40,.18],[10,10],5,.57),
+ (0.200,[-.74,-.05, .66],[-.08,.40,.18],[10,10],5,.6)]]
+REO=REO_OPEN+[
  (0.33,direct({'pelvis':[-.40,.55,-.20],'thigh_l':[-.30,.55,-.20],'thigh_r':[-.55,.55,-.20],'calf_l':[-.05,.45,.15],'calf_r':[-.50,.30,.15],'foot_l':[.20,.10,-.05],'foot_r':[-.60,.15,-.10],
   'spine_01':[-.45,.60,-.10],'spine_03':[-.40,.75,.10],'neck_01':[-.35,.80,.30],'Head':[-.35,.75,.35],
   'upperarm_l':[-.10,.80,.30],'lowerarm_l':[.10,.90,.25],'hand_l':[.15,.80,.50],'upperarm_r':[-.50,.65,.40],'lowerarm_r':[-.65,.50,.55],'hand_r':[-.50,.35,.70]})),
@@ -135,10 +155,16 @@ def two_bone(root,target,l1,l2,pole,reach=.999):
  p=pole-dn*np.dot(pole,dn);p=n(p)
  return root+dn*l1*a+p*l1*math.sqrt(1-a*a),root+dn*dist
 Y,Z=np.array([0,1.,0]),np.array([0,0,1.])
-def build(U,hip,lean,twist,hb,hf,push):
- U=n(U);push=float(push)
+def build(U,hip,lean,twist,hb,hf,push,sea=0):
+ U=n(U);push=float(push);sea=float(sea)
  # His front: toward the toes, square to up, twisted about up toward the nose.
- toe=n(Z-U*np.dot(Z,U));tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
+ toe=Z-U*np.dot(Z,U)
+ if sea>0:
+  # ...but with the board stood on its heel rail on top of the face, world up along his toes, they say nothing of which
+  # way he faces (his chest flipped from the tail to the deck through the re-entry's hit, the arms flung with it):
+  # there (sea) he faces the wave over the board, square to it, as at the cutback's start (cutback.py).
+  w=sea*U[2]**2/(U[2]**2+U[0]**2+1e-9);toe=n(np.cross([1.,0,0],U))*w+toe*(1-w)
+ toe=n(toe);tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
  # Hips: height off the deck, shifted the way up slants across the deck.
  slant=U-Y*np.dot(U,Y);pel=np.array([hip[0],hip[1],0])+slant*hip[2];pel[1]=hip[1]
  up=n(U+F*math.tan(math.radians(lean[0]))-R*math.tan(math.radians(lean[1])));fc=n(F-up*np.dot(F,up))
@@ -156,9 +182,12 @@ def build(U,hip,lean,twist,hb,hf,push):
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
  # Hands placed in his own upright frame, never through the deck.
  hbp=rsh+R*hb[0]+U*hb[1]+F*hb[2];hfp=lsh+R*hf[0]+U*hf[1]+F*hf[2]
- hbp[1]=max(hbp[1],.06);hfp[1]=max(hfp[1],.06)
+ # (Facing the wave over the railed board, the back hand out in front of him past the toe rail, beyond the deck's plane.)
+ for hp in (hbp,hfp):
+  if sea==0 or abs(hp[2])<.27 and abs(hp[0])<.95:hp[1]=max(hp[1],.06)
  lpole=n(-U*.4-R*.4+F*.5)   # front elbow out and down over the board
  rpole=n(R*.6+U*.2-F*.3)    # back elbow out behind him
+ if sea>0:lpole,rpole=n(lpole*(1-sea)+n(-R*.3-U*.1-F*.9)*sea),n(rpole*(1-sea)+n(R*.4-U*.8-F*.2)*sea)  # relaxed: front elbow back, back elbow down
  lel,lwr=two_bone(lsh,hfp,UPPER,FORE,lpole,.985)
  rel,rwr=two_bone(rsh,hbp,UPPER,FORE,rpole,.985)
  return [pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
@@ -177,10 +206,34 @@ def frame(t):
    if not isdirect(a) and not isdirect(b):return build(*sample(t))
    k=ease((t-a[0])/(b[0]-a[0]));return [x*(1-k)+y*k for x,y in zip(keyjoints(a),keyjoints(b))]
  return keyjoints(KEYS[-1])
-frames=[];hands=[]
+# The front palm down toward the board (the player, 3 Nov 2026, of the Triangle lip hit's first half: "the front hand's
+# palm is twisted so far around that it's beyond possible irl. The front hand should be always facing down toward the
+# surfboard"). The rig's forearm keeps the palm square to the elbow's bend, so wherever the arm reached the palm turned
+# with the elbow, up off the board or out: the front elbow turns about the line from the shoulder to the wrist until
+# the palm lies over the board (the wrist where it was), then the wrist cocks back to lay it toward the deck, at most
+# 50 deg back (30 forward). `w` 0-1 eases it in and out.
+def palm_down(J,w):
+ if w<=0:return J,{}
+ sh,el,wr=J[16],J[18],J[20];deck=np.array([np.clip(wr[0],-.95,.95),0,np.clip(wr[2],-.25,.25)])-wr
+ N=n(deck) if np.linalg.norm(deck)>.05 else np.array([0,-1.,0])
+ A=n(wr-sh);Np=N-A*np.dot(N,A)
+ if np.linalg.norm(Np)>.1:
+  old=n((el-sh)-A*np.dot(el-sh,A));new=n(np.cross(A,Np));a=math.atan2(np.dot(np.cross(old,new),A),np.dot(old,new))*w
+  el,wr=two_bone(sh,wr,UPPER,FORE,old*math.cos(a)+np.cross(A,old)*math.sin(a),.985)
+ fore=n(wr-el);Nf=N-fore*np.dot(N,fore)
+ N0=n(Nf) if np.linalg.norm(Nf)>.1 else n(np.cross(n((el-sh)-A*np.dot(el-sh,A)),fore))
+ e=math.asin(max(-.5,min(.766,np.dot(N,fore))))
+ R4=lambda v:[round(float(c),4) for c in v]
+ return J[:18]+[el,J[19],wr,J[21]],{'l':{'w':round(float(w),3),'dir':R4(fore*math.cos(e)-N0*math.sin(e)),'normal':R4(N0*math.cos(e)+fore*math.sin(e))}}
+# Through the Triangle snap's whole swing (FrontsideSnap) and the snap to tail release's first half, the snap, hang
+# and drop to the fins grabbing (0.70 s), eased out by the drive off (0.85 s). Not the re-entry or the drops: their
+# arms are the user's reference, the palm already down to the board.
+palm_w=lambda t:1. if mode=='snap' else 1-ease(min(1,max(0,(t-.70)/.15))) if mode=='' else 0.
+frames=[];hands=[];palms=[]
 T=int(round(KEYS[-1][0]*FPS))+1
 for f in range(T):
  J=frame(f/FPS)
+ J,p=palm_down(J,palm_w(f/FPS));palms.append(p)
  frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([.25,.25])
-json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: player clip (Oct 2026) frontside snap to tail release, posed against measured world up'},open(sys.argv[1],'w'))
+json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,**({'palms':palms} if any(palms) else {}),'source':'key poses: player clip (Oct 2026) frontside snap to tail release, posed against measured world up'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')

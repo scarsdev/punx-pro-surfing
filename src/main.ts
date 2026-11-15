@@ -1,6 +1,10 @@
+import {LEAN,leanMemory} from './lean-memory'; // (first: it caps the texture loaders before anything loads)
 // (First: every GLTFLoader swaps in models' GPU-compressed copies once the renderer is known, ktx2-textures.ts.)
 import {enableKTX2Textures,ktx2Stats} from './ktx2-textures';
 import {BarrelCameraRig} from './barrel-camera';
+import {createRiderMoonRim} from './rider-moon-rim';
+import {FACE_TRICKS,selectPoseTrick,type FaceTrickId,type PoseTrickFamily} from './surf-face-trick';
+import {ARC_MOVES,arcMoveRefusal,isArcMove,type ArcMoveId} from './surf-arc-moves';
 import {createSurfJudgingHud} from './surf-judging-hud';
 import {createHighScoreWatch,createSessionRecords} from './surf-session-records';
 import {createCommunityOutbox} from './surf-community-outbox';
@@ -9,18 +13,21 @@ import {breakTravel} from './break-pacing';
 import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} from './surf-session-desk';
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority,interferePriority,NO_PRIORITY} from './surf-heat-priority';
-import {activeSectionWhitewater,bayWall,breakDistance,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
+import {activeSectionWhitewater,bayWall,breakDistance,faceGlass,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
 import {performanceWave} from './initial-breaks';
-import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
-import {pocketArrivalTime} from './ride-geography';
+import {LINE_SECTIONS,breakShoals,lineLeadAt,lineSectionShapeAt,shoalExtent} from './line-sections';
+import {pocketZ} from './ride-geography';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
+import {dailyForecast,forecastConditions,forecastLines,hasForecast,tideAt,type DailyForecast} from './daily-forecast';
+import {readWotd,recordWotdWave,seededRandom,wotdFromQuery} from './wave-of-the-day';
+import {fetchWotdBoard,rankText,submitWotdBest,yourRow,type Board} from './wotd-online';
 import {createReplayStudio,applyStudioCamera} from './replay-studio';
 import {playstylePresentation} from './surf-playstyle';
 import type {CommunityForecast} from './surf-community-types';
 import {createTubeDisciplineHud} from './surf-tube-hud';
 import {deformLipSurface,refineLipSampleX,LIP_DEFORMATION_LIFETIME,type LipDeformationImpact} from './surf-lip-deformation';
 import {readTubeProgress,saveTubeProgress,recordTubeExit,barrelSkillLevel} from './surf-tube-progress';
-import {updateWaveSurfaceDistance,waveSurfaceSeamAlong,waveSurfaceSeamEdge} from './wave-surface-distance';
+import {updateWaveSurfaceDistance,waveSurfaceSeamAlong,waveSurfaceSeamEdge,type SurfaceCrestFrame} from './wave-surface-distance';
 import {lowerSeaUnderReefDraw} from './reef-sea';
 import {createSuperAirTape,readSuperAirReplays,saveSuperAirReplays,superAirFailureReason} from './super-air-replay';
 import {createReplayPose} from './super-air-replay-pose';
@@ -28,17 +35,19 @@ import {createSuperAirReplayView} from './super-air-replay-view';
 import {audioEventOffset,createAssignedCues} from './audio-allocations';
 import {readSurferOutfit,saveSurferOutfit,type SurferOutfit} from './surfer-clothing';
 import {createAirLens} from './air-lens';
-import {CLOSEOUT_SWALLOWED_REASON,SAND_SLAM_REASON,SAND_SLAM_ZONE} from './surf-wipeout';
+import {CLOSEOUT_CAUGHT_REASON,CLOSEOUT_SWALLOWED_REASON,SAND_SLAM_REASON,SAND_SLAM_ZONE} from './surf-wipeout';
+import {createSuckShelfVisual} from './suck-shelf-visual';
 import {createRockSurge} from './rock-surge';
 import {createFlyAround} from './fly-around';
-import {REAL_COASTS} from './real-coast';
+import {grabLocationPhoto,saveLocationPhoto} from './location-photos';
+import {REAL_COASTS,hasCarparkView} from './real-coast';
 import {advanceTrickBlur,createTrickMotionBlur,readTrickBlur,saveTrickBlur,trickBlurTarget} from './trick-motion-blur';
 import './surf-teahupoo-finish.css';
-import {isExtensionAir} from './surf-air-tricks';
+import {isExitAir,isExtensionAir} from './surf-air-tricks';
 import {createTailFlair,flairChordAt,isLipBlast,tailFlairActive,startTailBlast,startFloaterMove,startCloseoutTurnMove} from './surf-tail-flair';
 import {closeoutImpact} from './surf-closeout-turn';
-import {cutbackCurlGap,cutbackHoldGauge,cutbackRefusal,cutbackRoom,cutbackShare,cutbackShareU} from './surf-cutback';
-import {floaterSkill} from './surf-floater';
+import {cutbackClip,cutbackCurlGap,cutbackHoldGauge,cutbackRefusal,cutbackRoom,cutbackShare,cutbackShareU} from './surf-cutback';
+import {floaterComingDown,floaterSkill} from './surf-floater';
 import {boardLength,getBoardHandling} from './surf-quiver';
 import {REO,reoImpact} from './surf-backside-reo';
 import {snapReleaseImpact,snapReleaseSinceHit} from './surf-frontside-snap';
@@ -49,16 +58,17 @@ import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
 import {createBlowoutMist} from './blowout-mist';
 import {BLOWOUT} from './surf-blowout';
-import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift,calmTakeoffMiss,takeoffWindow,type PaddleEntry} from './surf-takeoff';
+import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,entryPeelDelay,takeoffSpotShift,calmTakeoffMiss,takeoffWindow,type PaddleEntry} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showContestResult} from './contest-result';
 import {createContestScene} from './contest-scene';
 import {barrelEntryTime,hasBarrelLine} from './surf-barrel-line';
 import {readCareer,writeCareer,newCareer,startTourEvent,eventPlacings,saveFinishedCareerHeat,createDrawHeat,nextPlayerMatch,isCareerCircuit,type CareerStorage,type CareerCircuit} from './tour-career';
 import {createRideLog,rideSectionAt,rideZones,type RideStep,type RideSummary} from './ride-log';
-import {readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEvent,eddieDay,tapeFor,venueTier,tierProgress,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
+import {currentTier,readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEvent,eddieDay,tapeFor,venueTier,tierProgress,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
 import {createHeatPriority} from './surf-heat-priority';
 import {createCareerTapeHud} from './career-tape-hud';
+import {nextObjective} from './objectives';
 import {createPlayerSelect} from './player-select';
 import {GROM_SCALE,readSelectedSurfer,saveSelectedSurfer,saveSelectedRider,isSurferId,surferProfile,riderProfile,SELECTED_SURFER_KEY,SECRET_RIDER_KEY,type RiderId} from './surf-roster';
 import {readSelectedRider,unlockCheat,type CheatCode} from './secret-surfers';
@@ -67,7 +77,7 @@ import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut,HIDDEN_WAVE} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
 import {createBeachFilm,filmAlignment} from './beach-film';
-import {FILMER_STAND,keepsStand,landClear,nearestShoreSpot,shorelineSpot,SHORELINE_SPOT} from './shoreline-spot';
+import {FILMER_STAND,keepsStand,landClear,nearestShoreSpot,shorelineSpot,SHORELINE_SPOT,waveReachedStand} from './shoreline-spot';
 import {createSceneryClearance} from './scenery-clearance';
 import {SECTION_CUE,createSectionCue,sectionsAhead} from './section-cue';
 import {createWaterProbe} from './water-probe';
@@ -75,12 +85,16 @@ import {createSurferMirror,SURFER_MIRROR} from './surfer-mirror';
 import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
 import {createLineupWaves,lineupCrestsAhead} from './lineup-waves';
-import {advanceCineLens,CINE_LENS,createCineLens,filmedView} from './cine-lens';
+import {advanceCineLens,advanceReefGrade,CINE_LENS,createCineLens,filmedView,FLY_LOOK,flyAroundLens,readFlyLook,readLensEffect,saveFlyLook,saveLensEffect,type FlyLook} from './cine-lens';
+import {advancePoolLens,holdPoolLens,POOL_LENS} from './pool-lens';
 import {seaWind,surfZoneChop,surfZoneWind} from './trade-winds';
 import {CHANDELIER_WIPEOUT,chandelierHit,createChandeliers} from './chandeliers';
 import {createImpactWall} from './impact-wall';
 import {createMermaidRewards} from './surf-mermaid-reward';
 import {createSurfComboHud} from './surf-combo-hud';
+import {createStackBonus,gapFeat,holdStackCall,hurdleFeat,letterFeat,sectionFeat,sprayFeat,type StackCall} from './stack-bonus';
+import {createStackBonusHud} from './stack-bonus-hud';
+import {STACK_EXAMPLES,type StackExampleId} from './stack-bonus-examples';
 import {createHiddenPathHud} from './hidden-path-hud';
 import {createSurfLineDemo,startV4Ride} from './surf-line-demo';
 import {createRideAudio} from './ride-audio';
@@ -92,28 +106,40 @@ import {createSurfScoring,shouldPlayHighSpinCue,highSpinRotation,type TrickScore
 import {createSurfScoreHud} from './surf-score-hud';
 import {createSurfLandingImpact} from './surf-landing-impact-view';
 import {createImpactRings,type ImpactKind} from './impact-rings';
-import {UNDERWATER,underwaterUniforms,updateUnderwater,waterAbove} from './underwater';
+import {layWaveFootprint,UNDERWATER,underwaterUniforms,updateUnderwater,waterAbove} from './underwater';
 import {createHoldDownCamera} from './holddown-camera';
+import {createResurfaceSpray} from './resurface-spray';
+import {WIPEOUT_UPSET} from './wipeout-upset';
 import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,type FlowEvent,type FlowStepInput} from './surf-flowmeter';
 import {setPerfectWindowScale} from './surf-hold-gauge';
-import {createComboLetters,placeComboLetters,type LetterRider} from './combo-letters';
+import {createComboLetters,createLetterMisses,placeComboLetters,letterHint,COMBO_LETTERS,type LetterRider} from './combo-letters';
 import {createComboLettersView} from './combo-letters-view';
 import {FOLLOWER_GAINS,addFollowers,boostAt,findBoost,placeBoost,readSocial,waveFollowers,type FollowerGain} from './social-status';
 import {createSocialStatusHud} from './social-status-hud';
 import {SECRET_TAPE,SECRET_TAPES,findTape,placeTape,readTapes,tapeAt,tapeHit,type TapePickup,type TapeRider} from './secret-tapes';
 import {createTimedRun,comboBonusPoints,saveRunRecord,TIMED_RUN,type TimedRun} from './timed-run';
 import {createTimedRunHud,type RunHudView} from './timed-run-hud';
-import {setRiderUpgrades} from './rider-upgrades';
+import {EXIT_CALLS,NOMINATOR,NOMINATOR_CALLS,NOMINATOR_LINES,callAllowed,createNominator,saveNominatorRecord,scoreMaking,type Nominator,type NominatorEvent} from './nominator';
+import {createNominatorHud,type NominatorHudView} from './nominator-hud';
+import {createNominatorVoice} from './nominator-voice';
+import {STAT_KEYS,riderUpgrades,setRiderUpgrades} from './rider-upgrades';
 import {setAirTrickPacing} from './air-trick-pace';
+import {standingBody,touchesPiece} from './pickup-touch';
 import {STAT_POINTS,findPickup,pickupHit,placeStatPickups,readStatPoints,unspent,STAT_VENUES,pickupId,type PickupRider,type StatPickup} from './stat-points';
 import {createStatToast,statsPauseControl} from './stat-points-screen';
-import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider} from './wildlife';
+import {WILDLIFE,isHazard,isObstacle,rideAlong,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider,HURDLE_AIR_BONUS,HURDLE_SPRAY,HURDLE_TOUCH} from './wildlife';
+import {PARK_GAPS,createParkGaps,parkSpots,recordGap,type ParkRider} from './park-gaps';
 import {createEraserWipe} from './eraser-wipe';
 import {motionReduced,reducedMotionQuery} from './motion-preference';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
+import {readWildlifeFrame} from './wildlife-replay';
+import {MARKER_KINDS,propsFrame,readPropsFrame,type MarkerKind} from './prop-replay';
+import {createAmbientWhales,WHALE_CYCLE} from './ambient-whales';
+import {createLensDrops} from './lens-drops';
 import {createCrew} from './surf-crew';
 import {createChannelBoats} from './channel-boats';
-import {createPropAudio,type PropAudioView} from './prop-audio';
+import {breakingLineZ,createReefTowers} from './reef-judging-towers';
+import {createPropAudio,voiceLevel,type PropAudioView} from './prop-audio';
 import {createRideCall} from './ride-call';
 import {addInterference} from './surf-heat';
 import {runReference} from './timed-run';
@@ -126,8 +152,9 @@ let airCatchMode:AirCatchMode=readAirCatchMode();
 let airCarryAssist=readAirCarryAssist();
 import {createConfiguredScreenMusic} from './screen-music';
 import {createSurfSoundtrack} from './surf-soundtrack';
+import {createPlayerMusic} from './player-music';
 import {createSfxMixer} from './sfx-mixer';
-import {createSurfActionAudio,aerialSoundSnapshot} from './surf-action-audio';
+import {createSurfActionAudio,aerialSoundSnapshot,moveSoundSnapshot} from './surf-action-audio';
 import {createSurfActionAudioControls} from './surf-action-audio-controls';
 import {createBeachAmbienceControls} from './beach-ambience-controls';
 import {wallDragInputs} from './surf-arm-drag';
@@ -138,9 +165,18 @@ import {createBreakEnvironment} from './break-environment';
 import {reefLine,coastalShoreOffset} from './reef-topography';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createRideFinish,finishSummary,eligibleForFinish} from './ride-finish';
+import {createPullOffTaps,pullOffCrest,pullOffOffered,pullOffPrompted,pullOffStyle,samplePullOff,PULL_OFF,type PullOffStart} from './pull-off';
+import {createPullOffHud} from './pull-off-hud';
+import {pullOutOfTube} from './surf-barrel';
 import {createWaveCloseout,sampleCloseoutRide,handoffWaveCloseout,ease,CLOSEOUT_SHORE_DEPTH} from './wave-closeout';
+import {FACEPLANT,faceplantPose,faceplantReach,SHORE_RUN,shoreRunHeading} from './beach-faceplant';
 import {createPreviousWaveHud} from './wave-closeout-view';
 import {createRecentWavesHud} from './recent-waves-hud';
+import {applyFreeSurfScores,readFreeSurfScores,saveFreeSurfScores} from './free-surf-scores';
+import './free-surf-scores.css';
+import './hazard-countdown.css';
+import {createHazardCountdown,hazardCountdown} from './hazard-countdown';
+import {createHazardFaceMark,faceBeep,faceTarget} from './hazard-face-mark';
 import {createRideFinishScene} from './ride-finish-scene';
 import {createRideFinishHud} from './ride-finish-hud';
 import {createSurfHeatHud} from './surf-heat-hud';
@@ -162,9 +198,11 @@ import {barrelOpticsBounds} from './barrel-optics';
 import {createCrestSpray,createBarrelSpit} from './crest-spray';
 import type {WindPreset} from './wind';
 import {createWeatherClouds} from './weather-clouds';
-import {WEATHER_PRESETS,readWeather,saveWeather,sanitizeWeather,resolveWeather,weatherWind,type WeatherSelection} from './weather';
+import {WEATHER_PRESETS,readWeather,saveWeather,sanitizeWeather,resolveWeather,weatherWind,type ForecastWind,type WeatherSelection} from './weather';
 import {createWeatherRain} from './weather-rain';
-import {enhancedWhitewaterForStyle,visualWindGust,waterArtFromQuery,lvCurtainFromQuery,LV_WATER_ART} from './water-v5';
+import {enhancedWhitewaterForStyle,visualWindGust,waterArtFromQuery,lvCurtainFromQuery,LV_WATER_ART,v5Curtain,v5VeilWind} from './water-v5';
+import {REEF_WATER_ART,reefFace,reefFaceUniform,reefLookFromQuery} from './reef-look';
+import {ROUND_BARREL_STORAGE,roundBarrelChoice,roundBarrelParam,roundTubeLook,roundTubeUniform,setRoundTubeCompiled,setRoundTubeWater,type RoundBarrel} from './round-tube';
 import {createClearwaterDetail,createClearwaterUniforms} from './clearwater-detail';
 import {createOpenOcean,createOpenOceanUniforms} from './open-ocean';
 import {createNagiOcean,createNagiOceanUniforms} from './nagi-ocean';
@@ -179,35 +217,43 @@ import {createClearwaterGlare} from './clearwater-glare';
 import {defaultWaterModel,isWaterModel,usesClearwater,usesNagiOcean,usesRealSea,usesWebOcean,waterModelChosen,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
 import {FrameProfiler} from './frame-profiler';
 import {createRenderPassStats} from './render-pass-stats';
-import {createWaveColumnCulling} from './wave-column-culling';
-import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
+import {columnExtent,createWaveColumnCulling} from './wave-column-culling';
+import {buildFoamDroplets,buildSeaSurface,buildWaveSheetColumn,type SeaFrame,type WaveSheetFrame} from './wave-sheet';
+import {canShareWaveSheet,createWaveSheetHost,sheetArray,sheetWorkerCount} from './wave-sheet-host';
+import {createGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
 import {CAS_SHARPEN,casAmount} from './cas-sharpen';
 import {createLightning,lightningRate} from './lightning';
 import {CLOUD_SHADOW,createCloudShadow} from './cloud-shadow';
 import {setRoughDiffuse} from './rough-diffuse';
+import {setCoastGi} from './coast-gi';
 import {benchFrames} from './gpu-bench';
 import {TAA_UPSCALE,createTemporalUpscale} from './taa-upscale';
 import {DISTANCE_THINNING} from './distance-thinning';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
-import {GameCameraRig,BROADCAST_CAMERA,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
+import {TRICK_CAM,TRICK_CAM_VIEW,TrickCamZoom,trickCamFocus} from './trick-cam';
+import {SKATE_CAM_VIEW} from './skate-cam';
+import {GameCameraRig,BROADCAST_CAMERA,JUDGES_TOWER,CARPARK,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,keepsShotThroughTube,isCarparkView,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
-import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
+import {AIR_SPEED_OVERRIDE,airHang,airLanding,airPeak,airMoveTimeScale,createCarveTimeScale,isAirMovePhase,setAirMoveTimeScale} from './surf-carve-time';
+import {AIR_SPEED_BY_TIER,AIR_SPEED_OPTIONS,FREE_SURF_AIR_SPEED_STORAGE,airSpeedTier,createAirSpeedBadge,nearestAirSpeed} from './air-speed';
 import {createSoftParticles} from './soft-particles';
 import {createSurferLab,type SurferVisual} from './surfer-lab';
-import {startSurf,stepSurf as stepBaseline,createSurfClock,SURF_STEP,startCarvingTest,carvingTestRail,type SurfMotion} from './surf-motion';
-import {startDynamicRide,stepDynamicRide,isDynamic,dynamicDemoInput} from './surf-dynamics';
-import {isAirborne,tryAerialLaunch,type AerialState} from './surf-aerial';
-import {superAirAirtimeScale} from './surf-super-air';
+import {startSurf,stepSurf as stepBaseline,createSurfClock,SURF_STEP,slowedSurfStep,startCarvingTest,carvingTestRail,type SurfMotion} from './surf-motion';
+import {startDynamicRide,stepDynamicRide,isDynamic,dynamicDemoInput,type DynamicRide} from './surf-dynamics';
+import {aerialSurface,isAirborne,tryAerialLaunch,type AerialState} from './surf-aerial';
+import {dryReefHeight,dryReefLine,REEF_RUN,reefRunHeading,TEAHUPOO_DRY_REEF,teahupooDryReef,type DryReef} from './teahupoo-dry-reef';
+import {setSuperAirGrade,superAirAirtimeScale} from './surf-super-air';
 import {superWedgePad,superWedgeLanding,SUPER_WEDGE} from './super-wedge';
 import {createSuperWedgeHud} from './super-wedge-hud';
 import {SHOREY,newShorey,shoreyStartX,shoreyVerdict,stepShorey,type ShoreyState} from './waimea-shorey';
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 import {createSuperAirApproachCue,superAirOpportunity} from './surf-super-air-approach';
 import {createSectionCaller} from './section-callouts';
-import {AIR_TRICKS,keyboardAirTrick,airTrickTargetTurns,airTrickName,airTrickLastChance,airMoveLabel,type AirTrickId,type AirTrickDemoTiming} from './surf-air-tricks';
+import {AIR_TRICKS,keyboardAirChord,chordTricksEnabled,keyboardAirTrick,airTrickTargetTurns,airTrickName,airTrickLastChance,airMoveLabel,type AirTrickId,type AirTrickDemoTiming} from './surf-air-tricks';
 import {airSequenceDemoInput,type AirSequencePlan} from './surf-air-sequence-demo';
 import {airTrickCue,paintAirTrickMeter} from './surf-air-trick-cue';
+import {airTrickRotation} from './surf-air-trick-transform';
 import './surf-air-trick-cue.css';
 import './surf-arcade-panels.css';
 import {AERIAL_GRABS,selectAerialGrab,grabLabel} from './surf-aerial-grabs';
@@ -221,28 +267,31 @@ import {surferFacing,surferStanceSign,type SurferStance} from './surfer-stance';
 import {createBodyMotion,stepBodyMotion} from './surf-body-motion';
 import {createLiveSurfMotion,stepLiveSurfMotion} from './live-surf-motion';
 import {stepGrabRail,wantsPigdog} from './surf-grab';
-import {createCrestMist} from './crest-mist';
+import {LIP_VEIL,createCrestMist} from './crest-mist';
 import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
 import {breakSkySun} from './sun-position';
+import {createRainbow,rainbowOverride,waveHasRainbow} from './rainbow';
 import {freeSurfBoardFromQuery} from './free-surf-board';
 import {boardsDevOpen,unlockBoard,unlockedBoards} from './board-unlocks';
 import {QUIVER} from './surf-quiver';
 import {breakPacingLayout} from './break-profile';
-import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd,breakShoreZ} from './break-profile';
+import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd,breakShoreZ,breakFinishProgress} from './break-profile';
 import {breakOpportunities} from './break-cues';
-import {localWaveSettings,type WaveShapeSettings} from './wave';
+import {crestTurnAt,localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
+import {createPoolClapSpray} from './pool-clap-spray';
+import {createPoolWedgeCrumble} from './pool-wedge-crumble';
 import {freeSurfHeight} from './free-surf-height';
-import {computeVertexNormalsFast} from './fast-normals';
+import {computeNormalsInto,computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
 import {setEffectLight,breakLight} from './effect-light';
 import {AIR_PUNCH_DEGREES,airHaze,airPunch,createCameraLift} from './air-drama';
 import {NORMAL_AIR_SLIPSTREAM_LAUNCH} from './surf-super-air-slipstream';
 import {RIDE_PACE,RIDE_SPEEDS,setRidePace,setRideSpeed} from './ride-pace';
-import {cameraShake} from './camera-shake';
+import {cameraShake,impactShakeScale} from './camera-shake';
 import {createSwellClock,nextSetWaveEta,swellTrain,swellTrainFrame,takeoffStuffed,type SwellTrainFrame,STUFFED_TAKEOFF_HOLD} from './ocean-swell-train';
 import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,paddleNoseSwitchesShoulder,mirroredPaddleHeading,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
 import {readNatureMode,saveNatureMode} from './nature-mode';
@@ -252,6 +301,7 @@ import {createBarrelMist} from './barrel-mist';
 import {COAST_PARALLAX,coastParallax} from './coast-parallax';
 import {PovCameraRig,POV_CAMERA,POV_LABEL,POV_NEAR,POV_WIDE_CAMERA,POV_WIDE_LABEL,isPovCamera,povEyeLine,povLens} from './pov-camera';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
+import {foamAuditOn,setFoamAudit} from './wave-body-foam';
 
 const routeQuery=new URLSearchParams(location.search);
 // (?thin=0: every far tree drawn, distance-thinning.ts; to compare.)
@@ -291,6 +341,9 @@ const ladderTier=ladderVenue?ladderHeatTier??venueTier(ladderVenue):undefined;
 const ladderAssists=ladderTier?TIERS[ladderTier].assists:isTourMode&&routeQuery.get('circuit')==='grom'?TIERS.grom.assists:undefined;
 // From the QS on, a heavy wipeout is a hold-down you breathe through (surf-wipeout.ts), as the career teaches it there.
 const ladderBreathing=ladderTier==='qs'||ladderTier==='ct';
+// Wave of the Day (wave-of-the-day.ts): ?wotd=<day> at that day's break plays the day's one wave, on its forecast, every
+// time; the judges' best of the day is kept. (Its scores always show.)
+const wotd=isFreeSurf&&!ladderVenue&&!isWavePool?wotdFromQuery(routeQuery.get('wotd'),routeQuery.get('break')):undefined;
 const routeCircuit:CareerCircuit=(()=>{const c=routeQuery.get('circuit');return isCareerCircuit(c)?c:'tour';})();
 const v4Requested=minimalGameMode||routeQuery.get('graphics')==='4'||routeQuery.get('surfer')==='authored';
 document.querySelector('#app')!.innerHTML=`<div id="viewport"></div><header><small>SURF RESEARCH / 001</small><h1>STAB World Tour</h1><p>Wave laboratory · shape before spectacle</p></header><aside><div class="badge">PROCEDURAL PROTOTYPE</div><h2>A peeling right</h2><p class="muted">Tune the face and throwing lip. The orange figure is a 1.8 m scale reference, not a simulated surfer.</p><div id="sliders"></div><label>Surface<select id="surface"><option value="water">Water</option><option value="clay">Plain shading</option><option value="wire">Wireframe</option></select></label><label>Camera<select id="camera"><option value="overview">Overview</option><option value="beach">Beach</option><option value="section">Along the barrel</option><option value="above">Above</option></select></label><label>Playback<select id="rate"><option value="1">Normal</option><option value="0.25">Quarter speed</option></select></label><div class="buttons"><button id="pause">Pause</button><button id="reset">Reset</button></div><details><summary>What this model does</summary><p>Art-directed cross-sections form the face, lip and back of the wave. A breaking region travels along the crest and collapses behind it. This is not fluid simulation. Spray and foam are illustrative. Sky and reflections are procedural, not photographic.</p></details></aside><footer><div>Drag to orbit · scroll to zoom</div><div id="status" role="status"></div><div>Space: pause · R: reset</div></footer>`;
@@ -300,8 +353,16 @@ const initialBreak=breakQuery.get('break');
 const baseSettings=v4Requested||isBreakId(initialBreak)?ridingDefaults:defaults;
 const readShapeControl=(key:string)=>{const raw=routeQuery.get(key),value=Number(raw);return raw!==null&&raw.trim()!==''&&Number.isFinite(value)?Math.max(0,Math.min(1,value)):undefined;};
 // (A gate contest's heats on the career ladder run at its tier's swell too: the GROM COMP's small waves.)
-const initialSettings:WaveSettings={...(isFreeSurf||hiddenInspection||isTourMode&&(routeCircuit==='grom'||routeCircuit==='qs'||routeCircuit==='ct')?{...baseSettings,height:freeSurfHeight(routeQuery.get('height'))}:baseSettings),barrelRoundness:readShapeControl('barrelRoundness'),wallVariance:readShapeControl('wallVariance')};
+const initialSettings:WaveSettings={...(isFreeSurf||hiddenInspection||isTourMode&&(routeCircuit==='grom'||routeCircuit==='qs'||routeCircuit==='ct')?{...baseSettings,height:freeSurfHeight(routeQuery.get('height'))}:baseSettings),barrelRoundness:readShapeControl('barrelRoundness'),wallVariance:readShapeControl('wallVariance'),
+ // (ROUND TUBE, round-tube.ts: the A/B prototype of the round O tube and thick lip, ARCADE with a cobalt body and flow
+ // streaks painted on, REAL in the water's own colour; the link's barrel=, else the pause menu's Round Barrel.)
+ roundTube:roundBarrelChoice(routeQuery,localStorage)!=='off'||undefined};
 const settings:WaveSettings={...initialSettings};
+if(wotd)settings.height=wotd.height;
+// The wave pool's wave: its wedge comes in on every wave, the same place down the pool (wave-pool-wedge.ts).
+if(isWavePool)settings.pool=true;
+let roundBarrel:RoundBarrel=roundBarrelChoice(routeQuery,localStorage);
+setRoundTubeCompiled(roundBarrel==='arcade');
 // A break's own wave travel speed (break-pacing.ts BreakPacing.travel: Beran's 5 m sets come in faster), set as its
 // wave loads; leaving it for a break without one goes back to the riding default.
 let breakTravelSet=false;
@@ -346,6 +407,7 @@ function recordFinishedWave(result:ReturnType<typeof finishSummary>){
  // An attempted heat wave still consumes an attempt when the takeoff fails.
  settleAsyncWave(valid?result.judging.score:0,valid?tube:0);
  if(ladderVenue)recordTapeWave(result.judging,valid);
+ if(wotd&&valid&&!competitionActive)recordDayWave(result.judging.score,result.total);
  if(showdown)settleShowdown();
  if(valid)rewardFollowers(waveFollowers(result.judging.score,ladderTier??'free'));
 }
@@ -376,16 +438,48 @@ const eraserWipe=createEraserWipe();let wipeHoldPending=false,wipeTicket=0;
 let closeoutGlide:{dir:THREE.Vector3;speed:number}|undefined;
 const closeoutStart=new THREE.Vector3(),closeoutPosition=new THREE.Vector3(),closeoutCamera=new THREE.Vector3(),closeoutTarget=new THREE.Vector3(),closeoutDelta=new THREE.Vector3(),closeoutSurfaceOffset=new THREE.Vector3();
 let closeoutHeading=0,closeoutSpeed=0,closeoutU=.18,swappingCloseout=false,nextWavePaddleLead=0,inspectCloseoutAt=0,inspectNextEntry=false;
+/** The wave the rider rides out after the ride ends: the one they were on (Pipeline's double-up past its split, wave-fork.ts), not always the break's. */
+let closeoutWave:WaveSettings|undefined;
+/** Ridden in to the beach, where the fins stopped the board: the board's spot, the water and sand heights, its heading,
+ * the beach's slope under him (rad, rising ahead), the closeout age it stopped at, and the age he hit the sand at
+ * (beach-faceplant.ts). */
+let finStop:{at:THREE.Vector3;y:number;rest:number;sand:number;slope:number;heading:number;speed:number;age:number;landed?:number}|undefined;
+/** Ended within reach of the sand: he rides on in at his own pace (beach-faceplant.ts SHORE_RUN), from this closeout age.
+ * `reef`: Teahupoʻo's wave over in its end bowl, on in onto the dry reef inside it (teahupoo-dry-reef.ts). */
+let shoreRun:{age:number;reef?:boolean}|undefined;
+/** Pulling off over the back as the wave ends (pull-off.ts): its ✕ taps and prompt, his pace down the line, a pull-out
+ * of the tube to begin the frame after it's banked (once the scoring has it), and the pull-off under way. */
+const pullOffTaps=createPullOffTaps(),pullOffHud=createPullOffHud();
+let pullOffPace=0,pullOffLast:{x:number;t:number}|undefined,pullOffNext=false,pullOff:PullOffStart|undefined;
+/** What the ride-in camera follows: the board, or his body as he's thrown on over its nose (finStop). */
+const closeoutFocus=new THREE.Vector3();
 const recentWavesHud=createRecentWavesHud();
 const previousWaveHud=createPreviousWaveHud({announce:score=>{void finishHud.audio.playWaveScore(score);},silence:()=>finishHud.audio.stopWaveScore()});
 const careerQuery=new URLSearchParams(location.search),careerEventId=careerQuery.get('eventId')??undefined,careerMatchId=careerQuery.get('matchId')??undefined;
 const careerSurferParam=careerQuery.get('surferId'),careerSurfer=isSurferId(careerSurferParam)?careerSurferParam:readSelectedSurfer();
 const careerStorage:CareerStorage|undefined=(()=>{try{return localStorage;}catch{return undefined;}})();
+// AIR SPEED (air-speed.ts): a career session flies its tier's; Free Surf the player's pause-menu choice (saved), else his
+// surfer's career tier; anything else his surfer's tier. Shown at all times on the hangtime badge by the ride score.
+const freeSurfAirSpeedChoice=isFreeSurf&&!ladderVenue;
+// SCORES (free-surf-scores.ts): Free Surf may turn them off, wave after wave with nothing counting on screen.
+let freeSurfScores=freeSurfAirSpeedChoice?readFreeSurfScores(careerStorage):true;
+applyFreeSurfScores(freeSurfScores||!!wotd);
+let airSpeed=(()=>{
+ if(ladderTier)return AIR_SPEED_BY_TIER[ladderTier];
+ if(freeSurfAirSpeedChoice)try{const v=Number(localStorage.getItem(FREE_SURF_AIR_SPEED_STORAGE));if(v>0)return nearestAirSpeed(v);}catch{/* no storage */}
+ return AIR_SPEED_BY_TIER[currentTier(readLadder(careerStorage,careerSurfer))];
+})();
+setAirMoveTimeScale(airSpeed);
+// SUPER AIR heights (surf-super-air.ts SUPER_AIR_GRADES) go with the same level: a grom's and a ripper's 1.5x an ordinary
+// air, a QS's 1.75x, a CT's 2x. The old rocket ('pro', for an unlock to come with stat points and skills) on ?superair=pro.
+const superAirPro=new URLSearchParams(location.search).get('superair')==='pro';
+const applySuperAirGrade=(scale:number)=>setSuperAirGrade(superAirPro?'pro':airSpeedTier(scale));
+applySuperAirGrade(airSpeed);
 const tourStorage=careerStorage;
 let ladder=ladderVenue?readLadder(careerStorage,careerSurfer):undefined;
 const careerTape=ladderVenue?createCareerTapeHud():undefined,goalCue=createAssignedCues();
 const ladderVenueName=ladderVenue==='wave-pool'?'WAVE POOL':ladderVenue?BREAK_NAMES[ladderVenue].split(' · ')[0].toUpperCase():'';
-function paintTape(){if(careerTape&&ladder&&ladderVenue)careerTape.render(ladderVenueName,tapeFor(ladderVenue,ladderTier),ladder.goals);}
+function paintTape(){if(careerTape&&ladder&&ladderVenue)careerTape.render(ladderVenueName,tapeFor(ladderVenue,ladderTier),ladder.goals,!!ladderHeatTier);}
 paintTape();
 // The RIPPER FINAL (career-ladder.ts, a 'showdown' gate, ?showdown=ripper): its waves at the venue, scored as a heat
 // (best two), to beat the best local's total. A wave counts once it's being ridden (a skipped one is spent); the total
@@ -490,8 +584,62 @@ let freeSurfStarted=false;
 const heatBug=createHeatBug();
 const heatHud=createSurfHeatHud(),heatVersus=createHeatVersus(),playerSelect=createPlayerSelect(),heatVersusGate=createHeatVersusGate();
 if(careerBoard){const labels=showdown?['RIPPER','FINAL'] as const:['GOAL','TAPE'] as const;heatHud.setEvent({labels});heatBug.setEvent({labels});}
-// The black STAB logo in the top left corner while surfing a location (Free Surf or the tour).
-if(minimalGameMode)mountPlayCornerLogo();
+// The black STAB logo in the top left corner while surfing a location (Free Surf or the tour), the location's name
+// cut out of a black tag under it.
+const cornerLogo=minimalGameMode?mountPlayCornerLogo(isWavePool?'Wave Pool':settings.profile?BREAK_NAMES[settings.profile.id].split(' · ')[0]:''):undefined;
+// The day's online board (wotd-online.ts): where your best stands among the friends who've surfed it.
+let dayBoard:Board|undefined;
+showDayWave();
+if(wotd)void syncDayBoard();
+/** A judged wave on the Wave of the Day: one more try, and a new best called and kept (wave-of-the-day.ts), and sent to
+ * the online board. */
+function recordDayWave(score:number,points:number){
+ if(!wotd)return;
+ const r=recordWotdWave(careerStorage,wotd,{score,points,surferId:riderId,board:settings.equipment??'shortboard'});
+ showDayWave();
+ if(r.newBest&&r.day.attempts>1){actionAudio.newHighScore();rideCall.show('NEW BEST',`${score.toFixed(2)} · WAVE OF THE DAY`,'gap');}
+ void syncDayBoard().then(board=>{
+  const you=yourRow(board);
+  if(r.newBest&&board&&you?.rank===1&&board.total>1)rideCall.show('TOP OF THE BOARD',`${score.toFixed(2)} · ${board.total} SURFERS TODAY`,'gap');
+ });
+}
+/** Your best (and tries) to the board, or a look at it before you've a score; the HUD follows. */
+async function syncDayBoard(){
+ if(!wotd)return undefined;
+ const d=readWotd(careerStorage).days[wotd.day];
+ const board=d?.best?await submitWotdBest(wotd,{score:d.best.score,points:d.best.points,surferId:d.best.surferId,board:d.best.board,attempts:d.attempts}):await fetchWotdBoard(wotd.day);
+ if(board){dayBoard=board;showDayWave();}
+ return board;
+}
+/** Under the location tag: the day's best, where it stands on the board and your tries, all session. */
+function showDayWave(){
+ if(!wotd||!cornerLogo)return;
+ // (The board's record counts too: a best from another browser.)
+ const d=readWotd(careerStorage).days[wotd.day],you=yourRow(dayBoard),rank=rankText(dayBoard);
+ const best=Math.max(d?.best?.score??0,you?.score??0),tries=Math.max(d?.attempts??0,you?.attempts??0);
+ cornerLogo.setDetail('day',[`WAVE OF THE DAY · ${best>0?`BEST ${best.toFixed(2)}`:'NO SCORE YET'}${rank?` · ${rank}`:''} · ${tries} ${tries===1?'TRY':'TRIES'}`]);
+}
+// Today's conditions at the break (daily-forecast.ts) in Free Surf, its 2-minute runs and the Nominator; not on a career
+// tape, in the pool, in a heat or once the session desk sets its own sea (?forecast=off: the old neutral sea).
+let deskConditions=false,forecastShown=false;
+function todaysForecast():DailyForecast|undefined{
+ if(wotd)return wotd.forecast;
+ const id=settings.profile?.id;
+ return isFreeSurf&&!ladderVenue&&!isWavePool&&!deskConditions&&!sessionDesk?.heat&&routeQuery.get('forecast')!=='off'&&hasForecast(id)?dailyForecast(id):undefined;
+}
+/** The day's wind blows in the sky's place (weather.ts forecastWindApplies): the face's chop, the lip's spray. */
+function setForecastWind(f:DailyForecast|undefined){
+ const next:ForecastWind|undefined=f?{wind:f.wind==='cross'?f.cross:f.wind,knots:f.knots}:undefined;
+ if(next?.wind===forecastWind?.wind&&next?.knots===forecastWind?.knots)return;
+ forecastWind=next;lighting.weatherWind.value.set(...weatherWind(weatherSelection,1,forecastWind));
+}
+/** The report bottom centre as the surf's first wave rolls in (paddling in), gone after 10 s (the user, Nov 13 2026: "only
+ * for the first 10 seconds of each heat/surf"); the Wave of the Day's tide is the day's, held: no turn time. */
+const FORECAST_SECONDS=10;
+function showForecast(f:DailyForecast){
+ if(!cornerLogo)return;const l=forecastLines(f);
+ cornerLogo.setConditions([`${l.rating} · ${l.swell}`,l.wind,wotd?l.tide.split(' · ')[0]:l.tide,...(l.extras?[l.extras]:[])],FORECAST_SECONDS);
+}
 function saveHeat(){if(isFreeSurf)return;try{sessionStorage.setItem(heatStorageKey,JSON.stringify(heat));}catch{/* A blocked session store does not interrupt the heat. */}
  if(heat.finished){const result=saveFinishedCareerHeat(tourStorage,heat,careerEventId,careerMatchId,routeCircuit);if(result==='event-complete')recordTapeEvent();const status=document.getElementById('career-save-status');if(status)status.textContent=['unavailable','damaged','ignored'].includes(result)?'Career result could not be saved. Keep this heat open and check browser storage.':'';}
 }
@@ -529,6 +677,16 @@ const surfScoring=createSurfScoring(()=>settings.playstyle,()=>activeControlPlan
  }
 },()=>actionAudio.scoreSmash(),()=>{actionAudio.holdBullseye();rideLog.deadCentre();});
 const comboHud=createSurfComboHud();
+// Stacked bonuses (stack-bonus.ts): excellent things in one move or a short string, called out and paid into the wave.
+const stackBonus=createStackBonus(()=>runReference(settings.profile?.id??'wave-pool')),stackHud=createStackBonusHud();
+// A super air's stack (its card banks after the ride-out) waits out the air's instant replay, which takes the screen 2 s
+// after the landing and hid it (the user, Nov 13 2026, in a 2-minute run of super airs: "not seeing the new score system
+// popup once"): held, then shown in full the moment the ride is back. Paid at once either way; replays off, shown at once.
+let heldStack:StackCall|undefined;
+const stackWaitsForReplay=()=>superAirReplay.recording||superAirReplay.active;
+/** The wave as the judges see it (ride-finish.ts finishSummary), its stacks lifting the mark (the user, Nov 13 2026:
+ * "Count it in marks"; stack-bonus.ts STACK_BONUS.marks). */
+const waveSummary=(preview=false)=>finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged,preview,stackBonus.lift);
 const profiler=new FrameProfiler();
 const insideOption=document.createElement('option');insideOption.value='inside';insideOption.textContent='Inside barrel';document.getElementById('camera')!.append(insideOption);
 const droneOption=document.createElement('option');droneOption.value='drone';droneOption.textContent='Drone follow · into barrel';document.getElementById('camera')!.append(droneOption);
@@ -604,6 +762,8 @@ let stance:SurferStance=riderProfile(riderId).stance;
 let stanceOverride=false;
 let weatherSelection=readWeather(routeQuery,localStorage);
 let weatherConditions=resolveWeather(weatherSelection);
+// The day's wind from the forecast (daily-forecast.ts), set as each wave takes off (setForecastWind).
+let forecastWind:ForecastWind|undefined;
 let windPreset:WindPreset=weatherConditions.wind;
 const waveWorld=new THREE.Group();waveWorld.scale.x=handedness;scene.add(waveWorld);
 const sessionCrowd=createSessionCrowd();waveWorld.add(sessionCrowd.root);
@@ -730,13 +890,14 @@ windControl.querySelector('select')!.value=windPreset;
 windControl.querySelector('select')!.addEventListener('change',e=>{
  setWeather({...weatherSelection,wind:(e.target as HTMLSelectElement).value as WindPreset});
 });
+// The Graphics setting (pause menu): pixels rendered and the optional passes (graphics-quality.ts); a machine short of
+// memory starts on LOW, and LOW starts lean (lean-memory.ts: no canvas multisampling, smaller textures).
+const graphicsStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
+const graphics=createGraphicsQuality(leanMemory.quality,()=>devicePixelRatio);
 // Reversed depth (three r187, EXT_clip_control; the usual depth without it): with the float scene depth
 // (depth-distance.ts) the far coast and the water's edge keep their depth to centimetres at a kilometre.
-const renderer=new THREE.WebGLRenderer({antialias:true,reversedDepthBuffer:true});
+const renderer=new THREE.WebGLRenderer({antialias:!leanMemory.on,reversedDepthBuffer:true});
 enableKTX2Textures(renderer);
-// The Graphics setting (pause menu): pixels rendered and the optional passes (graphics-quality.ts).
-const graphicsStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
-const graphics=createGraphicsQuality(readGraphicsQuality(graphicsStorage,new URLSearchParams(location.search)),()=>devicePixelRatio);
 if(routeQuery.get('sharpen')==='0')CAS_SHARPEN.enabled=false; // (the upscale sharpening off, to compare: cas-sharpen.ts)
 renderer.setPixelRatio(graphics.pixelRatio());renderer.transmissionResolutionScale=graphics.tier.transmission;
 renderer.setSize(innerWidth,innerHeight);
@@ -753,12 +914,18 @@ const camera=new THREE.PerspectiveCamera(44,innerWidth/innerHeight,0.1,2000);
 const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.maxDistance=180;orbit.minDistance=2;orbit.maxPolarAngle=Math.PI*0.51;
 const surfCamera=new SurfCameraRig();
 const gameCamera=new GameCameraRig(),barrelCamera=new BarrelCameraRig();
-const povRig=new PovCameraRig(),povHead=new THREE.Vector3(),povBoard=new THREE.Vector3(),povNose=new THREE.Vector3(),povDeck=new THREE.Vector3(),povGlance=new THREE.Vector3(),povExit=new THREE.Vector3();
+/** The extreme trick cam's crash zoom and slow motion (trick-cam.ts), stepped each real frame (stepTrickCam). */
+const trickCam=new TrickCamZoom();
+const povRig=new PovCameraRig(),povHead=new THREE.Vector3(),povBoard=new THREE.Vector3(),povNose=new THREE.Vector3(),povDeck=new THREE.Vector3(),povGlance=new THREE.Vector3(),povExit=new THREE.Vector3(),povFace=new THREE.Vector3();
+const povTurn=new THREE.Quaternion(),povTrick=new THREE.Quaternion(),povAxisTurn=new THREE.Quaternion(),povFlightNose=new THREE.Vector3();
+let povHeading=0;
 /** This frame's camera is the surfer's eyes (head hidden, near plane pulled in). */
-let povActive=false,povTube=0;
+let povActive=false,povTube=0,povFollowHead=true;
 const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3(),gameCameraShoulderFace=new THREE.Vector3(),gameCameraApex=new THREE.Vector3(),gameCameraLandmark=new THREE.Vector3(),gameCameraBackdrop=new THREE.Vector3();
 // The shoreline drone's foreground: crests of the set rolling in between it and the rider (reused buffers).
 const shoreDroneCrests:number[]=[],shoreDroneScratch:number[]=[],shoreDroneFront:[number,number]=[0,0];
+// The jetski filmer's look at the set's crests ahead, refreshed every few frames (they roll in slowly; it eases anyway).
+const jetskiFilmerCrests:number[]=[];let jetskiFilmerCrestsAge=0;
 // The beach cameras' spots on the sand: From the beach (close) and the Beach filmer (far up the beach, a zoom lens).
 const beachFilm=createBeachFilm(),beachFilmer=createBeachFilm();let beachLensBlur=0;
 // Where there's no beach straight in from the rider (Duranbah's river mouth), the beach cameras hold their last spot on
@@ -771,6 +938,20 @@ let filmerStand:{x:number;z:number;y:number}|undefined,filmerLooked=-Infinity,fi
  * far (degrees) the rider may stand off the far coast's town for the filmer to still frame the coast behind them. */
 const FILMER_SAND=6,FILMER_BACKDROP=25;
 const gameCameraGround=(x:number,z:number)=>breakEnvironment.groundAt(x,z);
+// The jetski filmer keeps to the water: off the coast as shown, and short of where the sand begins (jetski-filmer.ts).
+const gameCameraGroundSeen=(x:number,z:number)=>breakEnvironment.groundSeenAt(x,z),gameCameraBeachZ=(x:number)=>settings.profile?breakShoreZ(settings.profile,x):Infinity;
+/** The skate cam (skate-cam.ts): which way the rider is going over the wave, and what it keeps over: the ridden wave's
+ * highest water at a wave-local point (its column's surface over that z, SKATE_FLOOR steps up it) or the coast's ground. */
+const skateTravel=new THREE.Vector3(),SKATE_FLOOR=24;
+let skateWave:WaveSettings|undefined;
+const skateFloor=(x:number,z:number)=>{
+ let y=breakEnvironment.groundAt(x,z)??-Infinity;
+ if(skateWave){
+  const c=travellingWaveColumn(x,time,skateWave);let a=sampleTravellingWaveAt(c,0);
+  for(let j=1;j<=SKATE_FLOOR;j++){const b=sampleTravellingWaveAt(c,j/SKATE_FLOOR);if(a[2]!==b[2]&&(a[2]-z)*(b[2]-z)<=0)y=Math.max(y,a[1]+(b[1]-a[1])*(z-a[2])/(b[2]-a[2]));a=b;}
+ }
+ return y>-Infinity?y:undefined;
+};
 const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,sectionAt:new THREE.Vector3(),sectionCue:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
 const surfCameraOption=document.createElement('option');surfCameraOption.value='surf';surfCameraOption.textContent='Surf · dynamic follow';
 const cameraControl=document.getElementById('camera') as HTMLSelectElement;cameraControl.prepend(surfCameraOption);
@@ -803,8 +984,16 @@ const lighting=createLightingUniforms();setSkyLighting(lighting,'midday');
 const clearwaterUniforms=createClearwaterUniforms();
 // Ripple rings where something hits the water (impact-rings.ts): landings, wipeouts, breaches, the kayakers' drenching.
 const impactRings=createImpactRings(clearwaterUniforms),impactAt=new THREE.Vector3();
-// The wipeout's hold-down, filmed from under the water (holddown-camera.ts).
-const holdDown=createHoldDownCamera();
+// The wipeout's hold-down, filmed from under the water (holddown-camera.ts). As the lens comes up out of the water with
+// him, the water runs off the glass (lens-drops.ts) and the wave's spray is still coming down (resurface-spray.ts): once
+// a wipeout (`resurfaced`). The wave's end waits while it comes up (`holdDownAt`: game time it last held).
+const holdDown=createHoldDownCamera(),resurfaceSpray=createResurfaceSpray();scene.add(resurfaceSpray.group);
+let holdDownAt=-1,holdDownUp=false,resurfaced=false,lensUnder=false,upsetVoiced=false;
+/** The hold-down's lens is coming up with him (and held there this frame or the last: never stuck on a camera that's
+ * stopped updating it). */
+const holdDownLingers=()=>holdDown.surfacing&&time-holdDownAt<.25;
+/** The water's surface where he is (world): where the surfacing's spray falls round him. */
+const resurfacePoint=(out:THREE.Vector3)=>{const p=surferLab.position;return surferLab.root.localToWorld(out.set(p.x,aerialSurface(p.x,p.z,time,rideWaveSettings())?.position.y??0,p.z));};const lensWas=new THREE.Vector3(),resurfaceAt=new THREE.Vector3(),resurfaceShore=new THREE.Vector3();
 let ringAirPhase='grounded',ringWiped=false;const ringBreaches=new WeakMap<object,number>();
 /** A ring where a wildlife member (the whale, the kayakers) is now. */
 function ringAtMember(species:Species,kind:ImpactKind,strength=1){const o=wildlifeView.members(species)[0];if(o)impactRings.add(o.getWorldPosition(impactAt),kind,time,strength);}
@@ -821,7 +1010,7 @@ let nagiFailed=false,webFailed=false; // D's or E's water could not run here (pr
 const webSkyUniforms=createWebOceanSkyUniforms(),webSky=createWebOceanSky(renderer,webSkyUniforms);
 const sky=createSky(lighting,clearwaterUniforms,webSkyUniforms);scene.add(sky);
 let lightingName:LightingPreset='midday',webSkyBaked=false;
-const weatherClouds=createWeatherClouds(lighting); // volumetric cloud panorama, one strip per frame
+const weatherClouds=createWeatherClouds(lighting,leanMemory.on?{...LEAN.clouds}:undefined); // volumetric cloud panorama, one strip per frame
 // The clouds' shadows on the coast, the water and the rider, from the same cloud field (cloud-shadow.ts).
 const cloudShadow=createCloudShadow(lighting,weatherClouds.noise);
 /** The key light's strength for the time of day and weather; the cloud shadow at the rider scales it each frame. */
@@ -845,7 +1034,7 @@ const clearwaterGlare=createClearwaterGlare(renderer,camera);
 const temporalUpscale=createTemporalUpscale(renderer);let taaWanted=routeQuery.get('taa')==='1';
 if(routeQuery.get('taaScale'))TAA_UPSCALE.scale=Math.min(1,Math.max(.4,Number(routeQuery.get('taaScale'))||TAA_UPSCALE.scale));
 clearwaterGlare.setUpscale(temporalUpscale);
-const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,superWedgePad:superWedgePadUniform,superWedgeFx,shoreSand,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
+const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,superWedgePad:superWedgePadUniform,superWedgeFx,shoreSand,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
 // How much shows through the wave (the See through wave checkbox) and how it's drawn this frame (chooseSeeThrough).
 let seeThroughAmount=.94,seeMode:SeeThroughMode='three';
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
@@ -854,12 +1043,14 @@ const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lig
 let waterChosen=waterModelChosen(new URLSearchParams(location.search));
 {const m=waterModelFromQuery(new URLSearchParams(location.search),defaultWaterModel(readCoastScenery(new URLSearchParams(location.search),localStorage)));clearwater.setModel(openOcean.choice==='spectral'&&m==='a'?'b':m);}
 const styleControl=document.createElement('label');
-styleControl.innerHTML='Water art direction<select id="water-art"><option value="0">V1 · Original</option><option value="1" selected>V2 · Flowing froth</option><option value="2">V3 · Arcade / feathered lip</option><option value="4">V4 · LV curtain</option><option value="3">V5 · Wind & light</option></select><small>V5: wind ripples, layered droplets and sunlit mist. V3/V5 use L3 / B boost. V4 is a separate animation mode.</small>';
+styleControl.innerHTML='Water art direction<select id="water-art"><option value="0">V1 · Original</option><option value="1" selected>V2 · Flowing froth</option><option value="2">V3 · Arcade / feathered lip</option><option value="4">V4 · LV curtain</option><option value="3">V5 · Wind & light</option><option value="6">V6 · Reef</option></select><small>V5: wind ripples, layered droplets and sunlit mist. V3/V5 use L3 / B boost. V4 is a separate animation mode. V6: V5 with Waimea’s set wall at every break, graded on every camera.</small>';
 surfaceStyle.value=waterArtFromQuery(new URLSearchParams(location.search));
 // V4 · LV curtain: V1's water (surfaceStyle 0) with the streaked barrel curtain (water-v5.ts).
 let lvCurtain=lvCurtainFromQuery(new URLSearchParams(location.search));
+// V6 · Reef: V5's water with Waimea's set wall at every break (reef-look.ts).
+let reefLook=reefLookFromQuery(new URLSearchParams(location.search));
 const waterArtSelect=styleControl.querySelector('select')!;
-waterArtSelect.value=String(lvCurtain?LV_WATER_ART:surfaceStyle.value);
+waterArtSelect.value=String(reefLook?REEF_WATER_ART:lvCurtain?LV_WATER_ART:surfaceStyle.value);
 document.getElementById('surface')!.parentElement!.before(styleControl);
 const transmissionControl=document.createElement('label');
 transmissionControl.innerHTML='<span><input id="lip-transmission" type="checkbox" checked> See through wave</span><small>Refracted silhouettes through the upper face and lip. Foam and the thick base stay opaque.</small><span>Wave clarity <output id="wave-clarity-value">80%</output></span><input id="wave-clarity" aria-label="Wave clarity" type="range" min="0" max="1" step="0.05" value="0.8">';
@@ -924,11 +1115,13 @@ function updateTransmission(){
  document.getElementById('wave-clarity-value')!.textContent=`${Math.round(waveClarity.value*100)}%`;
 }
 function setWaterArt(value:number){
- lvCurtain=value===LV_WATER_ART;if(lvCurtain)value=0;
- surfaceStyle.value=value;waterArtSelect.value=String(lvCurtain?LV_WATER_ART:value);
+ lvCurtain=value===LV_WATER_ART;reefLook=value===REEF_WATER_ART;if(lvCurtain)value=0;else if(reefLook)value=3;
+ // (Reef's lines and sheen are the Clearwater water's: from A, C.)
+ if(reefLook&&!usesClearwater(clearwater.model))setWaterModel('c');
+ surfaceStyle.value=value;waterArtSelect.value=String(reefLook?REEF_WATER_ART:lvCurtain?LV_WATER_ART:value);
  setWaveDetailIndex(geometry,surfaceStyle.value>=2?arcadeIndex:detailedIndex);
  oceanWater.surfaceStyle.value=surfaceStyle.value>=2?surfaceStyle.value:1;
- const url=new URL(location.href);url.searchParams.set('water',lvCurtain?String(LV_WATER_ART):String([1,2,3,5][surfaceStyle.value]));history.replaceState(null,'',url);
+ const url=new URL(location.href);url.searchParams.set('water',reefLook?String(REEF_WATER_ART):lvCurtain?String(LV_WATER_ART):String([1,2,3,5][surfaceStyle.value]));history.replaceState(null,'',url);
  boostPreview=0;stepBoost(boost,false,false,0);updateTransmission();updateWave();
 }
 waterArtSelect.addEventListener('change',()=>setWaterArt(Number(waterArtSelect.value)));
@@ -938,18 +1131,30 @@ updateTransmission();
 const clay=new THREE.MeshStandardMaterial({color:0xb6ccc5,roughness:0.9,side:THREE.DoubleSide});
 const wire=new THREE.MeshBasicMaterial({color:0x174d55,wireframe:true,side:THREE.DoubleSide});
 const nx=400,nu=280;
+// The sheet is built in workers, sharing its arrays, where the page may (cross-origin isolated: wave-sheet-host.ts);
+// `?sheetWorker=0` builds it here, `?sheetWorkers=n` sets how many.
+const sharedSheet=new URLSearchParams(location.search).get('sheetWorker')!=='0'&&canShareWaveSheet(renderer.getContext());
 // Per frame, only the wave columns in view are rebuilt; the rest in turn (wave-column-culling.ts).
-const waveColumns=createWaveColumnCulling(nx);let waveViews:THREE.Object3D[]|undefined;
+const sheetExtent=sheetArray((nx+1)*6,sharedSheet).fill(NaN);
+const waveColumns=createWaveColumnCulling(nx,undefined,sheetExtent);let waveViews:THREE.Object3D[]|undefined;
 // Dense around the rideable pocket; coarser far along the uninterrupted crest.
 function crestX(i:number){return crestSampleX(i,nx,peelPosition(waveLifecycle(time,settings).peelTime,settings));}
 const geometry=new THREE.BufferGeometry();
-const positions=new Float32Array((nx+1)*(nu+1)*3);geometry.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));
-const foamWeights=new Float32Array((nx+1)*(nu+1));geometry.setAttribute('foamWeight',new THREE.BufferAttribute(foamWeights,1).setUsage(THREE.DynamicDrawUsage));
-const surfaceFlow=new Float32Array((nx+1)*(nu+1)*3);
+const positions=sheetArray((nx+1)*(nu+1)*3,sharedSheet);geometry.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));
+const foamWeights=sheetArray((nx+1)*(nu+1),sharedSheet);geometry.setAttribute('foamWeight',new THREE.BufferAttribute(foamWeights,1).setUsage(THREE.DynamicDrawUsage));
+const surfaceFlow=sheetArray((nx+1)*(nu+1)*3,sharedSheet);
 for(let i=0;i<=nx;i++)for(let j=0;j<=nu;j++){const k=(i*(nu+1)+j)*3;surfaceFlow[k]=crestX(i);surfaceFlow[k+1]=j/nu;surfaceFlow[k+2]=1;}
 geometry.setAttribute('surfaceFlow',new THREE.BufferAttribute(surfaceFlow,3));
-const surfaceDistance=new Float32Array((nx+1)*(nu+1));
+// The metres early each column breaks over a shoal down the line (line-sections.ts lineLeadAt): the water shader's
+// "behind the curl" goes by the wave's own, column by column (water.ts vLead).
+const surfaceLead=sheetArray((nx+1)*(nu+1),sharedSheet);geometry.setAttribute('surfaceLead',new THREE.BufferAttribute(surfaceLead,1).setUsage(THREE.DynamicDrawUsage));
+const surfaceDistance=sheetArray((nx+1)*(nu+1),sharedSheet);
 geometry.setAttribute('surfaceDistance',new THREE.BufferAttribute(surfaceDistance,1).setUsage(THREE.DynamicDrawUsage));
+// Where the crest bends round, the surface pattern follows it (wave-surface-distance.ts): its run along the turned
+// crest, and each column's frame for it.
+const surfaceAlong=sheetArray((nx+1)*(nu+1),sharedSheet);
+geometry.setAttribute('surfaceAlong',new THREE.BufferAttribute(surfaceAlong,1).setUsage(THREE.DynamicDrawUsage));
+const crestFrame:SurfaceCrestFrame={refZ:0,hand:1,bend:sheetArray(nx+1,sharedSheet),stretch:sheetArray(nx+1,sharedSheet).fill(1),sin:sheetArray(nx+1,sharedSheet),arc:sheetArray(nx+1,sharedSheet)};
 const indices:number[]=[];
 for(let i=0;i<nx;i++)for(let j=0;j<nu;j++){const a=i*(nu+1)+j,b=a+nu+1;indices.push(a,b,a+1,b,b+1,a+1);}
 geometry.setIndex(indices);
@@ -960,6 +1165,12 @@ const arcadeIndices:number[]=[];
 for(let i=0;i<nx;i+=2)for(let j=0;j<nu;j+=2){const a=i*(nu+1)+j,b=a+2*(nu+1);arcadeIndices.push(a,b,a+2,b,b+2,a+2);}
 const arcadeIndex=new THREE.BufferAttribute(new Uint32Array(arcadeIndices),1);
 if(surfaceStyle.value>=2)geometry.setIndex(arcadeIndex);
+// (The worker's normals land in the sheet's own normal attribute, shared with it.)
+const sheetNormals=sharedSheet?sheetArray((nx+1)*(nu+1)*3,true):undefined;if(sheetNormals)geometry.setAttribute('normal',new THREE.BufferAttribute(sheetNormals,3));
+const waveSheetHost=sheetNormals?createWaveSheetHost(nx,nu,{positions,foamWeights,surfaceFlow,surfaceLead,surfaceDistance,surfaceAlong,crest:crestFrame,normals:sheetNormals,extent:sheetExtent},
+ {1:new Uint32Array(detailedIndex.array),2:arcadeIndex.array as Uint32Array},{workers:Number(new URLSearchParams(location.search).get('sheetWorkers'))||sheetWorkerCount(undefined,leanMemory.on),
+  slow:import.meta.env.DEV?Number(new URLSearchParams(location.search).get('sheetWorkerSlow')??1):1}):undefined;
+if(import.meta.hot)import.meta.hot.dispose(()=>waveSheetHost?.dispose());
 const wave=new THREE.Mesh<THREE.BufferGeometry,THREE.Material>(geometry,water);wave.frustumCulled=false;wave.renderOrder=WATER_RENDER_ORDER;scene.add(wave);
 // The see-through: three's transmission pass (HIGH) or refraction from the frame drawn so far (screen-refraction.ts).
 // `?seeThrough=screen|three` overrides the Graphics setting's choice for one visit (for comparing the two).
@@ -982,13 +1193,16 @@ const oceanWater=createWater(lighting,clearwaterUniforms,openOceanUniforms,nagiW
 const contestScene=createContestScene(lighting);scene.add(contestScene.root);
 window.addEventListener('beforeunload',()=>contestScene.dispose());
 const breakEnvironment=createBreakEnvironment({onPhotoChange:()=>updatePhotoStatus()});waveWorld.add(breakEnvironment.root);
+// The very shallow reef in front of a suck and its coral heads (Nias: suck-shelf.ts), in the wave's own coordinates.
+const suckShelfVisual=createSuckShelfVisual();waveWorld.add(suckShelfVisual.root);
 // The beach cameras' spots kept clear of the coast's houses and palms (scenery-clearance.ts).
 const beachClearance=createSceneryClearance(breakEnvironment.root,waveWorld);
 // The scene's reflection on the water (water-probe.ts): only the sky, the lights and the coast are in the capture.
 const waterProbe=createWaterProbe(renderer,scene),waterProbeOff=new URLSearchParams(location.search).get('probe')==='0';let waterProbeVersion=0;
-// LOW holds the water's reflections: the probe makes its first capture and keeps it; no mirror image of the rider.
+// LOW holds the water's reflections: the probe makes its first capture and keeps it (until the light or the weather
+// changes: applyLighting); no mirror image of the rider.
 const liveReflections=()=>!waterProbeOff&&graphics.tier.liveReflections;
-const probeCaptures=()=>!waterProbeOff&&(graphics.tier.liveReflections||!waterProbe.ready);
+const probeCaptures=()=>!waterProbeOff&&(graphics.tier.liveReflections||!waterProbe.ready||waterProbe.stale);
 // The surfer's own reflection (surfer-mirror.ts): mirrored about the face at the board each frame.
 const surferMirror=createSurferMirror(renderer),mirrorPoint=new THREE.Vector3(),mirrorNormal=new THREE.Vector3();
 clearwaterUniforms.cwMirror.value=surferMirror.texture;clearwaterUniforms.cwMirrorMatrix.value=surferMirror.matrix;clearwaterUniforms.cwMirrorCenter.value=surferMirror.center;
@@ -1030,10 +1244,14 @@ for(const [button,view] of [['reef-overview','reef'],['reef-underwater','underwa
 
 oceanWater.surfaceStyle.value=surfaceStyle.value>=2?surfaceStyle.value:1;
 const ocean=new THREE.Mesh(oceanGeometry,oceanWater.material);ocean.position.y=-0.23;scene.add(ocean);
+// (Built in the sheet's worker too: its arrays on shared memory.)
+if(waveSheetHost){for(const name of ['position','normal']){const a=oceanGeometry.attributes[name],shared=sheetArray(a.array.length,true);shared.set(a.array);oceanGeometry.setAttribute(name,new THREE.BufferAttribute(shared,3));}
+ waveSheetHost.shareSea(oceanGeometry.attributes.position.array as Float32Array,oceanGeometry.attributes.normal.array as Float32Array,oceanGeometry.index!.array as Uint16Array|Uint32Array,OCEAN_GRID);}
 ocean.geometry.setAttribute('surfaceDistance',new THREE.BufferAttribute(new Float32Array(oceanGeometry.attributes.position.count),1));
 ocean.geometry.setAttribute('foamWeight',new THREE.BufferAttribute(new Float32Array(oceanGeometry.attributes.position.count),1));
 ocean.geometry.setAttribute('surfaceFlow',new THREE.BufferAttribute(new Float32Array(oceanGeometry.attributes.position.count*3),3));
-const foamCount=1500;const foamPositions=new Float32Array(foamCount*3);const foamGeometry=new THREE.BufferGeometry();foamGeometry.setAttribute('position',new THREE.BufferAttribute(foamPositions,3));
+ocean.geometry.setAttribute('surfaceLead',new THREE.BufferAttribute(new Float32Array(oceanGeometry.attributes.position.count),1));
+const foamCount=1500;const foamPositions=sheetArray(foamCount*3,!!waveSheetHost);waveSheetHost?.shareFoam(foamPositions,foamCount);const foamGeometry=new THREE.BufferGeometry();foamGeometry.setAttribute('position',new THREE.BufferAttribute(foamPositions,3));
 const foamMaterial=new THREE.PointsMaterial({color:0xe1f6ed,size:0.12,transparent:true,opacity:0.65,depthWrite:false});
 foamMaterial.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(length(gl_PointCoord-vec2(.5))>.5)discard;');};
 foamMaterial.customProgramCacheKey=()=> 'round-lip-droplets-v1';
@@ -1048,7 +1266,9 @@ const crestSpray=createCrestSpray();scene.add(crestSpray.mesh);
 // A torn lip's chandeliers (chandeliers.ts): Beran's.
 const chandeliers=createChandeliers();chandeliers.material.uniforms.spraySun=lighting.skySun;
 // Explosion B: the big white wall behind the curl (impact-wall.ts).
-const impactWall=createImpactWall();impactWall.material.uniforms.spraySun=lighting.skySun;impactWall.material.uniforms.wallTint=impactWhitewater.mesh.material.uniforms.foamTint;
+// The wave pool's air section clapping straight up (pool-clap-spray.ts).
+const poolClap=createPoolClapSpray();
+const impactWall=createImpactWall();poolClap.material.uniforms.foamTint=impactWhitewater.mesh.material.uniforms.foamTint;impactWall.material.uniforms.spraySun=lighting.skySun;impactWall.material.uniforms.wallTint=impactWhitewater.mesh.material.uniforms.foamTint;
 const barrelSpit=createBarrelSpit();scene.add(barrelSpit.mesh);
 // Blowout plume and the white-out when the camera is swallowed by it.
 const blowoutMist=createBlowoutMist();scene.add(blowoutMist.points);let blowoutShake=0,lastBlowoutId=0,lastBlowoutFired=-1,lastBlowoutState:unknown;
@@ -1061,6 +1281,8 @@ Object.assign(blowoutWhiteout.style,{position:'fixed',inset:'0',background:'radi
 const arcadeCrest=createArcadeCrest();
 // V4 · LV curtain's crest mist (crest-mist.ts).
 const crestMist=createCrestMist();
+// V5 · Wind & light's lip veil at the heavy reefs (water-v5.ts V5_CURTAIN): spray blown up and back off the lip.
+const lipVeil=createCrestMist(LIP_VEIL,'V5 lip veil');
 for(const spray of [crestSpray,barrelSpit])spray.mesh.material.uniforms.spraySun=lighting.skySun;
 const hiddenVisual=createHiddenPathVisual(lighting,clearwaterUniforms,nagiWater);waveWorld.add(hiddenVisual.root);
 breakEnvironment.bind(hiddenVisual.water.reef);
@@ -1072,11 +1294,23 @@ const prepareFork=()=>waveFork.prepare(settings,settings.profile&&!settings.secr
 const rideWaveSettings=()=>waveFork.settings(hiddenPath.settings(settings));
 // A point break's set, breaking: the waves ahead of the ridden one and behind it (lineup-waves.ts).
 const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
-const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh]);
+// The wave pool's wedge crumbling: the cross wave's white thrown back at the surfer (pool-wedge-crumble.ts).
+const poolCrumble=createPoolWedgeCrumble();poolCrumble.material.uniforms.foamTint=impactWhitewater.mesh.material.uniforms.foamTint;waveWorld.add(poolCrumble.points);
+const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,lipVeil.mesh,chandeliers.mesh,impactWall.mesh]);
 for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial,chandeliers.material,impactWall.material])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
 softParticles.attach(impactWhitewater.exteriorMaterial!,.4);
+// The occasional rainbow (rainbow.ts): one wave in five at its breaks, in any weather, never at night; it fades in and out
+// between waves. On the far plane after everything opaque; kept out of the soft-particle depth (?rainbow=1|0: review).
+const rainbow=createRainbow(lighting);scene.add(rainbow.mesh);softParticles.exclude(rainbow.mesh);
+if(import.meta.env.DEV)(window as Window&{__breakwaterRainbow?:unknown}).__breakwaterRainbow=rainbow; // (dev: inspect it from the console)
+const rainbowForce=rainbowOverride(routeQuery);
+function syncRainbow(now:number,snap=false){
+ rainbow.update(now/1000,!lightingPresets[lightingName].night&&(rainbowForce??waveHasRainbow(settings.profile?.id,settings.waveVariant)),weatherConditions.cover,sky.visible&&cameraControl.value!=='underwater',handedness,snap);
+ setData(document.documentElement,'rainbow',rainbow.strength>=1?'on':rainbow.strength>0?'fading':'off');
+}
 for(const w of sectionWhitewater)softParticles.attach(w.material);
+softParticles.attach(poolClap.material);softParticles.attach(poolCrumble.material);
 softParticles.attach(mainWaveExterior.material,.4);
 softParticles.exclude(lineupWaves.whitewater.mesh);softParticles.attach(lineupWaves.whitewater.material,.6);
 softParticles.leaveOutDryLand(breakEnvironment.root);
@@ -1093,6 +1327,7 @@ function applyGraphics(){
  renderer.transmissionResolutionScale=graphics.tier.transmission;
  if(softParticles.enabled!==graphics.tier.softParticles){softParticles.enabled=graphics.tier.softParticles;(document.getElementById('soft-particles') as HTMLInputElement).checked=softParticles.enabled;}
  setRoughDiffuse(graphics.tier.roughDiffuse);
+ setCoastGi(graphics.tier.coastGi);
 }
 applyGraphics();
 const setGraphics=(quality:GraphicsQuality)=>{graphics.quality=quality;saveGraphicsQuality(graphicsStorage,quality);applyGraphics();};
@@ -1109,22 +1344,23 @@ if(import.meta.env.DEV){
 
 renderer.info.autoReset=false;
 // Mirror the complete local water world, never just the surface geometry.
-waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh);
+waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,lipVeil.mesh,chandeliers.mesh,impactWall.mesh,poolClap.points);
 // A-frame breaks: the wave and its effects reflected about the peak (a-frame-mirror.ts).
-const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh]);waveWorld.add(aFrameMirror.root);
+const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,lipVeil.mesh,chandeliers.mesh,impactWall.mesh]);waveWorld.add(aFrameMirror.root);
 // (Not the lineup's waves: seen from behind, the player's usual view of the set ahead, their whitewater faces showed
 // through their backs as a milky band. A broken wave's back is opaque with bubbles.)
 seeThroughCopy.addSheets(wave,aFrameMirror.root,hiddenVisual.root,forkVisual.root);
 // Soft foam depth: mirrored effects stay out like their sources, and both wave
 // halves write depth only on their own side of the peak. Otherwise the unclipped
 // halves and billboard rectangles cut hard straight edges through the whitewater.
-softParticles.exclude(...[foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh].map(o=>aFrameMirror.copyOf(o)!));
+softParticles.exclude(...[foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,lipVeil.mesh,chandeliers.mesh,impactWall.mesh].map(o=>aFrameMirror.copyOf(o)!));
 softParticles.clip([wave,aFrameMirror.copyOf(wave)!],aFrameMirror.clipMaterial);
 
 
 const finishScene=createRideFinishScene();waveWorld.add(finishScene.root);
 const finishHud=createRideFinishHud(()=>{if((isTourMode||careerEventId)&&heat.finished){location.href=careerDrawUrl();return;}if(isFreeSurf){startFreeSurfRide();return;}startCompetitionRide();},()=>({nextLabel:isTourMode?'Return to tour hub ↗':careerEventId?'Return to event draw ↗':undefined,draw:careerDrawUrl(),season:`/results/?surferId=${heat.entrants[0].surferId}&circuit=${routeCircuit}`}),{worldTour:()=>isTourMode||!!careerEventId});
 let environment:THREE.WebGLRenderTarget|undefined;
+let riderRimColor:readonly number[]|undefined; // (moonlight's rim round the rider: rider-moon-rim.ts)
 // One baker for every lighting change: a new generator each time compiled its blur shader again, a 3-27 ms
 // hitch on the main thread (the Cloudbreak finish swaps the lighting mid-ride). It keeps a 256 px source cube.
 let skyBaker:THREE.PMREMGenerator|undefined;
@@ -1135,12 +1371,12 @@ function applyLighting(name:LightingPreset){
  const breakId=settings.profile?.id,sunHand=breakId&&isAFrameBreak(breakId)?BREAK_CONFIG[breakId].hand:handedness;
  setSkyLighting(lighting,name,handedness,breakId?breakSkySun(breakId,sunHand,name):undefined);const p=lightingPresets[name],conditions=weatherConditions;
  document.documentElement.dataset.timeOfDay=name; // HUD glows retint for sunset and night
- clearwaterGlare.setGrade(lightingGradeOf(name)); // golden hour's warm white balance
+ clearwaterGlare.setGrade(lightingGradeOf(name),name==='afternoon'); // golden hour's warm white balance; E's sunset gold
  setEffectLight(p.effect,conditions.dark); // wake, spray and whitewater follow the light
  lighting.weatherSky.value.set(1,conditions.cover,conditions.dark,conditions.cloudSpeed);
- breakEnvironment.setPhotoLighting(Math.max(conditions.dark,p.night*.8));
+ breakEnvironment.setPhotoLighting(Math.max(conditions.dark,p.night*.8));breakEnvironment.setFirelight(p.night);
  lighting.weatherSun.value=conditions.sun;
- lighting.weatherWind.value.set(...weatherWind(weatherSelection));
+ lighting.weatherWind.value.set(...weatherWind(weatherSelection,1,forecastWind));
  for(const option of Array.from(windControl.querySelector('select')!.options)){if(option.value!=='calm')option.text=option.text.replace(/^\d+ kn/,`${weatherConditions.knots||WEATHER_PRESETS[weatherSelection.preset].knots} kn`);}
  light.position.copy(lighting.skySun.value).multiplyScalar(100);light.color.setHex(p.key);keyLight=p.intensity*conditions.sun;light.intensity=keyLight*cloudShadow.key;
  shadowSun.position.copy(light.position);shadowSun.color.copy(light.color);shadowSun.intensity=light.intensity;cloudShadow.invalidate();
@@ -1148,6 +1384,11 @@ function applyLighting(name:LightingPreset){
  fill.intensity=(enhancedLighting?.75:1.2)*conditions.diffuseFill*(1-.55*p.night);scene.environmentIntensity=(enhancedLighting?.8:1)*conditions.fill*(1-.6*p.night);
  fill.color.setHex(p.fill).lerp(new THREE.Color(0xd7dce0),conditions.dark);
  fill.groundColor.setHex(0x29777a).lerp(new THREE.Color(0x78807f),conditions.dark);
+ // A glowing sea by night lights the rider from below (moonlight's glowFill): the fill's ground colour, and the sea in
+ // the reflections (baked below).
+ const glowFill=(p as {glowFill?:{sky:number;ground:number;intensity:number;environment:number;sea:[number,number,number];rim:number[]}}).glowFill;
+ riderRimColor=glowFill?.rim;
+ if(glowFill){fill.color.setHex(glowFill.sky);fill.groundColor.setHex(glowFill.ground);fill.intensity=glowFill.intensity;scene.environmentIntensity=glowFill.environment;}
  renderer.toneMappingExposure=p.exposure*conditions.exposure;
  weatherFog.color.setRGB(.57,.69,.77).lerp(new THREE.Color(.14,.19,.23),conditions.dark).lerp(new THREE.Color(.03,.05,.1),p.night);
  if(p.disc[0]>0&&!p.night)weatherFog.color.lerp(new THREE.Color().fromArray(p.horizon),.75); // sunset haze
@@ -1156,15 +1397,20 @@ function applyLighting(name:LightingPreset){
  const foamHex=foamOf(name); // (sunset's whitewater peach, not its orange key)
  foamMaterial.color.setHex(foamHex).multiply(breakLight.value);
  impactWhitewater.mesh.material.uniforms.foamTint.value.setHex(foamHex);
- crestSpray.mesh.material.uniforms.tint.value.setHex(foamHex);
+ crestSpray.mesh.material.uniforms.tint.value.setHex(foamHex);crestSpray.mesh.material.uniforms.night.value=p.night;arcadeCrest.mistMaterial.uniforms.night.value=p.night;
  barrelSpit.mesh.material.uniforms.tint.value.setHex(foamHex);
  // Bake the sky only, never the wave itself. Release the previous target.
  weatherClouds.update(renderer,true);
  const skyScene=new THREE.Scene();const bakeSky=sky.clone();bakeSky.position.set(0,0,0);skyScene.add(bakeSky);
+ // (The glowing sea under the horizon, in the reflections only.)
+ const glowSea=glowFill?new THREE.Mesh(new THREE.SphereGeometry(800,32,8,0,Math.PI*2,Math.PI/2+.01,Math.PI/2-.01),new THREE.MeshBasicMaterial({color:new THREE.Color().setRGB(...glowFill.sea),side:THREE.BackSide})):undefined;
+ if(glowSea)skyScene.add(glowSea);
  // (Without E's sun disc: the key light is the sun.)
  const disc=webSkyUniforms.eoSunDisk.value;webSkyUniforms.eoSunDisk.value=0;webSkyBaked=webSky.active;
  skyBaker??=new THREE.PMREMGenerator(renderer);const next=skyBaker.fromScene(skyScene,.02);webSkyUniforms.eoSunDisk.value=disc;
  scene.environment=next.texture;environment?.dispose();environment=next;
+ if(glowSea){glowSea.geometry.dispose();(glowSea.material as THREE.Material).dispose();}
+ waterProbe.refresh(); // the water's mirror of the sky and coast, in the new light (LOW holds it otherwise)
 }
 const lightingControl=document.createElement('label');
 lightingControl.innerHTML='Lighting<select id="lighting"><option value="morning">Morning</option><option value="midday" selected>Midday</option><option value="golden">Golden Hour</option><option value="afternoon">Afternoon Glow</option><option value="moonlight">Moonlight</option></select>';
@@ -1203,10 +1449,19 @@ const renderedWaterContact=createRenderedFaceProjector(geometry,nx,nu);
 // Gameplay always uses the previous slimmer body and its refined V4 motion.
 // Old bookmarked Tripo query parameters must not reload the muscular surface.
 const surferLab=createSurferLab();waveWorld.add(surferLab.root);surferLab.enabled=false;
+// Moonlight round the rider's outline by night (rider-moon-rim.ts); his materials are patched as they appear.
+const riderMoonRim=createRiderMoonRim();let riderRimTick=0;
 // In the GROM tier (its sessions and the GROM COMP) the player is a grom: drawn at grom size.
 if(ladderTier==='grom'||isTourMode&&routeCircuit==='grom')surferLab.bodyScale=GROM_SCALE;
 // Wipeouts thrown up the beach land on the real coast's sand (surf-wipeout.ts).
-surferLab.wipeout.setGround((x,z)=>breakEnvironment.groundAt(x,z));
+// Teahupoʻo's reef flat inside its end bowl, a few inches under the sea (teahupoo-dry-reef.ts): ground for the fins and a
+// wipeout. (The water draws the reef there as it is: no mesh of its own.)
+let dryReef:DryReef|undefined;
+/** The reef flat's top at a wave-local point: on the reef, not out over the pass (the seabed the water draws there). */
+function reefFlatAt(x:number,z:number){const top=dryReef?dryReefHeight(dryReef,x,z):undefined;return top!==undefined&&(breakEnvironment.seabedAt(x,z)??0)>=TEAHUPOO_DRY_REEF.pass?top:undefined;}
+/** The ground at a wave-local point: the shown coast's, or the reef flat above it. */
+function rideGround(x:number,z:number){const g=breakEnvironment.groundAt(x,z),r=reefFlatAt(x,z);return r===undefined?g:Math.max(g??-Infinity,r);}
+surferLab.wipeout.setGround(rideGround);
 // One surge field per rock the coast stands in the surf, rebuilt when the coast's rocks change.
 let rockSurges:ReturnType<typeof createRockSurge>[]=[],rockSolids:unknown;
 function syncRockSurges(){
@@ -1225,6 +1480,22 @@ trickBlur.enabled=readTrickBlur(trickBlurStorage,new URLSearchParams(location.se
 // The filmed views' lens (cine-lens.ts): on while one of them is driving the camera (updateSurfCamera), eased.
 const cineLens=createCineLens(),cineFocusPoint=new THREE.Vector3(),filmedNearDirection=new THREE.Vector3();let cineView=false,devCine:boolean|undefined;
 const setTrickBlur=(enabled:boolean)=>{trickBlur.enabled=enabled;saveTrickBlur(trickBlurStorage,enabled);};
+// The pause menu's Film Grain and Depth Of Field (cine-lens.ts): off, the filmed views lose their grain, and the lens
+// its blur (the background softening, the long-lens beach cameras, the focus pull on big airs; the air haze stays).
+let filmGrain=readLensEffect(trickBlurStorage,'grain'),depthOfField=readLensEffect(trickBlurStorage,'dof');
+// Fly Around's own lens, FILM or CLEAR (cine-lens.ts, FLY_LOOK), whatever those two say.
+let flyLook=readFlyLook(trickBlurStorage);const flyLens=createCineLens();
+/** The wave pool's long lens in a replay (pool-lens.ts), focused on the rider as replayed (his board, as the replay
+ * camera frames him), minding Film Grain and Depth Of Field; none away from the pool. */
+const replayLens=createCineLens();
+function poolReplayLens(){
+ // (And V6 · Reef's grade, at every break: reef-look.ts.)
+ replayLens.grade=reefLook?1:0;
+ if(!isWavePool)return reefLook?replayLens:undefined;
+ camera.updateMatrixWorld();surferLab.focusSubjects[0].getWorldPosition(cineFocusPoint);cineFocusPoint.y+=.6;
+ return holdPoolLens(replayLens,-cineFocusPoint.applyMatrix4(camera.matrixWorldInverse).z,filmGrain,depthOfField);
+}
+const setFlyLook=(look:FlyLook)=>{flyLook=look;saveFlyLook(trickBlurStorage,look);};
 if(import.meta.hot)import.meta.hot.dispose(()=>trickBlur.dispose());
 let inspectAirLens=false,inspectSuperLanding=false;
 let inspectSuperMotion:'rising'|'falling'|undefined;
@@ -1260,6 +1531,8 @@ document.getElementById('surfer-model')!.addEventListener('change',()=>{
 const rideControls=document.createElement('div');
 rideControls.innerHTML=`<p>Load the rail, carry speed through the bottom turn, release into the climb, then carve down. A / D: opposite rails · W / S: front / back foot · Shift: compress · Space: pause.</p><label>Controller<select id="surfer-controller"><option value="dynamic">Momentum · experimental</option><option value="baseline">Assisted · previous baseline</option></select></label><small>Momentum integrates gravity, drag and grip. Contact still follows the moving face; V4 includes lip aerials; no free buoyancy simulation.</small><button id="surfer-ride">Start / restart ride</button><button id="surfer-stop">Contact mode</button><label>Rail pressure · down / up face<input id="surfer-rail" aria-label="Rail pressure" type="range" min="-1" max="1" step=".05" value="0"></label><label><input id="surfer-follow" type="checkbox" checked> Follow rider</label><pre id="ride-readout">Ready · start a ride to test carving.</pre>`;
 surferPanel.querySelector('summary')!.after(rideControls);
+// Comparing air speeds (?airspeed=, surf-carve-time.ts): say which this tab is, on screen and in its tab title.
+if(AIR_SPEED_OVERRIDE!==null)document.title=`Airs ${Math.round(AIR_SPEED_OVERRIDE*100)}% · ${document.title}`;
 const slowMoControl=document.createElement('label');
 slowMoControl.innerHTML='<input id="square-slowmo" type="checkbox"> Square / Circle bullet time · 28% speed (off: carves run at real speed, like the arcade classics)<small style="display:block">Automatic in grounded face turns: hold Square / Q or Circle / E to stretch the action and carve beyond the lip. The wave, surfer and spray share the slower clock; release eases back to real time.</small>';
 document.getElementById('surfer-ride')!.before(slowMoControl);
@@ -1275,8 +1548,8 @@ let surfMotion:SurfMotion|undefined,surfStartTime=0,surfSettings='',carvingTest=
 const superAirReplay=createSuperAirTape<Float32Array>();superAirReplay.enabled=readSuperAirReplays();
 let replayPose:ReturnType<typeof createReplayPose>|undefined;
 let replaySaved:{pose:Float32Array;camera:THREE.PerspectiveCamera;paused:boolean;time:number;age:number;score:number;heat:number;visibility:boolean[]}|undefined;
-let replayLast=0,replayPadHeld=true,replayStarts=0,replayAudioTime=-Infinity,replayAirborne=false;
-const replayView=createSuperAirReplayView(()=>endSuperAirReplay());
+let replayLast=0,replayPadHeld=true,replayStarts=0,replayAudioTime=-Infinity,replayAirborne=false,replayEditHeld=true,replayEditing=false;
+const replayView=createSuperAirReplayView(()=>endSuperAirReplay(),()=>editSuperAirReplay());
 function resetSuperAirReplay(){if(replaySaved)endSuperAirReplay();superAirReplay.reset();replayPose=undefined;}
 function endSuperAirReplay(){
  if(!replaySaved)return;
@@ -1295,7 +1568,7 @@ function startSuperAirReplay(){
  if(!replayPose||!superAirReplay.start())return;
  landingImpact.clear();
  replaySaved={pose:replayPose.capture(),camera:camera.clone(),paused,time,age:surfMotion!.age,score:surfScoring.total,heat:heat.elapsed,visibility:surferLab.root.children.map(node=>node.visible)};
- paused=true;frameClock.reset();replayLast=performance.now();replayPadHeld=true;
+ paused=true;frameClock.reset();replayLast=performance.now();replayPadHeld=true;replayEditHeld=true;
  rideKeys.clear();paddlePointer=popupPointer=false;
  surferLab.root.children.forEach(node=>{if(!surferLab.focusSubjects.includes(node as THREE.Group))node.visible=false;});
  replayView.open(superAirReplay.result!);Object.assign(replayView.root.dataset,{active:'true',recording:'false',resumeIntact:'pending',starts:String(++replayStarts),cutDelaySeconds:String(superAirReplay.delay),frozenWorldTime:String(time),frozenAge:String(surfMotion!.age),frozenScore:String(surfScoring.total),frozenHeat:String(heat.elapsed),frames:String(superAirReplay.count)});
@@ -1307,6 +1580,11 @@ function renderSuperAirReplay(now:number){
  const pad=navigator.getGamepads?.()?.find(p=>p?.connected&&p.mapping==='standard');
  const held=!!pad&&(!!pad.buttons[9]?.pressed||!!pad.buttons[0]?.pressed);
  const skip=held&&!replayPadHeld&&superAirReplay.elapsed>.3;replayPadHeld=held;
+ // △ pauses it into the replay editor (editSuperAirReplay); held over from the ride, it waits to be let go. Opening,
+ // it holds its frame.
+ const triangle=!!pad?.buttons[3]?.pressed,edit=triangle&&!replayEditHeld;replayEditHeld=triangle;
+ if(replayEditing)return;
+ if(edit&&!skip){editSuperAirReplay();return;}
  if(skip||superAirReplay.advance(dt,document.hidden)){endSuperAirReplay();return;}
  if(document.hidden)return;
  const sample=superAirReplay.sample()!;
@@ -1325,10 +1603,22 @@ function renderSuperAirReplay(now:number){
  const liveTime=time;try{time=sample.time;updateWave(false);}finally{time=liveTime;}
  replayView.update(sample.progress,sample.slow,sample.hold,sample.intro);
  replayView.root.dataset.replayTime=String(sample.time);replayView.root.dataset.liveWorldTime=String(time);replayView.root.dataset.liveScore=String(surfScoring.total);
- lighting.weatherTime.value=sample.time;weatherRain.update(sample.time,camera,weatherConditions.rain,weatherWind(weatherSelection));
- updateAFrame();sky.position.copy(camera.position);clearwater.prepare(sample.time,camera);prepareOpenWater(sample.time,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();
- const previousFog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=previousFog;}
+ lighting.weatherTime.value=sample.time;weatherRain.update(sample.time,camera,weatherConditions.rain,weatherWind(weatherSelection,1,forecastWind));clearwaterUniforms.cwRain.value=weatherConditions.rain*devRainOnWater;
+ updateAFrame();sky.position.copy(camera.position);syncRainbow(now);clearwater.prepare(sample.time,camera);prepareOpenWater(sample.time,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();
+ const previousFog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5,undefined,poolReplayLens());}finally{scene.fog=previousFog;}
  updateSoundtrack();actionAudio.update(document.hidden);
+}
+/** PAUSE · EDIT ANGLES (the user, Oct 24 2026: "give the user a chance to pause it and rewind it and alter angles like
+ * they can in a replay editor"): the instant replay stops where it is, and the ride's last seconds, from a few before
+ * the launch, open in the replay editor as a clip (kept on the clip roll), paused on that moment: its scrub and the
+ * D-pad to rewind, its cameras and Fly camera to reframe it, the clip's kayakers and props where they were. Back to the
+ * wave from there goes on with the ride, as the replay would have. */
+function editSuperAirReplay(){
+ const span=superAirReplay.span,at=superAirReplay.sample()?.time,result=superAirReplay.result;
+ if(!replaySaved||!studio||replayEditing||!span||at===undefined)return;
+ replayEditing=true;Object.assign(replayView.root.dataset,{editing:'true',editAt:String(at)});
+ const name=result?.name||'Super air',label=result?.outcome==='wipeout'?'Super air wipeout':/super air/i.test(name)?name:`Super air · ${name}`;
+ void studio.editRecent(label,THREE.MathUtils.clamp(time-span[0]+3,4,20),at).finally(()=>{replayEditing=false;replayView.root.dataset.editing='false';});
 }
 
 let entryZoneLaunchPending=false;
@@ -1411,7 +1701,7 @@ entryZonePicker.addEventListener('keydown',event=>{
 const centreRail=document.createElement('button');centreRail.textContent='Release rail';centreRail.id='surfer-release';
 document.getElementById('surfer-rail')!.parentElement!.after(centreRail);
 centreRail.addEventListener('click',()=>{carvingTest=false;(document.getElementById('surfer-rail') as HTMLInputElement).value='0';rideKeys.clear();(document.activeElement as HTMLElement)?.blur();});
-const rideHint=document.createElement('small');rideHint.textContent='L1 / F: left wall · R1 / G: right wall · both: reach both walls. Fingers must touch water to brake. L3 / B: boost. R3 / N in the tube: tuck down (frontside) or no-hands pigdog (backside); again to switch back. A/D: rails · Down: tail stall · Up in tube: drive · Square/Q: power; at the lip, re-entry · Circle/E: cutback on the face, held and let go as it comes round (too soon: speed carve; too long: spin-out; double tap: speed carve) · R1+Circle / G+E at the lip: tail flair (balance with stick left/right or A/D, release to re-enter) · Triangle/T at the lip: snap to tail release frontside, fin blast and tailslide backside · no button at the lip leaves it free for an air · Cross/Shift: compress.';centreRail.after(rideHint);
+const rideHint=document.createElement('small');rideHint.textContent='L1 / F: left wall · R1 / G: right wall · both: reach both walls. Fingers must touch water to brake. L3 / B: boost. R3 / N in the tube: tuck down (frontside) or no-hands pigdog (backside); again to switch back. A/D: rails · Down: tail stall · Up in tube: drive · Square/Q: power; at the lip, re-entry · Circle/E: cutback on the face, held and let go as it comes round (too soon: speed carve; too long: a late release, held on he wipes out; double tap: speed carve) · R1+Circle / G+E at the lip: tail flair (balance with stick left/right or A/D, release to re-enter) · Triangle/T at the lip: snap to tail release frontside, fin blast and tailslide backside · no button at the lip leaves it free for an air · Cross/Shift: compress.';centreRail.after(rideHint);
 const contactControls=document.createElement('details');contactControls.innerHTML='<summary>Static contact inspection</summary>';
 while(rideControls.nextSibling)contactControls.append(rideControls.nextSibling);
 // Keep model selection visible, outside the advanced contact controls.
@@ -1445,6 +1735,8 @@ const takeoffHud=document.createElement('div');takeoffHud.id='takeoff-hud';takeo
 let barrelRideSeed=1;
 const tubeStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
 let tubeProgress=readTubeProgress(tubeStorage),tubeRunId=crypto.randomUUID(),tubeExitHandled=0;
+/** When the tube last spat the rider out of its end (crest-spray.ts SPIT_BURST). */
+let spitBurst=-Infinity;
 let tubePractice=false;
 let bodyMotion=createBodyMotion(),grabRail:1|-1=-1;
 let liveSurfMotion=createLiveSurfMotion();
@@ -1459,7 +1751,8 @@ rideControls.append(boostPreviewButton);
 boostPreviewButton.addEventListener('click',()=>{if(surfaceStyle.value<2||(document.getElementById('surfer-controller') as HTMLSelectElement).value!=='dynamic')return;startRide();boostPreview=1;});
 const reducedMotion=reducedMotionQuery;
 const boostHud=document.createElement('div');boostHud.id='boost-hud';
-boostHud.innerHTML='<small>V3 / ARCADE</small><strong id="boost-label">Boost ready</strong><meter id="boost-meter" aria-label="Boost charge" min="0" max="1" value="1"></meter><span>Hold L3 · click left stick / B · keyboard</span>';
+// The modern HUD's boost gauge (hud-modern.css): a tag, its state and a segmented charge bar (--boost), and the button.
+boostHud.innerHTML='<div class="boost-head"><b class="boost-tag">BOOST</b><strong id="boost-label">Ready</strong></div><div class="boost-track" aria-hidden="true"></div><meter id="boost-meter" aria-label="Boost charge" min="0" max="1" value="1"></meter><span class="boost-keys">Hold <kbd class="boost-pad">L3</kbd><kbd class="boost-key">B</kbd></span>';
 const boostEdges=document.createElement('div');boostEdges.id='boost-edges';boostEdges.setAttribute('aria-hidden','true');
 document.body.append(boostEdges,boostHud);
 const finishAirCue=document.createElement('div');finishAirCue.id='teahupoo-finish-cue';finishAirCue.hidden=true;finishAirCue.setAttribute('role','status');finishAirCue.innerHTML='<small>TEAHUPOʻO · FINAL LAUNCH</small><strong>PERFECT OR WIPEOUT</strong><span>One super air · release your trick on PERFECT</span>';document.body.append(finishAirCue);
@@ -1591,6 +1884,8 @@ window.addEventListener('pointerdown',unlockNature);window.addEventListener('key
 if(import.meta.hot)import.meta.hot.dispose(()=>{window.removeEventListener('pointerdown',unlockNature);window.removeEventListener('keydown',unlockNature);natureSound.dispose();natureControls.remove();});
 const musicElement=document.createElement('audio');musicElement.id='surf-soundtrack-media';musicElement.hidden=true;document.body.append(musicElement);
 const soundtrack=createSurfSoundtrack(musicElement);
+// Pause → AUDIO → Music Source: the game's soundtrack, the player's own songs, Apple Music or off (player-music.ts).
+const playerMusic=createPlayerMusic({soundtrack,storage:(()=>{try{return localStorage;}catch{return undefined;}})(),refresh:()=>pauseMenu?.refresh()});
 const pauseMusic=createConfiguredScreenMusic('screen:pause');
 const relaxMusic=createConfiguredScreenMusic('screen:pause-relax');
 const replayMusic=createConfiguredScreenMusic('screen:super-air-replay');
@@ -1617,24 +1912,26 @@ const musicToggle=document.getElementById('soundtrack-toggle')!,musicTitle=docum
 try{const value=localStorage.getItem('breakwater-music-volume');if(value!==null&&Number.isFinite(Number(value)))soundtrack.setVolume(Number(value));soundtrack.setMuted(localStorage.getItem('breakwater-music-muted')==='true');}catch{/* Music still works when browser storage is unavailable. */}
 musicVolume.value=String(Math.round(soundtrack.volume*100));document.getElementById('soundtrack-volume-value')!.textContent=`${musicVolume.value}%`;
 const saveMusicPreferences=()=>{try{localStorage.setItem('breakwater-music-volume',String(soundtrack.volume));localStorage.setItem('breakwater-music-muted',String(soundtrack.muted));}catch{}};
-const unlockMusic=(event:Event)=>{if(playerSelect.active)return;void pauseMusic?.unlock();void relaxMusic?.unlock();void replayMusic?.unlock();if(event.target instanceof Element&&event.target.closest('#soundtrack-controls'))return;if(!soundtrack.status.started||soundtrack.status.error)void soundtrack.unlock();};
+const unlockMusic=(event:Event)=>{if(playerSelect.active)return;playerMusic.unlock();void pauseMusic?.unlock();void relaxMusic?.unlock();void replayMusic?.unlock();if(event.target instanceof Element&&event.target.closest('#soundtrack-controls'))return;if(!soundtrack.status.started||soundtrack.status.error)void soundtrack.unlock();};
 window.addEventListener('pointerdown',unlockMusic);window.addEventListener('keydown',unlockMusic);
 musicToggle.addEventListener('click',()=>{if(!soundtrack.status.started||soundtrack.status.error)void soundtrack.unlock();else{soundtrack.setMuted(!soundtrack.muted);saveMusicPreferences();}});
 document.getElementById('soundtrack-next')!.addEventListener('click',()=>{soundtrack.next();void soundtrack.unlock();});
 musicVolume.addEventListener('input',()=>{soundtrack.setVolume(Number(musicVolume.value)/100);document.getElementById('soundtrack-volume-value')!.textContent=`${musicVolume.value}%`;saveMusicPreferences();void soundtrack.unlock();});
 function updateSoundtrack(){
- for(const [music,active] of [[sessionMusic,!!sessionDesk?.active],[studioMusic,!!studio?.active&&!studioMusicActive]] as const){music?.setMuted(soundtrack.muted);music?.setVolume(soundtrack.volume);music?.update(active,document.hidden);}
+ for(const [music,active] of [[sessionMusic,!!sessionDesk?.active],[studioMusic,!!studio?.active&&!studioMusicActive]] as const){music?.setMuted(soundtrack.muted);music?.setVolume(soundtrack.volume);music?.update(active,document.hidden||playerMusic.silent);}
 
  const pauseActive=paused&&!sessionDesk?.active&&!studio?.active&&!superAirReplay.active&&!playerSelect.active&&!heatVersus.active&&!rideFinish.active;
- replayMusic?.setMuted(soundtrack.muted);replayMusic?.setVolume(soundtrack.volume);replayMusic?.update(superAirReplay.active,document.hidden);
+ replayMusic?.setMuted(soundtrack.muted);replayMusic?.setVolume(soundtrack.volume);replayMusic?.update(superAirReplay.active,document.hidden||playerMusic.silent);
  const relaxActive=pauseActive&&!!relaxMusic&&!!pauseMenu?.watching;
  const videoAudible=!!pauseMenu?.videoAudible;
  pauseMusic?.setMuted(soundtrack.muted);pauseMusic?.setVolume(soundtrack.volume);
- pauseMusic?.update(pauseActive&&!relaxActive&&!natureMode,document.hidden||videoAudible);
- relaxMusic?.setMuted(soundtrack.muted);relaxMusic?.setVolume(soundtrack.volume);relaxMusic?.update(relaxActive,document.hidden||videoAudible);
+ pauseMusic?.update(pauseActive&&!relaxActive&&!natureMode,document.hidden||videoAudible||playerMusic.silent);
+ relaxMusic?.setMuted(soundtrack.muted);relaxMusic?.setVolume(soundtrack.volume);relaxMusic?.update(relaxActive,document.hidden||videoAudible||playerMusic.silent);
  if(pauseActive&&!pauseMusicActive){void pauseMusic?.unlock();void relaxMusic?.unlock();}
  pauseMusicActive=pauseActive;
- soundtrack.update({hidden:document.hidden||!!runHud?.resultsOpen||!!studio?.active||!!sessionDesk?.active||superAirReplay.active||playerSelect.active||heatVersus.active||rideFinish.active||pauseActive||natureMode,commentary:heatVersus.active||praiseAudio.status.playing||barrelAudio.status.playing,
+ const rideMusicHidden=document.hidden||!!runHud?.resultsOpen||!!nominatorHud?.resultsOpen||!!studio?.active||!!sessionDesk?.active||superAirReplay.active||playerSelect.active||heatVersus.active||rideFinish.active||pauseActive||natureMode;
+ playerMusic.update(!rideMusicHidden);
+ soundtrack.update({hidden:rideMusicHidden||playerMusic.hidesRideSoundtrack,commentary:heatVersus.active||praiseAudio.status.playing||barrelAudio.status.playing,
   wipeout:wipeoutAudio.status.playing||surferLab.wipeout.active&&!surferLab.wipeout.finished,
   airborne:!!surfMotion&&isDynamic(surfMotion)&&(surfMotion.aerial.phase==='launch'||surfMotion.aerial.phase==='flight')},performance.now());
  const music=soundtrack.status;
@@ -1644,7 +1941,7 @@ function updateSoundtrack(){
  Object.assign(musicControls.dataset,{playing:String(music.playing),muted:String(music.muted),index:String(music.index),starts:String(music.trackStarts),position:String(music.position),duration:String(music.duration),level:String(music.level),duck:music.duck,error:music.error});
 }
 document.addEventListener('visibilitychange',updateSoundtrack);
-if(import.meta.hot)import.meta.hot.dispose(()=>{window.removeEventListener('pointerdown',unlockMusic);window.removeEventListener('keydown',unlockMusic);document.removeEventListener('visibilitychange',updateSoundtrack);pauseMusic?.dispose();relaxMusic?.dispose();replayMusic?.dispose();sessionMusic?.dispose();studioMusic?.dispose();replayView.dispose();soundtrack.dispose();musicElement.remove();musicControls.remove();});
+if(import.meta.hot)import.meta.hot.dispose(()=>{window.removeEventListener('pointerdown',unlockMusic);window.removeEventListener('keydown',unlockMusic);document.removeEventListener('visibilitychange',updateSoundtrack);pauseMusic?.dispose();relaxMusic?.dispose();replayMusic?.dispose();sessionMusic?.dispose();studioMusic?.dispose();replayView.dispose();playerMusic.dispose();soundtrack.dispose();musicElement.remove();musicControls.remove();});
 const wipeoutHud=document.createElement('div');wipeoutHud.id='wipeout-hud';wipeoutHud.hidden=true;
 wipeoutHud.setAttribute('role','status');wipeoutHud.setAttribute('aria-live','polite');
 wipeoutHud.innerHTML='<div class="wipeout-art"><span class="wipeout-kicker">HEAVY WATER!</span><strong>WIPEOUT</strong><span class="wipeout-retry"></span></div>';
@@ -1707,8 +2004,6 @@ function updateBoostFeedback(dt:number){
   Object.assign(barrelHud.dataset,{inside:String(tube.inside),distance:String(tube.distance),danger:String(tube.danger),stall:String(tube.stall),stallHold:String(tube.stallHold),drive:String(tube.drive),drag:String(tube.drag),score:String(tube.score),completed:String(tube.completed),reason:surfMotion?.reason??'',tubeTime:String(tube.time),tubeDepth:String(tube.depth),depthPressure:String(tube.depthPressure),riskSeconds:String(tube.riskSeconds),riskPoints:String(tube.riskPoints),tubePumps:String(tube.pumpCycles),tubeBest:String(tubeProgress.bestTime),tubeSkill:String(tube.skillLevel),exitWindow:String(tube.exitWindow),line:String(surfMotion?.u),rearLoad:String(surfMotion&&isDynamic(surfMotion)?surfMotion.rearLoad:.5),speed:String(surfMotion?.speed),heading:String(surfMotion?.heading),yawRate:String(surfMotion?.yawRate),age:String(surfMotion?.age)});
  }
  const enabled=surfaceStyle.value>=2;
- const boostTitle=surfaceStyle.value===3?'V5 / WIND & LIGHT':'V3 / ARCADE';
- if(boostHud.querySelector('small')!.textContent!==boostTitle)boostHud.querySelector('small')!.textContent=boostTitle;
  const intensity=enabled&&surfMotion&&!paused&&!surfMotion.reason?boost.intensity:0;
  const air=surfMotion&&isDynamic(surfMotion)&&surferLab.visual==='authored'?surfMotion.aerial:undefined;
  const showAir=!!air&&air.phase!=='grounded';
@@ -1734,7 +2029,7 @@ function updateBoostFeedback(dt:number){
  const automatic=(air?.trick.catchMode??airCatchMode)==='auto';
  aerialHud.dataset.catchMode=automatic?'auto':'manual';
  finishAirCue.querySelector('strong')!.textContent=air?.phase==='launch'||air?.phase==='flight'?(automatic?'LAND THE FINAL AIR':'PERFECT OR WIPEOUT'):'FINAL AIR OPPORTUNITY';
- finishAirCue.querySelector('span')!.textContent=air?.phase==='launch'||air?.phase==='flight'?(automatic?'Tap a trick · auto catch · land on the face':'One super air · release your trick on PERFECT'):'Take the ramp, or ride the whitewater in';
+ finishAirCue.querySelector('span')!.textContent=air?.phase==='launch'||air?.phase==='flight'?(automatic?'Tap a trick · auto catch · land on the face':'One super air · release your trick on PERFECT'):'Take the ramp, or drive hard round the bowl';
  const lastChance=showCue&&airTrickLastChance(air.trick);
  document.getElementById('aerial-last-chance')!.hidden=!lastChance;
  aerialHud.dataset.lastChance=String(lastChance);
@@ -1795,8 +2090,11 @@ function updateBoostFeedback(dt:number){
   if(!showCue){document.getElementById('aerial-catch-cue')!.textContent='Release spin to align for landing';document.getElementById('aerial-cycle')!.textContent='PLAN B · EARNED PROJECTION';track.hidden=true;}
  }
  boostPreviewButton.hidden=!enabled||activeControlPlan==='flow';
- (document.getElementById('boost-meter') as HTMLMeterElement).value=boost.charge;
- document.getElementById('boost-label')!.textContent=!surfMotion?'Start ride for boost':!isDynamic(surfMotion)?'Select Momentum mode':paused?'Paused':intensity>0?'Boosting':!boost.armed?'Recharging · release to rearm':boost.charge<1?'Recharging':'Boost ready';
+ (document.getElementById('boost-meter') as HTMLMeterElement).value=boost.charge;boostHud.style.setProperty('--boost',boost.charge.toFixed(3));
+ const boostState=!surfMotion||!isDynamic(surfMotion)||paused?'idle':intensity>0?'boosting':!boost.armed?'locked':boost.charge<1?'charging':'ready';
+ if(boostHud.dataset.state!==boostState)boostHud.dataset.state=boostState;
+ if(boostHud.dataset.pad!==String(padSteering))boostHud.dataset.pad=String(padSteering);
+ document.getElementById('boost-label')!.textContent=!surfMotion?'Ride to charge':!isDynamic(surfMotion)?'Momentum mode':paused?'Paused':intensity>0?'Boosting':!boost.armed?'Let go to rearm':boost.charge<1?'Charging':'Ready';
  boostEdges.style.opacity=String(intensity*.3);
  const airPulse=air?.phase==='launch'?Math.sin(Math.min(1,air.flightTime/.28)*Math.PI)*3:air?.phase==='landing'?-Math.sin(Math.min(1,air.time/.32)*Math.PI)*1.2:0;
  if(isPlayerCameraView(cameraControl.value))return;
@@ -1818,12 +2116,13 @@ function pollSurfGamepad(){
  const inputBlocked=sfxMixer.active||sessionDesk?.active||studio?.active;
  const focused=!inputBlocked&&!document.hidden&&document.hasFocus();
  const airborne=!!surfMotion&&isDynamic(surfMotion)&&(surfMotion.aerial.phase==='launch'||surfMotion.aerial.phase==='flight');
- try{padInput=gamepad.read(navigator.getGamepads?Array.from(navigator.getGamepads()):[],focused,airborne,activeControlPlan);}
+ try{padInput=gamepad.read(navigator.getGamepads?Array.from(navigator.getGamepads()):[],focused,airborne,activeControlPlan,!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside);}
  catch{padInput=gamepad.read([]);padInput.status='Browser gamepad access unavailable. Keyboard remains available.';}
  if(inputBlocked){clearRideKeys();padSteering=false;return;}
  if(padStatus.textContent!==padInput.status)padStatus.textContent=padInput.status;
  // Flying around: the fly camera reads the controller itself (fly-around.ts).
  if(flyAround.active){clearRideKeys();padSteering=false;return;}
+ if(nominatorHud?.resultsOpen){clearRideKeys();padSteering=false;nominatorHud.updateResults(navigator.getGamepads?Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')??undefined:undefined,performance.now());return;}
  if(runHud?.resultsOpen){clearRideKeys();padSteering=false;runHud.updateResults(navigator.getGamepads?Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')??undefined:undefined,performance.now());return;}
  if(pauseMenu?.active){clearRideKeys();padSteering=false;pauseMenu.update(navigator.getGamepads?Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')??undefined:undefined,performance.now());return;}
  if(entryZonePickerOpen){
@@ -1846,12 +2145,8 @@ let shoulderHold=0,ridingSince=-Infinity;
 const LIP_CHORD_U=[.17,.26] as const;
 /** Game speed during a snap or blast (the move plays at about half speed). */
 if(routeQuery.get('sections'))setWaveMoodOverride(parseWaveMoods(routeQuery.get('sections')!));
-/** Racing-section cue: the lip starts to glisten when the peel is this far (m)
- * before the section, and is at full glisten this far before it. */
-const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
-let raceStretches:{start:number;end:number}[]=[],raceStretchesFor:unknown,raceStretchesVariant=-1;
 // Dev review hooks (dev builds only): slow the whole game down and force a move.
-let devFreeCam=false,devTimeScale=1,freezeTubeFor=0,devFov=0;
+let devPoolLens:boolean|undefined,devFreeCam=false,devTimeScale=1,freezeTubeFor=0,devFov=0,devRainOnWater=1;
 /** Dev (?freezeTube=1): slow the game to 1% a second into a barrel, for visual inspection. */
 const freezeTube=import.meta.env.DEV&&routeQuery.get('freezeTube')==='1';
 /** Dev (?place=1): move the paddler freely while the set rolls in and read off
@@ -1899,6 +2194,8 @@ function stepBlowoutVisuals(dt:number){
 const natureSectionsLanded=new WeakSet<object>();
 const natureRight=new THREE.Vector3(),natureRel=new THREE.Vector3(),natureCurl=new THREE.Vector3(),natureCentre=new THREE.Vector3(),natureAxis=new THREE.Vector3(),natureCarry=new THREE.Vector3(),natureViewport=new THREE.Vector2();
 let natureWipeout=false,natureCloseout=false,natureSectionAt=0;
+/** How much of the lip's outside strike is drawn (barrel-exterior-impact.ts `fade`): none while the lens is in the tube. */
+let exteriorFade=1;
 /** Nature mode, after the camera has moved: the soundscape follows the ride
  * (curl, tube, speed, air), gulls fly over and call, mist blows through the tube. */
 function updateNature(dt:number,realDt:number){
@@ -1924,7 +2221,7 @@ function updateNature(dt:number,realDt:number){
   if(level>curl){curlPan=curl>0?(curlPan*curl+pan*level)/(curl+level):pan;curl=level;}
   if(age>=.3&&!natureSectionsLanded.has(o)){natureSectionsLanded.add(o);sectionLanded={level:near,pan,distance};}
  }
- const [wx,wz]=weatherWind(weatherSelection);
+ const [wx,wz]=weatherWind(weatherSelection,1,forecastWind);
  natureSound.update({active:natureMode,suspended:document.hidden,speed:riding&&!paused?surfMotion!.speed:0,airborne:riding&&!paused&&!!m&&isAirMovePhase(m.aerial.phase),
   tube:paused?0:tube,curl:paused?curl*.4:curl,curlPan,wind:Math.hypot(wx,wz),pov:isPovCamera(cameraControl.value)},realDt);
  if(inRide&&!paused){
@@ -1941,9 +2238,20 @@ function updateNature(dt:number,realDt:number){
  // Mist only where the lens is in the tube's air pocket (the jetski films from the channel).
  const radius=Math.max(2,rideWave.height*.6);
  natureCentre.copy(surferLab.position);natureCentre.x*=handedness;natureCentre.y+=radius*.85;
- natureAxis.set(handedness,0,0);natureCarry.set(0,0,rideWave.waveSpeed/3.6);renderer.getDrawingBufferSize(natureViewport);
- const lensInTube=Math.hypot(camera.position.y-natureCentre.y,camera.position.z-natureCentre.z)<radius*1.25;
- barrelMist.update(paused?0:dt,camera,{intensity:tubed&&lensInTube&&!filmsFromWater(cameraControl.value)?.55+.45*depth:0,axis:natureAxis,centre:natureCentre,radius,depth,carry:natureCarry,viewport:natureViewport});
+ // (Along the tube, round its bend where the crest bends round: wave.ts crestTurnAt.)
+ const turn=crestTurnAt(surferLab.position.x,time,rideWave),bent=Math.hypot(1,turn);
+ natureAxis.set(handedness/bent,0,turn/bent);natureCarry.set(0,0,rideWave.waveSpeed/3.6);renderer.getDrawingBufferSize(natureViewport);
+ const lensInTube=Math.hypot(camera.position.y-natureCentre.y,(camera.position.z-natureCentre.z)*natureAxis.x-(camera.position.x-natureCentre.x)*natureAxis.z)<radius*1.25;
+ // The lip's outside strike, and V5's curtain froth (water.ts reefCurtainFroth), fade while the lens is in the tube:
+ // from in there, through the clear curtain, its splash sheets and froth read as cauliflower clumps where the user's
+ // clip shows only fine mist (Nov 1 2026: "can we swap the round puff balls or cauliflowers to a fine mist like the
+ // reference here"); the tube's own spray is that mist.
+ const lensTubed=!!m?.barrel.inside&&!m.reason&&lensInTube&&!keepsShotThroughTube(cameraControl.value);
+ exteriorFade+=((lensTubed?0:1)-exteriorFade)*Math.min(1,(paused?0:dt)*4);
+ impactWhitewater.exteriorMaterial!.uniforms.fade.value=mainWaveExterior.material.uniforms.fade.value=waveReef.reefCurtainFroth.value=exteriorFade;
+ // (The whitewater's billows too: from in there they become fine mist, whitewater.ts insideMist.)
+ for(const w of [impactWhitewater,...sectionWhitewater])w.material.uniforms.insideMist.value=1-exteriorFade;
+ barrelMist.update(paused?0:dt,camera,{intensity:tubed&&lensInTube&&!keepsShotThroughTube(cameraControl.value)?.55+.45*depth:0,axis:natureAxis,centre:natureCentre,radius,depth,carry:natureCarry,viewport:natureViewport});
 }
 // False travel distance (coast-parallax.ts): at Duranbah the coast recedes with
 // the ride, so the beach and Point Danger's hill draw closer by only part of the
@@ -1990,6 +2298,28 @@ function stepPlacement(realDt:number){
 }
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
+ /** The extreme trick cam: its zoom (0-1), the move it frames and the clock it runs at (a share of real time). */
+ trickCam(){return {zoom:+trickCam.zoom.toFixed(3),kind:trickCam.kind,scale:+trickCam.timeScale(1).toFixed(3),camera:cameraReadout.textContent};},
+ /** The wave sheet's worker (wave-sheet-host.ts): running, its last wait and build (ms); verify compares its frames with the page's. */
+ waveSheet(o?:{verify?:boolean;worker?:boolean;slow?:number}){if(o?.verify!==undefined){sheetChecks.on=o.verify;Object.assign(sheetChecks,{frames:0,columns:0,seas:0,mismatches:0,first:''});}
+  if(waveSheetHost&&o?.worker!==undefined)waveSheetHost.enabled=o.worker;if(waveSheetHost&&o?.slow!==undefined)waveSheetHost.slow=o.slow;
+  return {shared:sharedSheet,isolated:globalThis.crossOriginIsolated,stride:sheet.stride,...waveSheetHost?.diagnostics,checks:{...sheetChecks}};},
+ /** Measuring (tools/perf): a fresh free-surf wave now, out of any pause. */
+ ride(){if(paused)togglePause();startFreeSurfRide();return surfMotion?.takeoff?.phase??null;},
+ /** Today's conditions on this wave (daily-forecast.ts) and the Wave of the Day (wave-of-the-day.ts): what the wave took. */
+ forecast(){const f=todaysForecast();return {forecast:f,lines:f&&forecastLines(f),conditions:settings.conditions,variant:settings.waveVariant,wind:forecastWind,wotd:wotd&&{day:wotd.day,breakId:wotd.breakId,seed:wotd.seed,variant:wotd.variant,save:readWotd(careerStorage).days[wotd.day],board:dayBoard}};},
+ /** The surfer's-eyes view (pov-camera.ts): where it looks and where the rider's head faces (radians), how much of it
+  * is locked to the body in the air, the ride's phase and the air's. followHead false: the old gaze on the water (line
+  * of travel and the face down the line), to compare. */
+ pov(followHead?:boolean){if(followHead!==undefined)povFollowHead=followHead;
+  const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,look=povRig.target.clone().sub(povRig.position).normalize();
+  return {yaw:povRig.yaw,pitch:povRig.pitch,roll:povRig.roll,lookYaw:Math.atan2(look.z,look.x),lookPitch:Math.asin(look.y),up:povRig.up.toArray(),airLock:povRig.airLock,u:m?.u,airPhase:m?.aerial.phase,spin:m?.aerial.spin,trick:m?.aerial.trick.id??null,
+   faceYaw:Math.atan2(povFace.z,povFace.x),facePitch:Math.asin(povFace.y),following:Number.isFinite(povRig.faceYaw),boardYaw:Math.atan2(povNose.z,povNose.x),deck:povDeck.toArray(),fov:povRig.fov,
+  phase:surfMotion?.takeoff?.phase??null,air:cameraReadout.dataset.airborne==='true',wipeout:surferLab.wipeout.active||!!surfMotion?.reason,paused,tube:povTube,speed:surfMotion?.speed??0};},
+ /** Every frame-profiler section's mean and p95 over its last 120 samples (tools/perf/frame-cost.mjs prints them). */
+ profile(reset=false){const r=Object.fromEntries(profiler.names().map(n=>[n,profiler.summary(n)]));if(reset)profiler.reset();return r;},
+ /** Rain on the water (rain-surface.ts): x its share (0 off, 1 as the weather); returns the rain the water has now. */
+ rainOnWater(x?:number){if(x!==undefined)devRainOnWater=Math.max(0,x);return clearwaterUniforms.cwRain.value;},
  /** Lightning (lightning.ts): a strike now where the camera looks; returns the flash and bolts showing. */
  lightning(strike=true){if(strike)lightning.strike(camera,700,ocean.position.y);return {flash:lightning.flash,bolts:lightning.bolts,segments:(lightning.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount,visible:lightning.mesh.visible};},
  /** Cloud shadows (cloud-shadow.ts): their strength (0 off); returns it and the key light's share at the rider. */
@@ -2007,8 +2337,12 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   const e=encounters.find(k=>k.species==='kayak');if(!e)return 'no kayakers on this wave';if(kind==='spray'||!e.done){e.done=e.rewarded=true;e.how=kind;}startKayakCut(kind);return kind;},
  /** The action mixer's loops and voices now (the props in the water: prop-audio.ts). */
  sounds(){const st=actionAudio.status;return {looping:[...st.looping],playing:[...st.playing],error:st.error};},
- /** The World Tour career's Goal Tape here (career-ladder.ts): the venue, its goals' state and the last wave's ride log. */
- tape(){return {venue:ladderVenue??null,goals:ladder?.goals??null,logging:rideLog.active,last:lastRideSummary??null};},
+ /** The World Tour career's Goal Tape here (career-ladder.ts): the venue, its goals' state and the last wave's ride log.
+  * 'complete' makes the next objective (objectives.ts) as a wave would, banner and save included, to see the HUD. */
+ tape(action?:'complete'){
+  if(action==='complete'&&ladder&&ladderVenue){const g=nextObjective(tapeFor(ladderVenue,ladderTier),ladder.goals,!!ladderHeatTier);if(g)tapeResult({ladder:{...ladder,goals:{...ladder.goals,[g.id]:{value:g.target,done:true}}},completed:[g]});}
+  return {venue:ladderVenue??null,goals:ladder?.goals??null,logging:rideLog.active,last:lastRideSummary??null};
+ },
  /** The flow meter (surf-flowmeter.ts): its zone and what it opens. 'fire' fills it, 'spend' spends a super air,
   * 'wipeout' takes that demerit, 'reset' starts it COLD. */
  flow(action?:'fire'|'spend'|'wipeout'|'reset'){
@@ -2016,15 +2350,33 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   else if(action==='reset'){flowmeter.reset();flowHud.reset();}
   return {zone:flowmeter.zone.id,heat:flowmeter.ratio,multiplier:flowmeter.multiplier,perfectWindow:flowmeter.perfectWindow,tubeStall:flowmeter.tubeStallUnlocked,superAir:flowmeter.ready,superAirsUsed:flowmeter.superAirsUsed};
  },
+ /** Angourie's close whale (ambient-whales.ts) launches beside the rider in `seconds` (to see it; false: none here);
+  * no seconds: where it is and what it's done, and the water on the lens. */
+ whale(seconds?:number){if(seconds!==undefined)return ambientWhales.launchClose(seconds);const st=ambientWhales.closeStatus();const ndc=st?new THREE.Vector3(...st.world).project(camera).toArray().map(v=>+v.toFixed(2)):null;return {...st,ndc,lens:lensDrops.on,sheet:+lensDrops.sheet.toFixed(2),camera:camera.position.toArray().map(v=>+v.toFixed(1))};},
+ /** Water thrown on the lens (lens-drops.ts) as a splash this strong (0-1) would, from `side` (-1..1): to watch the
+  * drops gather and run. The drops on it now. */
+ lens(strength?:number,side=0){if(strength!==undefined)lensDrops.splash(strength,side);return lensDrops.drops.map(d=>[+d.x.toFixed(3),+d.y.toFixed(3),+d.r.toFixed(4)]);},
  /** Wildlife and hazards (wildlife.ts): this wave's encounters. A species makes the next wave bring it. */
- wildlife(species?:Species|'on-line'){
-  // 'on-line': this wave's hazards onto the rider's own line, 25 m ahead (to try a hit).
-  if(species==='on-line'){const m=surfMotion;if(m)for(const e of encounters)if(isHazard(e.species)||isObstacle(e.species)){e.x=m.x+25;e.u=m.u;for(const member of e.members){member.dx=0;member.du=0;}}}
-  else if(species)forcedSpecies=species;
-  return {next:forcedSpecies??null,encounters:encounters.map(e=>({species:e.species,x:+e.x.toFixed(1),u:e.u,warned:e.warned,done:e.done,rewarded:e.rewarded,hit:e.hit,breach:+e.breach.toFixed(2)})),riderX:surfMotion?.x,
+ /** A beach park's obstacles on this wave and the gaps made on it (park-gaps.ts), and those found at the break. */
+ parkGaps(){return {spots:parkGaps.spots.map(o=>({...o})),chain:parkGaps.chain,made:Object.fromEntries(parkGaps.made),rider:{...parkRider,flair:parkRider.flair&&{...parkRider.flair}}};},
+ wildlife(species?:Species|'on-line',beside=0){
+  // 'on-line': this wave's hazards onto the rider's own line, 25 m ahead (to try a hit); `beside`: that many metres up
+  // the face from it (to try a near miss: a hurdle is hit only where his board touches it, wildlife.ts boardTouches).
+  if(species==='on-line'){const m=surfMotion;if(m)for(const e of encounters)if(isHazard(e.species)||isObstacle(e.species)){e.x=m.x+25;e.u=m.u+beside/(wildRider.metresPerU??HURDLE_TOUCH.metresPerU);for(const member of e.members){member.dx=0;member.du=0;}}}
+  // (A species: on this wave now, re-rolled with it, as well as the next.)
+  // (The lab's face start is a practice ride, with no wildlife: forcing one makes it a ride that has them.)
+  else if(species){forcedSpecies=species;encountersRolled=false;tubePractice=false;}
+  return {off:Object.entries({competitionActive,tubePractice,carvingTest,superAirDemo,hiddenReplay}).filter(([,v])=>v).map(([k])=>k),next:forcedSpecies??null,encounters:encounters.map(e=>({species:e.species,x:+e.x.toFixed(1),u:e.u,warned:e.warned,done:e.done,rewarded:e.rewarded,hit:e.hit,breach:+e.breach.toFixed(2),calls:wildlifeView.calls(e)??null,called:callsHeard.has(e)})),faceMark:{...hazardFaceMark.state},riderX:surfMotion?.x,
+  riderU:surfMotion?.u,metresPerU:wildRider.metresPerU,board:wildRider.board?{...wildRider.board}:undefined,reason:surfMotion?.reason||null,
   seen:wildlifeView.group.children.filter(c=>c.visible).map(c=>c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1))),
+  // The replay studio's (its own view, drawn from a clip's frames) beside the live view's, to the mm, and the tape's
+  // clock now (a clip's frame times).
+  replay:{tape:sessionTapeClock,live:wildlifeView.group.visible?wildlifeView.group.children.filter(c=>c.visible).map(c=>c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(3))):[],
+   seen:replayWildlife.group.visible?replayWildlife.group.children.filter(c=>c.visible).map(c=>c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(3))):[]},
   // The crew and the channel boats (surf-crew.ts, channel-boats.ts), where they are.
-  props:[...crew.group.children,...channelBoats.group.children].filter(c=>c.visible).map(c=>({name:c.name,at:c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1))}))};},
+  props:[...crew.group.children,...channelBoats.group.children].filter(c=>c.visible).map(c=>({name:c.name,at:c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1))})),
+  // Those and the pickups as the live views draw them and as the replay studio does (prop-replay.ts), by name, to the mm.
+  replayProps:{live:shownProps(liveProps),seen:shownProps([replayCrew.group,replayBoats.group,...Object.values(replayMarkers).map(v=>v.group)])}};},
  /** Stat points (stat-points.ts): the surfer's found pickups, spent pips and this wave's pickups. 'grant' marks his next
   * unfound pickup found (to try the STATS page). */
  /** Social status (social-status.ts): the rider's following and boosts, this stop's IG boost on the wave; 'boost-here' lays
@@ -2038,27 +2390,71 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   if(action==='tape-here'&&tape&&surfMotion){secretTapeLaid=true;secretTape={id:tape.id,char:'tape',spot:'barrel',hide:tape.hide,x:surfMotion.x+30,u:.2,collected:false};}
   return {rider:riderId,...readSocial(storage,riderId),stop:here?.id,boost:igBoost?{x:igBoost.x,spot:igBoost.spot,collected:igBoost.collected}:undefined,tape:secretTape?{x:secretTape.x,hide:secretTape.hide,collected:secretTape.collected}:undefined,tapes:readTapes(storage,riderId),riderX:surfMotion?.x};
  },
- stats(action?:'grant'){
+ stats(action?:'grant'|'touch',ahead=25){
   const storage=statStorage();
+  // 'touch': the first pickup onto the open face `ahead` m ahead on his line as a tube one (taken out here only by
+  // touching it).
+  if(action==='touch'&&surfMotion&&statPickups[0])Object.assign(statPickups[0] as unknown as {x:number;u:number;spot:string},{x:surfMotion.x+ahead,u:surfMotion.u,spot:'barrel'});
   if(action==='grant'){const points=readStatPoints(storage,riderId),next=STAT_VENUES.flatMap(v=>[pickupId(v,1),pickupId(v,2)]).find(id=>!points.found.includes(id));if(next)findPickup(storage,riderId,next);}
   const points=readStatPoints(storage,riderId);
-  return {surfer:riderId,found:points.found,spent:points.spent,unspent:unspent(points),pickups:statPickups.map(p=>({id:p.id,spot:p.spot,x:+p.x.toFixed(1),collected:p.collected})),riderX:surfMotion?.x};
+  return {surfer:riderId,found:points.found,spent:points.spent,applied:riderUpgrades(),devStats,unspent:unspent(points),pickups:statPickups.map(p=>({id:p.id,spot:p.spot,x:+p.x.toFixed(1),collected:p.collected})),riderX:surfMotion?.x};
  },
- /** The 2-minute run (timed-run.ts): its clock, points, targets and letters. 'horn' runs the clock out; 'letters' lays
-  * a wave's letters from where the rider is now (a look at them without riding one). */
- run(action?:'horn'|'letters'){
+ /** The 2-minute run (timed-run.ts): its clock, points (best two), waves, targets and letters. 'horn' runs the clock
+  * out; 'letters' lays a wave's letters from where the rider is now (a look at them without riding one); 'wave' gives
+  * the wave being ridden more points (the second argument; as C-O-M-B-O's bonus does) and paddles into the next,
+  * banking it. */
+ run(action?:'horn'|'letters'|'touch'|'wave',beside=2.5,ahead=20){
   if(action==='horn'&&timedRun)timedRun.step(timedRun.remaining);
-  if(action==='letters'&&timedRun&&surfMotion){comboLetters.begin(placeRunLetters(surfMotion.x,rideWaveSettings()));runLettersLaid=true;}
-  return timedRun?{remaining:timedRun.remaining,score:timedRun.score(surfScoring.total),targets:timedRun.targets,combo:timedRun.combo,finished:timedRun.finished,riderX:surfMotion?.x,
-   letters:comboLetters.letters.map(l=>({char:l.char,spot:l.spot,x:+l.x.toFixed(1),u:l.u,collected:l.collected})),
+  if((action==='letters'||action==='touch')&&timedRun&&surfMotion){comboLetters.begin(placeRunLetters(surfMotion.x,rideWaveSettings()));runLettersLaid=true;}
+  // 'touch': the B and the last O onto the open face `ahead` m ahead as tube letters (taken only in the tube, so out
+  // here only by touching them as drawn, pickup-touch.ts): the B on his line, the O `beside` m up the face from it.
+  if(action==='touch'&&timedRun&&surfMotion){const m=surfMotion,[,,,b,o]=comboLetters.letters as unknown as {x:number;u:number;spot:string}[];
+   Object.assign(b,{x:m.x+ahead,u:m.u,spot:'deep'});Object.assign(o,{x:m.x+ahead,u:m.u+beside/(wildRider.metresPerU??HURDLE_TOUCH.metresPerU),spot:'deep'});}
+  if(action==='wave'&&timedRun&&!timedRun.finished){surfScoring.awardWaveBonus(beside);startFreeSurfRide();}
+  return timedRun?{remaining:timedRun.remaining,score:timedRun.score(surfScoring.total),live:surfScoring.total,waves:[...timedRun.waves],counting:timedRun.counting(surfScoring.total),needs:timedRun.needs(surfScoring.total),
+   targets:timedRun.targets,combo:timedRun.combo,finished:timedRun.finished,riderX:surfMotion?.x,
+   letters:comboLetters.letters.map(l=>({char:l.char,spot:l.spot,x:+l.x.toFixed(1),u:l.u,collected:l.collected})),inBarrel:surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.inside:null,
    sprites:lettersView?.group.children.map(c=>({visible:c.visible,at:c.position.toArray().map(n=>+n.toFixed(1)),scale:+c.scale.x.toFixed(2)}))}:null;
+ },
+ /** Stacked bonuses (stack-bonus.ts): one of the user's examples (stack-bonus-examples.ts: 'reverse-section',
+  * 'grabs-barrel', 'alley-m-kayak', 'repeat-grabs') played through the ride's own detector, callout and payout, its
+  * moves just done (ending now on the ride's clock) on a string of their own (the wave's earlier stacks cleared, so the
+  * judged mark shows this example's lift alone); no argument: the string so far. Returns the calls, the points, and the
+  * wave's judged mark with its stacks (`mark`) and without (`unstacked`). */
+ stack(example?:StackExampleId){
+  const calls:StackCall[]=[],before=surfScoring.total;
+  if(example){
+   stackBonus.reset();const steps=STACK_EXAMPLES[example](),now=surfMotion?.age??0,shift=now-.05-steps[steps.length-1].at;
+   for(const st of steps){const at=st.at+shift;if(st.feat)stackBonus.feat(st.feat,at);
+    const call=stackBonus.step(at,st.move?[{...st.move,at:(st.move.at??st.at)+shift}]:[],!!st.busy);if(call){calls.push(call);awardStack(call);}}
+  }
+  return {calls,value:stackBonus.value,items:stackBonus.items.map(i=>i.feats.map(f=>f.label)),paid:stackBonus.paid,points:surfScoring.total-before,total:surfScoring.total,
+   showing:stackHud.showing?.word??null,run:timedRun?{score:timedRun.score(surfScoring.total),live:surfScoring.total}:null,
+   peaks:stackBonus.peaks,lift:stackBonus.lift,mark:waveSummary().judging.score,unstacked:finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged).judging.score};
+ },
+ /** The Nominator (nominator.ts): 'call' makes the next call now (`id` picks it: 'indy-360'), 'make' lands the open
+  * call, 'time' runs its clock out, 'wipeout' wipes out with it on you; the state either way. */
+ nominator(action?:'call'|'make'|'time'|'wipeout'|'finale',id?:string){
+  const n=nominator;if(!n)return null;
+  if(action==='call'&&id){const e=n.force(id);if(e)nominatorEvent(e);}
+  else if(action==='call'&&n.phase==='waiting')for(const e of n.step(60,false))nominatorEvent(e);
+  // The session's last call now: an exit air (id one, or the first), made by recognising it in the air.
+  if(action==='finale'){const e=n.force(id??EXIT_CALLS[0].id,NOMINATOR.sessionCalls);if(e)nominatorEvent(e);}
+  if(action==='make'&&n.phase==='called'&&n.call){if(n.clock>=n.limit)n.step(.05,true);for(const e of n.offer(scoreMaking(n.call)))nominatorEvent(e);}
+  if(action==='time'&&n.phase==='called')for(const e of n.step(n.clock+.01,true))nominatorEvent(e);
+  if(action==='wipeout'&&n.phase==='called'){n.step(.01,true);for(const e of n.step(0,false,true))nominatorEvent(e);}
+  return {phase:n.phase,round:n.round,of:NOMINATOR.sessionCalls,survived:n.survived,call:n.call?.id,title:n.call?.title,clock:+n.clock.toFixed(2),limit:n.limit,running:n.running,resultsOpen:!!nominatorHud?.resultsOpen};
  },
  /** The filmed views' lens (cine-lens.ts): forced on or off at once, or back to the view's (no argument). */
  cineLens(on?:boolean){devCine=on;if(on!==undefined)Object.assign(cineLens,on?{vignette:CINE_LENS.vignette,grain:CINE_LENS.grain,soften:CINE_LENS.soften}:{vignette:0,grain:0,soften:0});return {...cineLens};},
+ /** The wave pool's long lens (pool-lens.ts) forced on or off at once (undefined: the game's own again); the lens. */
+ poolLens(on?:boolean){devPoolLens=on;if(on!==undefined)Object.assign(cineLens,{dof:on?1:0,grainAll:on?POOL_LENS.grain:0});return {...cineLens};},
  /** Review: give the current wave variant n's peel surges (0 = as authored); returns its stretches in wave metres. */
  variant(n:number){const p=settings.profile;if(!p)return [];setBreakVariant(p,n);updateWave();return peelSurges(p).map(r=>({x0:breakPosition(p,r.start),x1:breakPosition(p,r.end),pace:r.pace}));},
  /** Review: the peel's wave-space position now, and the world x sign (lefts mirror). */
  peel(){return {x:peelPosition(waveLifecycle(time,settings).peelTime,settings),hand:handedness};},
+ // Foam audit (wave-body-foam.ts): the water draws the foam it lays on each wave's unbroken body (tools/foam-audit); the sheet's x-range to frame its ends.
+ foamAudit(mode?:false|'paint'|'frame'){if(mode!==undefined)setFoamAudit(mode);return {mode:foamAuditOn(),sheet:[sheet.xStart,sheet.xEnd]};},
  /** Review: a floater (surf-floater.ts) as the ridden wave's next section down the line starts to pitch, Triangle
   * held `hold` s (riding its lip). */
  floater(hold=.6){devFloater=true;devFloaterHold=hold;return true;},
@@ -2067,12 +2463,16 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  closeoutTurn(at=-5,ahead=4){devCloseout={at,ahead};return true;},
  /** Review: this wave's sections down the line (line-sections.ts): kind, peak x, the curl's lead there (m), and
   * the game time its peak pitches. */
+ /** The wave pool's air section claps (pool-clap-spray.ts): where, when (peel time) and how high the crest is. */
+ poolWedge(){return poolCrumble.frame;},
+ poolClaps(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,s=rideWaveSettings(),t=m?surfStartTime+m.age:time,peelTime=waveLifecycle(t,s).peelTime;
+  return {claps:poolClap.claps,clock:+t.toFixed(3),peelTime:+peelTime.toFixed(3),curl:+peelPosition(peelTime,s).toFixed(2),rider:m?{x:+m.x.toFixed(2),u:+m.u.toFixed(3),air:m.aerial.phase,height:+m.aerial.height.toFixed(2),reason:m.reason||undefined,failure:m.aerial.failure||undefined,result:m.aerial.lastResult||undefined}:null};},
  sections(){const s=rideWaveSettings();return waveLineSections(s).map(o=>({kind:o.kind,peak:+o.peak.toFixed(1),lead:+o.peakLead.toFixed(1),strength:+o.strength.toFixed(2),
   time:+(o.onset+40/(s.waveSpeed/3.6)+29/s.speed).toFixed(2),shoal:+o.shoal.x.toFixed(1)}));},
  /** Review: the break's shoals (line-sections.ts) and the ride's speeds they are laid for. */
  shoals(){const s=rideWaveSettings();return {speed:s.speed,waveSpeed:s.waveSpeed,variant:s.profile?breakVariant(s.profile):0,list:s.profile?breakShoals(s.profile,s.speed,s.waveSpeed/3.6).map(o=>({kind:o.kind,x:+o.x.toFixed(1),reach:+o.reach.toFixed(1)})):[]};},
  /** Review: where the ride's waves break as the curl reaches wave-local x (world metres; the shoals lie out to sea of it). */
- breakLine(x:number){const s=rideWaveSettings();if(!s.profile)return null;return [x*handedness,0,-48+s.waveSpeed/3.6*pocketArrivalTime(s.profile,x,s)];},
+ breakLine(x:number){const s=rideWaveSettings();if(!s.profile)return null;return [x*handedness,0,pocketZ(s.profile,x,s)];},
  /** Review: the wave's surface at wave-local x and face position u now, in world metres. */
  sample(x:number,u:number){const p=sampleTravellingWave(x,u,time,rideWaveSettings());return [p[0]*handedness,p[1],p[2]];},
  /** Review: this wave's fork (wave-fork.ts) — where it splits and the path taken, if any. */
@@ -2109,6 +2509,17 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   surfMotion.reason=reason;return reason;},
  /** Under the water now (underwater.ts): on, and the surface's height above the camera. */
  underwater(){return {on:underwaterUniforms.uwOn.value>.5,level:+underwaterUniforms.uwLevel.value.toFixed(2),camera:camera.position.toArray().map(n=>+n.toFixed(2))};},
+ /** Coming up from a hold-down (holddown-camera.ts, lens-drops.ts, resurface-spray.ts): the shot's phase, the wave's end
+  * waiting on it, his upset (s back on his board; -1 not) and whether his voice has played, the spray's age (s; -1 off)
+  * and the water on the lens. */
+ /** The crew's voices (surf-crew.ts, wildlife.ts RIDE_ALONG): who's talking, how far the safety ski and the calling
+  * girl are from him (m) and how loud their lines are for it. */
+ voices(){voiceRider.copy(surferLab.position);surferLab.root.localToWorld(voiceRider);const ski=crew.ski.getWorldPosition(new THREE.Vector3()),girl=girlCaller&&wildlifeView.callerAt(girlCaller,new THREE.Vector3())?wildlifeView.callerAt(girlCaller,voiceAt)&&voiceAt.clone():undefined;
+  return {lifeguard:actionAudio.crewTalking('lifeguard'),girl:actionAudio.crewTalking('girl'),ski:+voiceRider.distanceTo(ski).toFixed(1),skiLevel:+voiceGain(ski).toFixed(2),girlAt:girl?+voiceRider.distanceTo(girl).toFixed(1):null,
+   along:girlCaller?.along?{rolling:girlCaller.along.rolling,v:+girlCaller.along.v.toFixed(1),behind:+((surfMotion?.x??0)-girlCaller.x).toFixed(1)}:null,down:!!surfMotion?.reason,phase:surfMotion&&isDynamic(surfMotion)?surfMotion.takeoff?.phase??null:null,heckle:crew.heckle};},
+ /** The lifeguard heckles this wave, now (if he's not said his piece already). */
+ heckle(){crew.heckleNow();return crew.heckle;},
+ resurface(){return {phase:holdDown.phase,surfacing:holdDown.surfacing,upset:+surferLab.wipeoutUpsetAge.toFixed(2),voiced:upsetVoiced,spray:+resurfaceSpray.age.toFixed(2),drops:lensDrops.drops.length,drain:lensDrops.drain,sheet:+lensDrops.sheet.toFixed(2)};},
  /** The live rings: [x, y, z, seconds since] and [size, height] of each. */
  rings(){return clearwaterUniforms.cwImpacts.value.map((v,i)=>[...v.toArray().map(n=>+n.toFixed(2)),...clearwaterUniforms.cwImpactLook.value[i].toArray().map(n=>+n.toFixed(3))]).filter(r=>r[5]>0);},
  async bench(frames=300,what:'draw'|'frame'='draw'){
@@ -2148,6 +2559,21 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  named(re:string){const out:string[]=[];const rx=new RegExp(re,'i');scene.traverse(o=>{if(rx.test(o.name)&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(o.name+' @'+p.toArray().map(v=>v.toFixed(0)).join(','));}});return out.slice(0,30);},
  triCost(){const m=new Map<string,number>();scene.traverseVisible(o=>{const g=(o as THREE.Mesh).geometry;if(!g||!(o as THREE.Mesh).isMesh)return;const t=(g.index?g.index.count:g.attributes.position?.count??0)/3*((o as THREE.InstancedMesh).count??1);m.set(o.name,(m.get(o.name)??0)+t);});return [...m].sort((a,b)=>b[1]-a[1]).slice(0,14).map(([k,v])=>k+' '+(v/1e6).toFixed(2)+'M');},
  inside(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return !!m?.barrel.inside;},
+ /** In the tube `past` m past the ride's end (negative: short of it), the curl catching him (dev, after super-air practice:
+  * Teahupoʻo's end bowl, its spit and the dry reef). */
+ tubeAt(past:number){const p=settings.profile,m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!p||!m)return false;
+  const end=breakPosition(p,1),peel=(t:number)=>peelPosition(waveLifecycle(t,settings).peelTime,settings);let t=0;while(peel(t)<end+past&&t<600)t+=.02;
+  surfStartTime=t-m.age;time=t;Object.assign(m,{x:peel(t)+1.5,u:.189,heading:0,course:0,speed:12,velocityAlong:12,velocityAcross:0,reason:''});m.barrel.inside=false;
+  if(waveCloseout.active)resetWaveCloseout();surferLab.resetAnimation();return true;},
+ /** Pull off over the back now (dev; pull-off.ts), as ✕ ✕ ✕ would where it's offered: true if it began. */
+ pullOff(){if(surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside)pullOutOfTube(surfMotion.barrel);beginWaveCloseout(false,true);return !!pullOff;},
+ /** Teahupoʻo's dry reef (dev): the wave's line it is laid along at x (teahupoo-dry-reef.ts). */
+ dryReef(x:number){return dryReef?{line:dryReefLine(dryReef,x),height:(z:number)=>reefFlatAt(x,z)??null}:null;},
+ /** The ride-in after the wave (dev): where the board is, the ground and water under it, the run in and the fins' stop. */
+ closeout(){if(!waveCloseout.active)return null;const at=closeoutPosition,g=rideGround(at.x,at.z);
+  const subjects=surferLab.focusSubjects.map(g=>({name:g.name,visible:g.visible,world:g.getWorldPosition(new THREE.Vector3()).toArray().map(v=>+v.toFixed(1))}));
+  return {lab:{visible:surferLab.root.visible,subjects},age:+waveCloseout.age.toFixed(2),carrying:waveCloseout.carrying,at:at.toArray().map(v=>+v.toFixed(2)),ground:g===undefined?null:+g.toFixed(2),line:dryReef?+dryReefLine(dryReef,at.x).toFixed(1):null,run:shoreRun?{reef:!!shoreRun.reef}:null,
+   stop:finStop?{age:+finStop.age.toFixed(2),landed:finStop.landed===undefined?null:+finStop.landed.toFixed(2),rest:+finStop.rest.toFixed(2),sand:+finStop.sand.toFixed(2)}:null};},
  /** Place the paddler (dev): metres along the reef from the peak zone and out from the incoming wave. */
  place(alongFromPeak:number,outFromWave:number){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m?.takeoff||!settings.profile)return false;const w=waveLifecycle(surfStartTime+m.age,settings);m.x=entryZone(settings.profile,'peak').x+alongFromPeak;m.takeoff.worldZ=w.z+outFromWave;return true;},
  placeReadout(){return placeReadout;},
@@ -2158,16 +2584,18 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  show(id:number,visible:boolean){const o=scene.getObjectById(id);if(!o)return false;o.userData.devMask??=o.layers.mask;o.layers.mask=visible?o.userData.devMask:0;return true;}, // by layer: the game resets .visible each frame
  /** The water round rocks in the surf (rock-surge.ts), each with the rock's wave-local box. */
  rockSurge(){return rockSurges.map((r,i)=>({...r.stats,bounds:breakEnvironment.solids[i]?.bounds}));},
- /** The fly-around camera while it is up: where it is and the way it looks (yaw, pitch; rad); `to` moves it there. */
- fly(to?:{position?:[number,number,number];yaw?:number;pitch?:number}){const pose=flyAround.pose;if(!flyAround.active)return null;
+ /** The fly-around camera while it is up: where it is and the way it looks (yaw, pitch; rad); `to` moves it there (holding the game and flying, if not already). */
+ fly(to?:{position?:[number,number,number];yaw?:number;pitch?:number}){const pose=flyAround.pose;if(!flyAround.active){if(!to)return null;if(!paused)togglePause();clearRideKeys();orbit.enabled=false;flyAround.enter();}
   if(to){if(to.position)pose.position.fromArray(to.position);if(to.yaw!==undefined)pose.yaw=to.yaw;if(to.pitch!==undefined)pose.pitch=to.pitch;pose.velocity.set(0,0,0);}
   return {position:pose.position.toArray(),yaw:pose.yaw,pitch:pose.pitch};},
+ /** The reef judges' tower out now (reef-judging-towers.ts): its foot and the judges' camera in the world, the breaking line at x, the live lip at the peel against it. */
+ reefTower(x?:number){const t=reefTowers.group.children.find(c=>c.visible);if(!t||!reefTowers.group.visible)return null;const e=reefTowers.eye;return {at:t.getWorldPosition(new THREE.Vector3()).toArray(),yaw:t.rotation.y*handedness,eye:e?[e.x*handedness,e.y,e.z]:null,line:x!==undefined&&settings.profile?breakingLineZ(settings,x):undefined,peel:(()=>{if(!settings.profile)return undefined;const px=peelPosition(waveLifecycle(time,settings).peelTime,settings);return {x:px,lip:sampleTravellingWave(px,3/7,time,settings)[2],line:breakingLineZ(settings,px),time};})()};},
  /** Where the wave meets land (sand or a rock) at x along the ride (break-profile.ts breakShoreZ). */
  shoreline(x:number){return settings.profile?breakShoreZ(settings.profile,x):null;},
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus,end:settings.profile?+breakPosition(settings.profile,1).toFixed(1):null,landEnd:settings.profile?+breakPosition(settings.profile,breakRideEnd(settings.profile)).toFixed(1):null};},
  /** Ride state for headless checks; `face` is the height up the face (0 bottom, 1 crest line). */
  state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return null;const t=surfStartTime+m.age,y=(u:number)=>faceContact(m.x,u,t,settings).position.y,b=y(1/7);
-  return {u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),x:+m.x.toFixed(2),face:+((y(m.u)-b)/(y(2/7)-b)).toFixed(2),reason:m.reason||undefined,board:surferLab.reoBoard,closeoutUp:m.tailFlair.mode==='closeout'?surferLab.closeoutUp:undefined,air:m.aerial.phase,trick:m.aerial.trick.id??undefined,clip:surferLab.clipName};},
+  return {u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),x:+m.x.toFixed(2),face:+((y(m.u)-b)/(y(2/7)-b)).toFixed(2),reason:m.reason||undefined,board:surferLab.reoBoard,closeoutUp:m.tailFlair.mode==='closeout'?surferLab.closeoutUp:undefined,cutClip:m.tailFlair.mode==='cutback'?+cutbackClip(m.tailFlair).time.toFixed(3):undefined,air:m.aerial.phase,trick:m.aerial.trick?.id??undefined,turn:+(m.aerial.trick?.rotation??0).toFixed(2),grab:m.aerial.grab.id??undefined,clip:surferLab.clipName};},
  /** Start a carving 360 from the rider's current spot: at the lip, past vertical. */
  carve360(){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2+.5;
   Object.assign(m,{u:.25,heading:h,course:h,velocityAlong:m.speed*Math.cos(h),velocityAcross:m.speed*Math.sin(h),yawRate:2});return startTailBlast(m,'blast');},
@@ -2178,7 +2606,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Out on the face going along the line, press Circle: a cutback (dev). `projecting`: instead low on the
   * face projecting up off a bottom turn, as in the player's clip, Circle held until it lays over at the top.
   * `double`: Circle double-tapped, the speed carve. `gauge`: Circle held until the hold gauge reads this
-  * (surf-cutback.ts CUTBACK_HOLD: 100 perfect, under 60 sloppy, 125 or more spins out). */
+  * (surf-cutback.ts CUTBACK_HOLD: 100 perfect, under 60 sloppy, 125 or more held too long). */
  cutback(fromFoam?:number,projecting=false,double=false,gauge=100){devCutbackDouble=double;devCutbackGauge=gauge;if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=projecting?.55:.25,v=Math.max(projecting?12:11,m.speed);
   // Optionally this far (m) down the line from the curl, with room to carve back to it (cutbackEligible).
   if(fromFoam!==undefined)m.x=peelPosition(waveLifecycle(surfStartTime+m.age,settings).peelTime,settings)+fromFoam;
@@ -2188,6 +2616,24 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  superWedge(){devSuperWedge='wait';return !!superWedgePad(settings);},
  /** The Super Wedge speed pad's shader uniforms (dev): box (x0,x1,u0,u1), (shown, seconds since ridden over), and the peel. */
  superWedgePad(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return {pad:superWedgePadUniform.value.toArray(),fx:superWedgeFx.value.toArray(),lip:lipState.value.toArray(),flight:m?.aerial.wedge,landing:settings.profile?superWedgeLanding(settings):undefined};},
+ /** Start a face or tube trick now if he is where it is done (dev; surf-face-trick.ts); a held one holds until
+  * faceTrick(null). */
+ faceTrick(id:FaceTrickId|null){
+  // (A face trick from the face's middle, trimming along it, so a ride still low in the flats can show it.)
+  if(id&&FACE_TRICKS[id].where==='face'&&!isArcMove(id)&&surfMotion&&isDynamic(surfMotion)&&!surfMotion.barrel.inside){const m=surfMotion,h=.1,v=Math.max(9,m.speed);Object.assign(m,{u:.205,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});}
+  devFaceTrick=id;return true;},
+ /** A □ + △ turn move from where it can start (surf-arc-moves.ts): climbing at the lip (Tail Chuck, Layback Slide), up
+  * the face (Gouge) or along it, out where a cutback can go (Revert Cutback, Rebound); then why not, if it couldn't. */
+ move(id:ArcMoveId){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,from=ARC_MOVES[id].from,h=from==='lip'?1.1:from==='face'?.6:.2,v=from==='lip'?11:10;
+  Object.assign(m,{u:from==='lip'?.228:.205,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
+  const why=arcMoveRefusal(m,id,surfStartTime+m.age,rideWaveSettings());if(why)return why;devFaceTrick=id;return true;},
+ /** Up the face toward the lip at speed (dev), `metres` on down the line: to launch an air with ✕ (Shift) off what's there. */
+ /** Put the rider on the face (dev, filming): crest x, across u, heading (rad from down the line) and speed (m/s). */
+ trimAt(x:number,u:number,heading:number,speed:number){if(!surfMotion||!isDynamic(surfMotion))return false;Object.assign(surfMotion,{x,u,heading,course:heading,speed,velocityAlong:speed*Math.cos(heading),velocityAcross:speed*Math.sin(heading),yawRate:0});return true;},
+ climb(metres=0,speed=12){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=1.05;m.x+=metres;
+  Object.assign(m,{u:.215,heading:h,course:h,speed,velocityAlong:speed*Math.cos(h),velocityAcross:speed*Math.sin(h),yawRate:0});return true;},
+ /** Hold the rider in one animation clip's pose (dev): `name` at `time` s, or back to live riding with no name. */
+ clip(name?:string,time=0){return surferLab.inspectClip(name,time);},
  /** Ride natural or goofy (dev): frontside or backside on this wave. */
  setStance(next:'natural'|'goofy'){stance=next;stanceOverride=true;syncStanceControl();updateSurfer();return surferFacing(stance,handedness);},
  reo(push=0,triangle=false,hold?:number,curl?:number){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
@@ -2207,7 +2653,8 @@ let devSuperWedge:'wait'|'climb'|undefined;
 const shorey:{motion?:object;state:ShoreyState}={state:newShorey()};
 /** The cameras' turn toward a section coming down the line (section-cue.ts). */
 const sectionCue=createSectionCue();
-const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean;hold?:number;held:number}|undefined,devCutback=false,devCutbackDouble=false,devCutbackGauge=100,devFloater=false,devFloaterHold=0,devCloseout:{at:number;ahead:number}|undefined;
+const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let devFaceTrick:FaceTrickId|null=null;
+let snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean;hold?:number;held:number}|undefined,devCutback=false,devCutbackDouble=false,devCutbackGauge=100,devFloater=false,devFloaterHold=0,devCloseout:{at:number;ahead:number}|undefined;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
 /** Seconds a Circle press stays good for a cutback; held down, it stays good up to CIRCLE_HOLD_ARM s, until the
@@ -2369,7 +2816,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   m.barrel.skillLevel=barrelSkillLevel(tubeProgress);
   m.aerial.superAirReady=flowmeter.ready;m.aerial.nextSuperAir=flowmeter.superAirsUsed+1;
   m.aerial.mermaidGrace=mermaidRewards.unlocked||superAirDemo&&(document.getElementById('special-air-grace-preview') as HTMLInputElement).checked;
-  const beforeSound=aerialSoundSnapshot(m.aerial);
+  const beforeSound=aerialSoundSnapshot(m.aerial),beforeMoveSound=moveSoundSnapshot(m);
   const priorHidden=hiddenPath.phase;
   if(!carvingTest&&!superAirDemo&&hiddenPath.before(m,dt,t,settings))actionAudio.cue('hiddenPath');
   if(priorHidden==='riding'&&hiddenPath.cinematic){sectionScores.push(...surfScoring.endSection());actionAudio.cue('hiddenReturn');}
@@ -2391,7 +2838,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // power carve, and cutting its power near the lip stood the rider up then
   // flicked him back into the carve.
   const lipTrickChord=padSteering&&padInput.aerial&&m.aerial.phase==='grounded'&&!!padInput.trick?.id&&m.u>=LIP_CHORD_U[0]&&m.u<=LIP_CHORD_U[1];
-  squarePower=flow||secretDemo||hiddenPath.cinematic||superAirDemo||lipTrickChord?0:carvingTest?(demo?.power??0):padSteering?padInput.power:rideKeys.has('KeyQ')?1:0;
+  squarePower=flow||secretDemo||hiddenPath.cinematic||superAirDemo||lipTrickChord?0:carvingTest?(demo?.power??0):padSteering?padInput.power:rideKeys.has('KeyQ')&&!(chordTricksEnabled()&&rideKeys.has('KeyT'))?1:0;
   const grab=flow?0:carvingTest||superAirDemo?(demo?.grab??0):padSteering?padInput.grab:rideKeys.has('KeyE')?1:0;
   scriptedCircleHeld=carvingTest&&grab>.35;
   // Backside and covered: the rider drops into a pigdog on the outside (toe)
@@ -2407,11 +2854,21 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // stays free for the air. A Circle press on the face is a cutback, held good a
   // moment so a press just before the face qualifies still counts.
   const scripted=carvingTest||superAirDemo||secretDemo||hiddenPath.cinematic;
+  // A chord held riding: a face trick (○ + △) or, in the tube, a tube trick (○ + △, ✕ + ○) (
+  // surf-face-trick.ts), not the cutback, rail grab or △ moves. Keyboard: E + T, Shift + E, with the arrows.
+  const keyPoseFamily:PoseTrickFamily|null=!padSteering&&chordTricksEnabled()&&m.aerial.phase==='grounded'?rideKeys.has('KeyE')?rideKeys.has('KeyT')?'circle-triangle':m.barrel.inside&&(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'))?'cross-circle':null
+   :rideKeys.has('KeyQ')&&rideKeys.has('KeyT')?'square-triangle':null:null;
+  const keyFaceChord=!!keyPoseFamily;
+  const poseChord=padSteering?padInput.poseChord:keyPoseFamily?{family:keyPoseFamily,x:Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),y:Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp'))}:null;
+  m.faceTrickRequest=devFaceTrick??(scripted||!poseChord?null:selectPoseTrick(m.barrel.inside?'tube':'face',poseChord.family,poseChord.x,poseChord.y));
+  // The Super Stall is the tube stall's, so it opens with it (at WARM on the flow meter; practice rides keep it).
+  if(m.faceTrickRequest==='super-stall'&&!tubePractice&&!flowmeter.tubeStallUnlocked&&!devFaceTrick){m.faceTrickRequest=null;flowHud.locked('SUPER STALL · NEEDS WARM');}
+  if(devFaceTrick&&!FACE_TRICKS[devFaceTrick].hold)devFaceTrick=null;
   // R1 + Circle (G + E) at the lip is the tail flair (surf-tail-flair.ts), not a cutback press; only at the lip
   // (flairChordAt): anywhere else R1 is the hand drag and Circle still the cutback.
   const flairChord=carvingTest||flairChordAt(m,t,s)&&(padSteering?padInput.rightDrag>0:rideKeys.has('KeyG'));
-  const circleNow=!scripted&&!flairChord&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
-  m.triangle=!scripted&&!popHeld&&(!!devReo?.triangle&&(devReo.hold===undefined||devReo.held<devReo.hold)||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
+  const circleNow=!scripted&&!flairChord&&!keyFaceChord&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
+  m.triangle=!scripted&&!popHeld&&!keyFaceChord&&(!!devReo?.triangle&&(devReo.hold===undefined||devReo.held<devReo.hold)||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
   m.floaterSkill=rideFloaterSkill;
   const circlePress=circleNow&&!circleWasHeld;circleSincePress+=dt;
   m.circleDouble=circlePress&&circleSincePress<=CIRCLE_DOUBLE_TAP?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleDouble??0)-dt);if(circlePress)circleSincePress=0;
@@ -2450,12 +2907,12 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    const pumpAcceleration=stepFlowPump(flowPump,{dt,pressure:padSteering?padInput.pump:Number(rideKeys.has('KeyV')),u:m.u,across:m.velocityAcross,speed:m.speed,alignment:Math.cos(m.heading-m.course),bank:m.bank,grounded:m.aerial.phase==='grounded',inside:m.barrel.inside,blocked:stall>.1||popHeld||!!m.reason,distance:m.distance,ceiling:s.secret?26:18});
    stepDynamicRide(m,rail,dt,t,s,crouch,padSteering?padInput.weight:rightY*.6,0,0,0,
     {carryAssist:!!ladderAssists?.carry,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,held:!m.takeoff?.blockAir&&popHeld,tilt:surferLab.aerialLaunchTilt,spin:padSteering?padInput.airSpin:(Number(rideKeys.has('KeyG'))-Number(rideKeys.has('KeyF')))*.65,
-     trick:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),rightX,rightY)},
+     trick:padSteering?padInput.trick:keyboardAirChord(rideKeys)??keyboardAirTrick(rideKeys),grab:padSteering?padInput.aerialGrab:keyboardAirChord(rideKeys)?null:selectAerialGrab(rideKeys.has('KeyE'),rightX,rightY)},
     {stall,drive:barrelDrive,armDrag:0},false,undefined,{turn,pumpAcceleration,tuck});
   }
   else if(secretDemo||hiddenPath.cinematic)stepDynamicRide(m,hiddenPath.cinematic?0:secretInput.rail,dt,t,s,secretInput.crouch,0,0,0,0,{held:secretDemo&&secretInput.held,tilt:surferLab.aerialLaunchTilt,grab:null},{stall:secretInput.stall,drive:secretInput.drive,armDrag:0});
   else if(superAirDemo)stepDynamicRide(m,0,dt,t,s,0,0,0,0,0,{carryAssist:airCarryAssist,catchMode:airCatchMode,held:superAirDemoHeld(m),tilt:surferLab.aerialLaunchTilt,...airSequenceDemoInput(trickDemoPlan,m.aerial,trickDemoTiming)},{stall:0,armDrag:0});
-  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:ladderAssists?.carry?true:airCarryAssist,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
+  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:ladderAssists?.carry?true:airCarryAssist,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirChord(rideKeys)??keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:keyboardAirChord(rideKeys)?null:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
   // Dev: a Circle press that ran out without a cutback, and why (for the player's refused presses, Oct 14).
   if(import.meta.env.DEV&&!carvingTest&&!superAirDemo){
    const pending=(m.circleBuffer??0)>0,f=m.tailFlair;
@@ -2473,6 +2930,8 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   if(wasGrounded&&m.aerial.superAir&&isAirMovePhase(m.aerial.phase)){flowmeter.consume();superAirReplay.begin();actionAudio.beginReplayRecording(t);}
   actionAudio.setReplayTime(t+dt);
   actionAudio.aerialStep(beforeSound,aerialSoundSnapshot(m.aerial));
+  // The basic moves' SFX, the moment each happens (moveSoundEvents, surf-action-audio.ts).
+  actionAudio.moveStep(beforeMoveSound,moveSoundSnapshot(m));
   // Waimea's Super Wedge (super-wedge.ts): the call and the banner as its speed pad is ridden over.
   if(m.superWedge&&!m.superWedge.called){m.superWedge.called=true;actionAudio.superWedge();superWedgeHud.show('pad');}
  }else stepBaseline(m,rail,dt,t,s,crouch);
@@ -2481,7 +2940,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&((sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5
     // (Or a section down the line's peak, got under from behind it: line-sections.ts.)
     ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
- collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);
+ collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt,t);stepParkGaps(m,s,dt,scored);stepStack(m,s,scored);stepNominator(scored,isDynamic(m)?m.aerial:undefined);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  if(highScoreWatch.check(surfScoring.total,eligibleSession()&&isFreeSurf))actionAudio.newHighScore();
@@ -2489,15 +2948,17 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  for(const move of scored)if(move.status==='banked'&&move.kind==='air'&&(move.rotation>=360||move.duration>=1.5))studio?.highlight({kind:'big-air',id:`${tubeRunId}:air:${move.id}`,label:move.name,eligible:eligibleSession()});
  if(isDynamic(m)&&m.barrel.lastExit&&m.barrel.lastExit.id!==tubeExitHandled){
   tubeExitHandled=m.barrel.lastExit.id;
+  // Spat out of Teahupoʻo's end bowl as it shuts (surf-barrel.ts): the tube blows its spit out after him.
+  if(m.barrel.lastExit.spat)spitBurst=time;
   const clean=scored.some(score=>score.kind==='barrel'&&score.status==='banked');
   if(clean&&!tubePractice&&!carvingTest&&!superAirDemo&&!hiddenReplay){
    
    const result=recordTubeExit(tubeProgress,tubeRunId,m.barrel.lastExit,settings.profile?.id??'wave-pool');
    if(result.recorded){
     if(result.newBest)studio?.highlight({kind:'tube-pb',id:`${tubeRunId}:tube:${tubeExitHandled}`,label:`${m.barrel.lastExit.time.toFixed(1)}s tube PB`,eligible:true});
-    if(sessionDesk?.client.hasSession&&settings.profile)try{const id=`${tubeRunId}:tube:${tubeExitHandled}`;communityOutbox.add({id,kind:'tube',payload:{submissionId:id,breakId:settings.profile.id,tubeSeconds:m.barrel.lastExit.time,waveScore:finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged).judging.score,cleanExit:true,...(forecastSnapshot?{forecastId:forecastSnapshot.id}:{})}});void flushCommunity();}catch(e){sessionNotice(String(e));}
+    if(sessionDesk?.client.hasSession&&settings.profile)try{const id=`${tubeRunId}:tube:${tubeExitHandled}`;communityOutbox.add({id,kind:'tube',payload:{submissionId:id,breakId:settings.profile.id,tubeSeconds:m.barrel.lastExit.time,waveScore:waveSummary().judging.score,cleanExit:true,...(forecastSnapshot?{forecastId:forecastSnapshot.id}:{})}});void flushCommunity();}catch(e){sessionNotice(String(e));}
     tubeProgress=result.progress;const saved=saveTubeProgress(tubeProgress,tubeStorage);
-    const notice=result.unlocked.length?`UNLOCKED · ${result.unlocked.includes('foamball-burst')?'FOAMBALL BURST':'TUBE DRIVE'}`:result.newBest?`NEW TUBE BEST · ${m.barrel.lastExit.time.toFixed(1)}s`:`CLEAN EXIT · ${m.barrel.lastExit.time.toFixed(1)}s`;
+    const notice=result.unlocked.length?`UNLOCKED · ${result.unlocked.includes('foamball-burst')?'FOAMBALL BURST':'TUBE DRIVE'}`:result.newBest?`NEW TUBE BEST · ${m.barrel.lastExit.time.toFixed(1)}s`:`${m.barrel.lastExit.spat?'SPAT OUT':'CLEAN EXIT'} · ${m.barrel.lastExit.time.toFixed(1)}s`;
     tubeDisciplineHud.announce(notice+(saved?'':' · session only'));
    }
   }
@@ -2526,7 +2987,7 @@ function submitCompetitionWave(){
   return judgedRide;
  }
  surfScoring.endSection(!!surfMotion?.reason);collectFlow();surfScoring.finishRide();scoringRecords.record([],surfScoring.total,eligibleSession()&&isFreeSurf);
- judgedRide=finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged);
+ judgedRide=waveSummary();
  const best=[...surfScoring.completed].sort((a,b)=>b.points-a.points)[0],combo=surfScoring.combo.best;
  recordHeatWave(heat,judgedRide.judging,competitionWaveId,{move:best?{name:best.name,points:best.points}:undefined,combo:combo?{name:combo.moves.join(' + '),points:combo.points}:undefined},heat.elapsed>=HEAT_SECONDS);
  judgedRide.heat=heatStandings(heat);recordFinishedWave(judgedRide);saveHeat();return judgedRide;
@@ -2602,29 +3063,44 @@ function startCompetitionRide(withEntry=true,selectionConfirmed=false){
 function resetWaveCloseout(){
  if(swappingCloseout)return;
  wipeTicket++;wipeHoldPending=false;eraserWipe.clear();
- waveCloseout.reset();impactWhitewater.mesh.position.set(0,0,0);previousWaveHud.reset();nextWavePaddleLead=0;inspectCloseoutAt=0;inspectNextEntry=false;
+ waveCloseout.reset();finStop=undefined;shoreRun=undefined;impactWhitewater.mesh.position.set(0,0,0);previousWaveHud.reset();nextWavePaddleLead=0;inspectCloseoutAt=0;inspectNextEntry=false;
 }
-function beginWaveCloseout(wipedOut=false){
+function beginWaveCloseout(wipedOut=false,pullingOff=false){
  if(!surfMotion||waveCloseout.active||!settings.profile||!wipedOut&&(surfMotion.reason||isDynamic(surfMotion)&&surfMotion.aerial.phase==='wipeout'))return;
+ pullOff=undefined;pullOffNext=false;pullOffTaps.reset();pullOffHud.show(false,0);
  surfScoring.endSection(wipedOut);collectFlow();surfScoring.finishRide();scoringRecords.record([],surfScoring.total,eligibleSession()&&isFreeSurf);
- const result=competitionActive?submitCompetitionWave():finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged);
+ const result=competitionActive?submitCompetitionWave():waveSummary();
  if(!competitionActive)recordFinishedWave(result);
- previousWaveHud.show(competitionActive?heat.entrants[0].name:riderProfile(riderId).name,result.judging.score);
+ // (No wave score card with Free Surf's scores off: the next wave just rolls in.)
+ if(competitionActive||freeSurfScores)previousWaveHud.show(competitionActive?heat.entrants[0].name:riderProfile(riderId).name,result.judging.score);
  if(wipedOut){clearRideKeys();praiseAudio.reset();
   // The eraser wipe; with the game's MOTION off, the fade to black.
   if(motionReduced()){waveCloseout.start('wipeout');return;}
   waveCloseout.start('wipeout','wipe');wipeTicket++;wipeHoldPending=true;return;}
- closeoutStart.copy(surferLab.position);closeoutPosition.copy(closeoutStart);
+ closeoutStart.copy(surferLab.position);closeoutPosition.copy(closeoutStart);closeoutFocus.copy(closeoutStart);finStop=undefined;
  closeoutCamera.copy(camera.position);closeoutTarget.copy(orbit.target);
  closeoutHeading=new THREE.Euler().setFromQuaternion(surferLab.boardOrientation,'YXZ').y;
- closeoutSpeed=Math.min(12,Math.max(3,surfMotion.speed));closeoutU=surfMotion.u;
+ closeoutSpeed=Math.min(12,Math.max(3,surfMotion.speed));closeoutU=surfMotion.u;closeoutWave=rideWaveSettings();
  const splash=isDynamic(surfMotion)&&surfMotion.superWedge?.landed?surfMotion.aerial.velocity:undefined;
  // (Carving out to sea: past the Rock the beach is close and runs across the line of flight.)
  closeoutGlide=splash?{dir:new THREE.Vector3(splash[0],0,splash[2]).normalize().add(new THREE.Vector3(0,0,-SUPER_WEDGE.glideOut)).normalize(),speed:Math.min(10,Math.hypot(splash[0],splash[2]))}:undefined;
- closeoutSurfaceOffset.copy(closeoutStart).sub(new THREE.Vector3().fromArray(sampleTravellingWave(closeoutStart.x,closeoutU,time,settings)));
+ closeoutSurfaceOffset.copy(closeoutStart).sub(new THREE.Vector3().fromArray(sampleTravellingWave(closeoutStart.x,closeoutU,time,closeoutWave)));
+ shoreRun=!closeoutGlide&&closeoutStart.z>breakShoreZ(settings.profile,closeoutStart.x)-SHORE_RUN.reach?{age:0}:undefined;
+ // Teahupoʻo's wave over in its end bowl (spat out of the tube, or caught): on in onto the reef flat inside it, if it lies
+ // on his way in (not out past the bowl's end, over the pass).
+ if(!shoreRun&&!closeoutGlide&&dryReef&&closeoutStart.x>=dryReef.x0&&closeoutStart.x<=dryReef.x1&&reefOnRunIn(dryReef))shoreRun={age:0,reef:true};
+ if(shoreRun)closeoutSpeed=Math.max(shoreRun.reef?REEF_RUN.speed:SHORE_RUN.speed,surfMotion.speed);
+ // Pulling off over the back (pull-off.ts): no straightening in toward the beach, nor on in onto the reef or the sand.
+ if(pullingOff){shoreRun=undefined;closeoutGlide=undefined;pullOff={x:closeoutStart.x,u:closeoutU,crest:pullOffCrest(closeoutStart.x,closeoutU,time,closeoutWave),speed:closeoutSpeed,heading:closeoutHeading,style:pullOffStyle(isDynamic(surfMotion)&&!!surfMotion.backside)};}
  clearRideKeys();surferLab.resetAnimation();waveCloseout.start();
  // Hold any finishing commentary through runout and the cut, then resume on the next wave.
  praiseAudio.update(true,true);
+}
+/** Whether the reef flat lies on the run in onto it from where the wave is over for him (2.5 s of it). */
+function reefOnRunIn(r:DryReef){
+ let x=closeoutStart.x,z=closeoutStart.z;
+ for(let age=0;age<2.5;age+=.1){const h=reefRunHeading(r,closeoutStart.x,closeoutHeading,age);x+=Math.cos(h)*REEF_RUN.speed*.1;z-=Math.sin(h)*REEF_RUN.speed*.1;if(reefFlatAt(x,z)!==undefined)return true;}
+ return false;
 }
 function advanceWaveCloseout(dt:number){
  waveCloseout.step(dt);
@@ -2656,7 +3132,7 @@ function beginRideFinish(preview=false){
  }
  if(settings.profile.id==='cloudbreak'){finishLighting=(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset;applyLighting('midday');}
  breakComplete=true;surfScoring.endSection();collectFlow();surfScoring.finishRide();scoringRecords.record([],surfScoring.total,eligibleSession()&&isFreeSurf);
- const result=competitionActive&&!preview?submitCompetitionWave():finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged,true);
+ const result=competitionActive&&!preview?submitCompetitionWave():waveSummary(true);
  if(!result.heat)result.heat=heatStandings(heat.breakId===settings.profile.id?heat:newSurfHeat(settings.profile.id,1));
  surferLab.resetAnimation();rideFinish.start(settings.profile.id,surferLab.position.clone(),surfMotion.heading,result,settings.profile.length);document.body.classList.add("ride-finale");
 }
@@ -2683,23 +3159,48 @@ function stepFlow(m:SurfMotion,s:WaveSettings,dt:number){
 /** The 2-minute run (timed-run.ts), from Free Surf's 2-MINUTE RUN (?run=1): the run, this wave's C-O-M-B-O letters
  * (combo-letters.ts), the HUD and the letters on the water. */
 const timedRunMode=isFreeSurf&&routeQuery.get('run')==='1';
-let timedRun:TimedRun|undefined,runLettersLaid=false,runWipedFor=0,runNextScore=-1,runNext:ReturnType<TimedRun['next']>;
+let timedRun:TimedRun|undefined,runLettersLaid=false,runWipedFor=0,runNextScore=-1,runNextWaves=-1,runNext:ReturnType<TimedRun['next']>;
+/** A ride of this run has begun: the next ride banks it (not the wave before the run, nor the last run's horn wave). */
+let runRideBegun=false;
 const comboLetters=createComboLetters(),runHud=timedRunMode?createTimedRunHud():undefined,lettersView=timedRunMode||ladderVenue?createComboLettersView(scene,{camera}):undefined;
-const runRider:LetterRider={x:0,u:0,grounded:true,airHeight:0,inBarrel:false};
+/** Whether the rider as drawn touches marker `i` of a pickups view as drawn (pickup-touch.ts): his body's box and his
+ * board, in the wave's frame (the views draw in the world's, mirrored from it on a left). Only near one (`near` m down
+ * the line), so his bones are measured only then. */
+const TOUCH_NEAR=12,touchBody=new THREE.Box3(),touchTail=new THREE.Vector3(),touchNose=new THREE.Vector3(),touchAt=new THREE.Vector3();
+function touchesMarker(view:ReturnType<typeof createComboLettersView>|undefined,i:number){
+ const piece=view?.centre(i,touchAt);if(!piece)return false;
+ surferLab.root.updateWorldMatrix(true,false);surferLab.root.worldToLocal(piece.at);
+ const body=surferLab.airCameraBounds(touchBody)??standingBody(surferLab.position,touchBody);
+ const half=boardLength(settings.equipment)*.0254/2,forward=surferLab.boardForward;
+ touchTail.copy(surferLab.position).addScaledVector(forward,-half);touchNose.copy(surferLab.position).addScaledVector(forward,half);
+ return touchesPiece(piece.at,piece.radius,body,touchTail,touchNose);
+}
+const runRider:LetterRider={x:0,u:0,grounded:true,airHeight:0,inBarrel:false,touches:l=>Math.abs(l.x-runRider.x)<=TOUCH_NEAR&&touchesMarker(lettersView,l.index)};
 const runView:RunHudView={visible:false,remaining:TIMED_RUN.seconds,score:0,combo:false,over:false};
 function beginTimedRun(){
- timedRun=createTimedRun(settings.profile?.id??'wave-pool');runLettersLaid=false;runWipedFor=0;runNextScore=-1;comboLetters.clear();
+ timedRun=createTimedRun(settings.profile?.id??'wave-pool');runLettersLaid=false;runWipedFor=0;runNextScore=-1;runNextWaves=-1;runRideBegun=false;comboLetters.clear();
+ // Each run is a surf of its own: its first wave brings up the day's conditions again.
+ forecastShown=false;
  // A run is a session of its own: the flow meter starts it COLD.
  flowmeter.reset();flowHud.reset();
 }
 /** This wave's letters from where the ride starts: the break's air and barrel sections (and backdoor sections down the
- * line) give the M and the B their places. */
+ * line) and its sections down the line to float give them their places. */
 function placeRunLetters(startX:number,s:WaveSettings){
  const p=s.profile;if(!p)return placeComboLetters({startX});
  const spots=breakOpportunities(p),at=(kind:'air'|'barrel')=>spots.filter(o=>o.kind===kind).map(o=>breakPosition(p,o.progress));
- const backdoors=s.secret?[]:waveLineSections(s).filter(l=>l.kind==='backdoor').map(l=>l.peak);
- return placeComboLetters({startX,endX:breakPosition(p,1),air:at('air'),barrel:[...at('barrel'),...backdoors]});
+ const lines=s.secret?[]:waveLineSections(s),backdoors=lines.filter(l=>l.kind==='backdoor').map(l=>l.peak);
+ return placeComboLetters({startX,endX:breakPosition(p,1),air:at('air'),barrel:[...at('barrel'),...backdoors],sections:lines.filter(l=>l.kind!=='backdoor').map(l=>l.peak)});
 }
+/** The rider as the letters see him (combo-letters.ts): where he is, in the air, how deep in the tube, up on a floater. */
+function letterRider(m:DynamicRide){
+ const r=runRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;r.superAir=!!m.aerial.superAir;
+ r.barrelDepth=m.barrel.inside?m.barrel.depth:0;r.floater=m.tailFlair.mode==='floater'&&tailFlairActive(m.tailFlair);
+ return r;
+}
+/** A try for a letter that missed, and why (combo-letters.ts createLetterMisses): the run flashes it under the letters,
+ * a career stop calls it with what the letter asks. */
+const letterMisses=createLetterMisses();
 /** World Tour career stops (the user: "add combo to career stops as a goal and they are for on one run only"): C-O-M-B-O
  * laid fresh on every wave of the session, heats too (the CT's stops are heats); a wipeout loses the wave's letters. The
  * stop's tape reads how many one wave held (ride-log.ts `letters`, career-ladder.ts lettersGoal). */
@@ -2707,11 +3208,13 @@ function stepCareerLetters(m:SurfMotion,s:WaveSettings){
  if(!ladderVenue||timedRun||!isDynamic(m))return;
  if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
  if(!runLettersLaid){runLettersLaid=true;comboLetters.begin(placeRunLetters(m.x,s));}
- const r=runRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;r.superAir=!!m.aerial.superAir;
+ const r=letterRider(m);
  for(const l of comboLetters.step(r)){
+  stackBonus.feat(letterFeat(l.char,comboLetters.letters.indexOf(l)),m.age);
   const all=comboLetters.complete;actionAudio.runCue(all?'sfx:combo-complete':'sfx:combo-letter');
   rideCall.show(all?'C-O-M-B-O':`${l.char} · ${comboLetters.count}/5`,all?'ALL FIVE ON ONE WAVE':'C-O-M-B-O · ONE WAVE','friend');
  }
+ const miss=letterMisses.step(comboLetters.active?comboLetters.letters:[],r);if(miss)rideCall.show(miss.reason,letterHint(miss.letter),'rule');
 }
 /** Once a simulation step: the letters laid out as the wave is first ridden, then taken as the rider reaches them; all
  * five is C-O-M-B-O (a points bonus and flow, once a run). */
@@ -2719,8 +3222,9 @@ function stepRun(m:SurfMotion,s:WaveSettings){
  if(!timedRun||timedRun.finished||!isDynamic(m))return;
  if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
  if(!runLettersLaid){runLettersLaid=true;if(!timedRun.combo&&!timedRun.over)comboLetters.begin(placeRunLetters(m.x,s));}
- const r=runRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;r.superAir=!!m.aerial.superAir;
- for(const l of comboLetters.step(r))if(!comboLetters.complete){runHud?.call(`${l.char} · ${comboLetters.count}/5`,'letter');actionAudio.runCue('sfx:combo-letter');}
+ const r=letterRider(m);
+ for(const l of comboLetters.step(r)){stackBonus.feat(letterFeat(l.char,comboLetters.letters.indexOf(l)),m.age);if(!comboLetters.complete){runHud?.call(`${l.char} · ${comboLetters.count}/5`,'letter');actionAudio.runCue('sfx:combo-letter');}}
+ const miss=letterMisses.step(comboLetters.active?comboLetters.letters:[],r);if(miss)runHud?.miss(miss.reason);
  if(comboLetters.complete&&timedRun.completeCombo()){
   const bonus=comboBonusPoints(timedRun.breakId);surfScoring.awardWaveBonus(bonus);showFlow(flowmeter.bonus('C-O-M-B-O',TIMED_RUN.comboFlow));
   runHud?.call(`C-O-M-B-O! +${bonus.toLocaleString('en-US')}`,'combo');actionAudio.runCue('sfx:combo-complete');
@@ -2748,11 +3252,15 @@ function updateTimedRun(dt:number){
   if(run.over&&(!runOnWave()||runWipedFor>5))endTimedRun();
  }
  if(runHud){
-  const live=surfScoring.total,score=timedRun?.score(live)??0;
-  if(score!==runNextScore){runNextScore=score;runNext=timedRun?.next(live);}
-  const v=runView;v.visible=!!timedRun&&!timedRun.finished&&!!surfMotion&&surferLab.enabled&&!rideFinish.active;
+  const live=surfScoring.total,score=timedRun?.score(live)??0,waves=timedRun?.scoringWaves??0,v=runView;
+  // Best two, the next target and what a wave needs for it: only when the score or the banked waves change.
+  if(score!==runNextScore||waves!==runNextWaves){runNextScore=score;runNextWaves=waves;runNext=timedRun?.next(live);v.counting=timedRun?.counting(live);v.needs=timedRun?.needs(live);}
+  v.visible=!!timedRun&&!timedRun.finished&&!!surfMotion&&surferLab.enabled&&!rideFinish.active;
   v.remaining=timedRun?.remaining??TIMED_RUN.seconds;v.score=score;v.next=runNext;v.letters=comboLetters.active?comboLetters.letters:undefined;
   v.combo=!!timedRun?.combo;v.over=!!timedRun?.over&&!timedRun.finished;
+  // The next letter coming up and what it asks, in plain words: none of them is taken just riding past.
+  const at=surfMotion?.x,next=comboLetters.active&&at!==undefined?comboLetters.letters.find(l=>!l.collected&&l.x>=at-COMBO_LETTERS.reach[l.spot]&&l.x-at<=45):undefined;
+  v.hint=next?letterHint(next):undefined;
   runHud.update(v,dt);
  }
  if(lettersView){const ride=rideWaveSettings();lettersView.update(comboLetters.letters,comboLetters.active,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v));}
@@ -2771,11 +3279,73 @@ function endTimedRun(){
   menu:()=>{location.href='/?screen=home';},
  });
 }
+/** The Nominator (nominator.ts), from Free Surf's THE NOMINATOR (?nominator=1): a trick called on the banner and in the
+ * announcer's voice together, made exactly before its clock (riding time) runs out to survive to the next; out of
+ * clock, or a wipeout with a call on you, and you are eliminated. A session is NOMINATOR.sessionCalls calls; its last,
+ * an exit air, made in the air completes it. */
+const nominatorMode=isFreeSurf&&routeQuery.get('nominator')==='1';
+const nominatorHud=nominatorMode?createNominatorHud():undefined,nominatorVoice=nominatorMode?createNominatorVoice({level:()=>actionAudio.muted?0:actionAudio.volume}):undefined;
+/** After ELIMINATED (or COMPLETE) comes up, the results this long after (s of play). */
+const NOMINATOR_OUT_SECONDS=2.6;
+let nominator:Nominator|undefined,nominatorWiped=false,nominatorOutFor=-1;
+const nominatorSeen=new Set<number>();
+const nominatorView:NominatorHudView={visible:false,round:0,of:NOMINATOR.sessionCalls,survived:0,clock:0,limit:0,running:false};
+function beginNominator(){
+ // Air calls anywhere (✕ off any lip); tube calls only where the break throws a barrel.
+ const p=settings.profile,allowed={air:true,barrel:!!p&&breakOpportunities(p).some(o=>o.kind==='barrel')};
+ nominator=createNominator(p?.id??'wave-pool',allowed);nominatorWiped=false;nominatorOutFor=-1;nominatorSeen.clear();
+ nominatorVoice?.preload([...NOMINATOR_CALLS.filter(c=>callAllowed(c,allowed)),...EXIT_CALLS]);
+}
+function nominatorEvent(e:NominatorEvent){
+ if(e.type==='call'){nominatorHud?.call(e.call,e.round,e.clock);nominatorVoice?.call(e.call);}
+ else if(e.type==='made'){nominatorHud?.survived(e.call,e.spare);nominatorVoice?.line(NOMINATOR_LINES.survived);}
+ else if(e.type==='tick')nominatorVoice?.line(NOMINATOR_LINES.tick);
+ else if(e.type==='complete'){nominatorHud?.complete(e.call,e.spare,e.round);nominatorVoice?.line(NOMINATOR_LINES.complete);nominatorOutFor=0;}
+ else{nominatorHud?.eliminated(e.call,e.cause);nominatorVoice?.line(NOMINATOR_LINES.eliminated);nominatorOutFor=0;}
+}
+/** Once a simulation step: each move banked is offered to the call (once); the call made, the next one comes with it.
+ * An exit air is recognised in flight, so the finale is made before the fall into the water that ends the ride. */
+function stepNominator(scored:readonly TrickScore[],air:AerialState|undefined){
+ if(!nominator||nominator.finished)return;
+ for(const score of scored)if(score.status==='banked'&&!nominatorSeen.has(score.id)){nominatorSeen.add(score.id);for(const e of nominator.offer(score))nominatorEvent(e);}
+ const id=air?.trick.id;
+ if(id&&isExitAir(id)&&air.trick.phase==='executing'&&(air.phase==='launch'||air.phase==='flight'))for(const e of nominator.recognise(id))nominatorEvent(e);
+}
+/** Each frame: the clock (on your feet on the wave), a wipeout with a call on you, the results once you are out, the HUD. */
+function updateNominator(dt:number){
+ const n=nominator;
+ if(n&&!n.finished){
+  const m=surfMotion,riding=!!m&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')&&!rideFinish.active&&!waveCloseout.active&&!hiddenPath.cinematic;
+  const wipe=!!surferLab.wipeout.active&&!!surferLab.wipeout.impact,wiped=wipe&&!nominatorWiped;nominatorWiped=wipe;
+  for(const e of n.step(dt,riding,wiped))nominatorEvent(e);
+ }
+ if(n?.finished&&nominatorOutFor>=0&&!nominatorHud?.resultsOpen){nominatorOutFor+=dt;if(nominatorOutFor>=NOMINATOR_OUT_SECONDS)endNominator();}
+ if(nominatorHud){
+  const v=nominatorView;v.visible=!!n&&!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!nominatorHud.resultsOpen;
+  v.round=n?.round??0;v.of=NOMINATOR.sessionCalls;v.survived=n?.survived??0;v.clock=n?.clock??0;v.limit=n?.limit??0;v.running=!!n?.running;v.call=n?.phase==='called'?n.call:undefined;
+  nominatorHud.update(v,dt);
+ }
+}
+/** Out or complete: the calls survived, the break's record, the results. */
+function endNominator(){
+ const n=nominator;if(!n||!n.finished||nominatorHud?.resultsOpen)return;
+ nominatorOutFor=-1;
+ const summary=n.summary();let storage:Storage|undefined;try{storage=localStorage;}catch{}
+ const {record,newBest}=saveNominatorRecord(storage,summary);if(newBest)nominatorVoice?.line(NOMINATOR_LINES.newBest);
+ clearRideKeys();
+ nominatorHud?.showResults(summary,record,newBest,settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',{
+  again:()=>{nominator=undefined;startFreeSurfRide();},
+  freeSurf:()=>{const url=new URL(location.href);url.searchParams.delete('nominator');location.href=url.toString();},
+  menu:()=>{location.href='/?screen=home';},
+ });
+}
 /** Stat points (stat-points.ts): this wave's pickups for the surfer being ridden (the ones he hasn't found), laid out as
  * the wave is first ridden; one found goes straight into his save. Not in heats, practice or demos. */
 const statPickupsView=createComboLettersView(scene,{count:2,palette:'stat',name:'stat-pickups',camera}),statToast=createStatToast();
 let statPickups:StatPickup[]=[],statPickupsLaid=false;
 const statRider:PickupRider={x:0,u:0,grounded:true,airHeight:0,inBarrel:false};
+/** A stat point or an IG boost taken: in its zone (stat-points.ts), or touched as drawn (pickup-touch.ts). */
+const pickupTaken=(p:StatPickup,r:PickupRider,view:ReturnType<typeof createComboLettersView>,i:number)=>pickupHit(p,r)||Math.abs(p.x-r.x)<=TOUCH_NEAR&&touchesMarker(view,i);
 const statStorage=()=>{try{return localStorage;}catch{return undefined;}};
 const venueBarrelsCache=new Map<string,boolean>();
 /** Whether the break barrels (its first pickup is in a barrel, else a big air). */
@@ -2799,7 +3369,7 @@ function stepIgBoost(m:SurfMotion,s:WaveSettings){
  }
  if(!igBoost||igBoost.collected)return;
  const r=statRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;
- if(!pickupHit(igBoost,r))return;
+ if(!pickupTaken(igBoost,r,igBoostView,0))return;
  igBoost.collected=true;const gain=findBoost(statStorage(),riderId,here);if(!gain)return;
  socialHud.gained(gain,'IG BOOST FOUND');actionAudio.runCue('sfx:ig-boost');
  careerTape?.announce('IG BOOST FOUND',`+${here.value} FOLLOWERS`,gain.promoted?`NEW STATUS · ${gain.promoted}`:'');
@@ -2831,7 +3401,12 @@ function onCheat(cheat:CheatCode){
 }
 // (His gold pips also pace his air tricks: air-trick-pace.ts.)
 setAirTrickPacing(true);
-function applyRiderUpgrades(){setRiderUpgrades(readStatPoints(statStorage(),riderId).spent);}
+// Dev (pause menu DEV · STAT POINTS): ride with none, half or every rating maxed in place of the surfer's own, to feel
+// the whole range (air-trick-pace.ts, rider-upgrades.ts); remembered in this browser, never in a build.
+const DEV_STAT_PRESETS={earned:null,none:0,half:3,max:6} as const;type DevStats=keyof typeof DEV_STAT_PRESETS;
+const DEV_STATS_STORAGE='breakwater.devStats';
+let devStats:DevStats=(()=>{if(!import.meta.env.DEV)return 'earned';try{const v=localStorage.getItem(DEV_STATS_STORAGE);return v&&v in DEV_STAT_PRESETS?v as DevStats:'earned';}catch{return 'earned';}})();
+function applyRiderUpgrades(){const n=DEV_STAT_PRESETS[devStats];setRiderUpgrades(n===null?readStatPoints(statStorage(),riderId).spent:Object.fromEntries(STAT_KEYS.map(k=>[k,n])));}
 function stepStatPickups(m:SurfMotion,s:WaveSettings){
  if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
  if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
@@ -2842,19 +3417,54 @@ function stepStatPickups(m:SurfMotion,s:WaveSettings){
  }
  if(!statPickups.length)return;
  const r=statRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;
- for(const pickup of statPickups)if(!pickup.collected&&pickupHit(pickup,r)){
+ for(const [i,pickup] of statPickups.entries())if(!pickup.collected&&pickupTaken(pickup,r,statPickupsView,i)){
   pickup.collected=true;const storage=statStorage();
   if(findPickup(storage,riderId,pickup.id)){statToast.show(unspent(readStatPoints(storage,riderId)));actionAudio.runCue('sfx:stat-point');}
  }
 }
 /** Wildlife and hazards (wildlife.ts): this wave's encounters, rolled as it is first ridden; the calls, sounds, bonuses
  * and penalties. Not in heats (the CPU surfers never meet them), practice or demos. */
-const wildlifeView=createWildlifeView(waveWorld),rideCall=createRideCall();void loadWildlifeModels();
+const wildlifeView=createWildlifeView(waveWorld),rideCall=createRideCall(),hazardCounter=createHazardCountdown();void loadWildlifeModels();
+/** The replay studio's encounters (wildlife-replay.ts): drawn from a clip's frames, in place of the live wave's. */
+const replayWildlife=createWildlifeView(waveWorld);replayWildlife.group.visible=false;
+/** The same hazard marked on the wave face ahead of him, at its height there (hazard-face-mark.ts). */
+// Its alert as it pops up and a beep each beat (sfx:hazard-alert, sfx:hazard-beep).
+const hazardFaceMark=createHazardFaceMark(waveWorld,{cue:(kind,near,urgent)=>kind==='alert'?actionAudio.hazardAlert():actionAudio.hazardBeep(faceBeep(near,urgent))});softParticles.exclude(hazardFaceMark.mesh);
+// Humpbacks breaching out to sea where they pass (ambient-whales.ts: Angourie), scenery on their own clock. (Out of
+// the soft-particle depth pass: there its blows and white water wrote solid squares the sea drew black.)
+const ambientWhales=createAmbientWhales(waveWorld);softParticles.exclude(ambientWhales.group);
+// Water thrown on the lens by a splash near the camera (lens-drops.ts: the close whale's).
+const lensDrops=createLensDrops(),lensSplash=new THREE.Vector3();
+/** How far off (m) a whale out to sea is still heard (its song, launch and splash, fading out to there). */
+const WHALE_HEARD=260;
 /** The crew (surf-crew.ts: the filming drone, the safety jet ski) and the boats in the channel (channel-boats.ts). */
-const crew=createCrew(waveWorld),channelBoats=createChannelBoats(waveWorld);
+const crew=createCrew(waveWorld),channelBoats=createChannelBoats(waveWorld),reefTowers=createReefTowers(waveWorld);
+/** The replay studio's crew, channel boats and pickups (prop-replay.ts): drawn from a clip's frames in place of the live
+ * ones, which it hides while it shows a clip (their visibility then: studioLiveProps) and puts back after. */
+const replayCrew=createCrew(waveWorld),replayBoats=createChannelBoats(waveWorld),replayMarkers:Record<MarkerKind,ReturnType<typeof createComboLettersView>>={
+ letters:createComboLettersView(scene,{camera}),stats:createComboLettersView(scene,{count:2,palette:'stat',name:'stat-pickups',camera}),
+ ig:createComboLettersView(scene,{count:1,palette:'ig',name:'ig-boost',camera}),tape:createComboLettersView(scene,{count:1,palette:'tape',name:'secret-tape',camera})};
+[replayCrew.group,replayBoats.group,...Object.values(replayMarkers).map(v=>v.group)].forEach(g=>g.visible=false);
+const liveProps=[crew.group,channelBoats.group,statPickupsView.group,igBoostView.group,secretTapeView.group,...lettersView?[lettersView.group]:[]];
+let studioLiveProps:boolean[]|undefined;
+/** The props these groups show, by name, where they are in the world (to the mm): the dev readout's. */
+function shownProps(groups:readonly THREE.Object3D[]){return groups.filter(g=>g.visible).flatMap(g=>g.children.filter(c=>c.visible).map(c=>({name:c.name,at:c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(3))})));}
 // The props heard where they are (prop-audio.ts): the drone, the safety ski, the jet ski hurdles and the boats in the channel.
 const propAudio=createPropAudio(actionAudio),propAudioView:PropAudioView={dt:0,active:false,listener:camera.position,jetskis:[],kayaks:[],dinghies:[],boats:[],dolphins:[],whales:[],orcas:[]};
 let encounters:Encounter[]=[],encountersRolled=false,forcedSpecies:Species|undefined;
+/** Which of the whale out the back's sounds have played (its song, launch, splash). */
+const whaleHeard=new WeakMap<Encounter,{sing:boolean;launch:boolean;splash:boolean}>();
+/** The hurdles whose crew have called out to him already, and how near (m down the line) he is when they do. */
+const callsHeard=new WeakSet<Encounter>(),CALL_WITHIN=10;
+/** The hurdle whose girl called out last: her line's level follows her as she rides along (wildlife.ts RIDE_ALONG). */
+let girlCaller:Encounter|undefined;
+/** The girl's held her call this long (s) while the lifeguard's mid-line (0: not holding): her ski chases him the while,
+ * and she calls once he's done (the user, Nov 15 2026: both in full), or lets it go after GIRL_HOLDS s. */
+let girlHolds=0;const GIRL_HOLDS=5;
+/** How loud a voice from `at` (world space) is at the surfer, as near as he is to it (prop-audio.ts voiceLevel): the
+ * lifeguard yelling from his ski, the bikini girl calling out. */
+const voiceAt=new THREE.Vector3(),voiceRider=new THREE.Vector3();
+function voiceGain(at:THREE.Vector3){voiceRider.copy(surferLab.position);surferLab.root.localToWorld(voiceRider);return voiceLevel(voiceRider.distanceTo(at));}
 /** Seconds to the kayakers' next yell of abuse (user, Oct 2026: "kayakers need their own yelling out abuse sfx"). */
 let kayakYellIn=Infinity;
 const KAYAK_YELL={first:.8,every:[2.6,3.8] as const,within:40};
@@ -2881,6 +3491,15 @@ function stepKayakCut(dt:number){
  kayakCutScale+=(want-kayakCutScale)*(1-Math.exp(-dt/(kayakCut?KAYAK_CUT.ease.in:KAYAK_CUT.ease.out)));
  if(!kayakCut&&kayakCutScale>.999)kayakCutScale=1;
 }
+/** Each real frame: the extreme trick cam's crash zoom toward the middle of the move under way (trick-cam.ts), or
+ * straight out (and real time) on any other view, under the water with the hold-down or paused (held). */
+function stepTrickCam(dt:number){
+ const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,w=surferLab.wipeout;
+ if(cameraControl.value!==TRICK_CAM_VIEW||!m||devFreeCam||flyAround.active||rideFinish.active||waveCloseout.active||holdDown.active){trickCam.reset();return;}
+ if(paused)return;
+ const at=trickCamFocus({tailFlair:m.tailFlair,aerial:m.aerial,wipeout:surferLab.enabled?{active:w.active,finished:w.finished,elapsed:w.elapsed,impactAge:w.impactAge}:undefined});
+ trickCam.step(!!at?.focus,dt,at?.kind,!!at?.down);
+}
 function filmKayakers(){
  const c=kayakCut!,{at,rider,along,shore}=kayakCam;
  rider.set(surferLab.position.x*handedness,surferLab.position.y,surferLab.position.z);
@@ -2899,7 +3518,7 @@ function filmKayakers(){
  camera.updateProjectionMatrix();camera.lookAt(orbit.target);
  cameraReadout.textContent=c.kind==='air'?'Kayak cam · looking up':'Kayak cam · soaked';cameraReadout.dataset.preset='kayak-cam';
 }
-const wildRider:WildlifeRider={x:0,u:0,grounded:true,riding:false};
+const wildRider:WildlifeRider={x:0,u:0,grounded:true,riding:false},wildBoard={length:1.8,width:.5};
 const WILDLIFE_CALLS:Readonly<Record<Species,{warn:readonly [string,string,WildlifeSound];bonus?:string;spray?:string;hit?:readonly [string,string,WildlifeSound]}>>={
  dolphins:{warn:['DOLPHINS!','RIDE ALONGSIDE THEM','sfx:dolphins'],bonus:'RODE WITH THE DOLPHINS'},
  turtle:{warn:['TURTLE','COME OFF THE BOTTOM BY IT','sfx:turtle'],bonus:'SAID HI TO THE TURTLE'},
@@ -2907,45 +3526,63 @@ const WILDLIFE_CALLS:Readonly<Record<Species,{warn:readonly [string,string,Wildl
  orca:{warn:['ORCAS OUT THE BACK','STAY ON YOUR WAVE','sfx:orca'],bonus:'ORCA BREACH'},
  shark:{warn:['SHARK!','FIN LOW ON THE FACE · GO HIGH OR AIR IT','sfx:shark-warning'],hit:['SHARK!','BAILED TO GET CLEAR','sfx:shark-bail']},
  jellyfish:{warn:['BLUEBOTTLES','KEEP YOUR BOTTOM TURN OFF THEM','sfx:bluebottles'],hit:['STUNG!','BLUEBOTTLES IN THE TROUGH','sfx:jellyfish-sting']},
- jetski:{warn:['JET SKI!','AIR IT OR GO AROUND','sfx:jetski'],bonus:'HURDLED THE JET SKI',hit:['JET SKI!','RAN INTO IT','sfx:obstacle-hit']},
- kayak:{warn:['KAYAKERS ON THE LIP','AIR THEM OR SPRAY THEM','sfx:kayaker-angry'],bonus:'AIRED THE KAYAKERS',spray:'SPRAYED THE KAYAKERS',hit:['KAYAKERS!','RAN THEM DOWN','sfx:kayak-hit']},
- dinghy:{warn:['DINGHY','AIR IT OR GO AROUND','sfx:dinghy'],bonus:'HURDLED THE DINGHY',hit:['DINGHY!','RAN INTO IT','sfx:obstacle-hit']},
+ jetski:{warn:['JET SKI!','AIR IT OR SPRAY IT','sfx:jetski'],bonus:'HURDLED THE JET SKI',spray:'SPRAYED · JET SKI SUNK',hit:['JET SKI!','RAN INTO IT','sfx:obstacle-hit']},
+ kayak:{warn:['KAYAKERS ON THE LIP','AIR THEM OR SPRAY THEM','sfx:kayaker-angry'],bonus:'AIRED THE KAYAKERS',spray:'SPRAYED · KAYAKERS SUNK',hit:['KAYAKERS!','RAN THEM DOWN','sfx:kayak-hit']},
+ kook:{warn:['KOOK!','RIDING THE SHOULDER · AIR OVER THEM','sfx:kook'],bonus:'AIRED THE KOOK',spray:'SPRAYED · KOOK WIPED OUT',hit:['KOOK!','RAN THEM OVER','sfx:obstacle-hit']},
+ loneski:{warn:['JET SKI ON THE LIP','AIR IT OR SPRAY IT','sfx:jetski'],bonus:'HURDLED THE JET SKI',spray:'SPRAYED · JET SKI SUNK',hit:['JET SKI!','RAN INTO IT','sfx:obstacle-hit']},
+ dinghy:{warn:['DINGHY','HIGH ON THE FACE · AIR IT OR SPRAY IT','sfx:dinghy'],bonus:'HURDLED THE DINGHY',spray:'SPRAYED · DINGHY SUNK',hit:['DINGHY!','RAN INTO IT','sfx:obstacle-hit']},
 };
-function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
+function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number,t:number){
  if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
  const riding=!m.reason&&(!m.takeoff||m.takeoff.phase==='riding');
  if(!encountersRolled){
   if(!riding)return;
   encountersRolled=true;const p=s.profile;
-  encounters=rollEncounters(p?.id??'wave-pool',m.x,Math.random,p?breakPosition(p,1):Infinity,forcedSpecies);forcedSpecies=undefined;kayakYellIn=Infinity;endKayakCut();
+  encounters=rollEncounters(p?.id??'wave-pool',m.x,wotd?seededRandom(wotd.seed):Math.random,p?breakPosition(p,1):Infinity,forcedSpecies);forcedSpecies=undefined;kayakYellIn=Infinity;endKayakCut();
  }
  if(!encounters.length)return;
  const r=wildRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.riding=riding;r.airHeight=m.aerial.height;
- // A lip move throwing its spray (the kayakers on the lip get soaked); the cutback's and floater's are not thrown at the lip.
- const f=m.tailFlair;r.lipMove=tailFlairActive(f)&&isLipBlast(f.mode)&&f.mode!=='cutback'&&f.mode!=='floater';
+ // His board as it lies, and the face's metres a unit of u where he is: a hurdle is hit only where the board touches it.
+ const hi=sampleTravellingWave(m.x,m.u+.01,t,s),lo=sampleTravellingWave(m.x,m.u-.01,t,s);
+ r.heading=m.heading;r.board=wildBoard;wildBoard.length=boardLength(settings.equipment)*.0254;r.metresPerU=Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/.02;
+ // A move throwing spray (a lip move, a cutback, a □ + △ turn) sinks a hurdle it lands on (HURDLE_SPRAY); not a floater.
+ const f=m.tailFlair;r.lipMove=tailFlairActive(f)&&isLipBlast(f.mode)&&f.mode!=='floater';
  for(const {type,encounter:e} of stepEncounters(encounters,r,dt)){
   const call=WILDLIFE_CALLS[e.species];
   if(e.species==='kayak'&&type!=='warn'){actionAudio.kayakerAbuse();kayakYellIn=Infinity;}
   if(type==='warn'){rideCall.show(call.warn[0],call.warn[1],isHazard(e.species)?'hazard':isObstacle(e.species)?'rule':'friend');actionAudio.wildlifeCue(call.warn[2]);if(e.species==='kayak')kayakYellIn=KAYAK_YELL.first;}
   else if(type==='bonus'){
-   const w=WILDLIFE[e.species as 'dolphins'|'turtle'|'whale'|'orca'|'jetski'|'kayak'|'dinghy'],points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
+   const w=WILDLIFE[e.species as 'dolphins'|'turtle'|'whale'|'orca'|'jetski'|'kayak'|'dinghy'|'loneski'|'kook'],points=isObstacle(e.species)?HURDLE_AIR_BONUS:Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
    surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife(e.species.toUpperCase(),w.flow));
+   if(isObstacle(e.species))stackBonus.feat(hurdleFeat(e.species,e.x),m.age);
    rideCall.show(call.bonus??'WILDLIFE',`+${points.toLocaleString('en-US')}`,'friend');
    if(e.species==='kayak')actionAudio.wildlifeCue('sfx:kayak-air','sfx:hurdle');else actionAudio.wildlifeCue(isObstacle(e.species)?'sfx:hurdle':'sfx:wildlife-bonus');
   }else if(type==='spray'){
-   ringAtMember('kayak','spray');
-   const w=WILDLIFE.kayak.spray,points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
-   surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife('KAYAKERS SPRAYED',w.flow));
-   rideCall.show(call.spray??'SPRAYED',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue('sfx:kayak-spray');
-   startKayakCut('spray');
+   ringAtMember(e.species,'spray');
+   const points=HURDLE_SPRAY.bonus,kayak=e.species==='kayak';
+   surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife(kayak?'KAYAKERS SUNK':e.species==='jetski'||e.species==='loneski'?'JET SKI SUNK':e.species==='kook'?'KOOK WIPED OUT':'DINGHY SUNK',HURDLE_SPRAY.flow));stackBonus.feat(sprayFeat(e.species,e.x),m.age);
+   rideCall.show(call.spray??'SPRAYED',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue(kayak?'sfx:kayak-spray':'sfx:hurdle');
+   if(kayak)startKayakCut('spray');
   }else if(call.hit){
    rideCall.show(call.hit[0],call.hit[1],'hazard');actionAudio.wildlifeCue(call.hit[2],e.species==='kayak'?'sfx:obstacle-hit':undefined);
    // A shark: bail to get clear (the wipeout and its demerit); a hurdle hit, the same. Bluebottles: a sting, the meter's hazard demerit.
    if(e.species==='shark')m.reason='Shark! Bailed to get clear of it.';
-   else if(isObstacle(e.species))m.reason=`Ran into the ${e.species==='kayak'?'kayakers':e.species==='jetski'?'jet ski':'dinghy'}.`;
+   else if(isObstacle(e.species))m.reason=`Ran into the ${e.species==='kayak'?'kayakers':e.species==='jetski'||e.species==='loneski'?'jet ski':e.species==='kook'?'kook':'dinghy'}.`;
    else showFlow(flowmeter.hazard('STUNG'));
   }
  }
+ // The whale out the back (the user, Oct 24 2026: whale SFX): its song WHALE_CYCLE.sing s before it bursts up through
+ // the surface (as he's coming at it, at his speed now), the launch, and its splash back down; each once.
+ for(const e of encounters){if(e.species!=='whale')continue;
+  const w=WILDLIFE.whale,heard=whaleHeard.get(e)??{sing:false,launch:false,splash:false};whaleHeard.set(e,heard);
+  if(!heard.sing&&e.breach<0&&(e.x-r.x-w.breachAt)/Math.max(4,m.speed)+w.seconds*.115<=WHALE_CYCLE.sing){heard.sing=true;actionAudio.whaleCue('sfx:whale-sing');}
+  if(!heard.launch&&e.breach>=w.seconds*.115){heard.launch=true;actionAudio.whaleCue('sfx:whale-launch');}
+  if(!heard.splash&&e.breach>=w.seconds*.885){heard.splash=true;actionAudio.whaleCue('sfx:whale-splash');}
+ }
+ // Whoever's aboard a hurdle and calls out (the bikini girl, on the loose jet ski or in the dinghy: the user, Oct 24
+ // 2026) does so as he comes past her, once, and only in the looks she's in (wildlife-view.ts calls).
+ for(const e of encounters){if(callsHeard.has(e)||!r.riding||Math.abs(e.x-r.x)>CALL_WITHIN)continue;
+  const call=wildlifeView.calls(e);if(call==='sfx:bikini-girl-call'){callsHeard.add(e);if(wildlifeView.callerAt(e,voiceAt)){girlCaller=e;rideAlong(e);if(actionAudio.crewTalking('lifeguard'))girlHolds=1e-6;else{girlHolds=0;actionAudio.bikiniGirlCall(voiceGain(voiceAt));}}}}
  // A breaching whale or orca rings the water as it bursts out, and again as it falls back in (impact-rings.ts).
  for(const e of encounters)if((e.species==='whale'||e.species==='orca')&&e.breach>=0){
   const rung=ringBreaches.get(e)??0,back=WILDLIFE[e.species].peak+.8;
@@ -2959,7 +3596,55 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
  const kayak=kayakYellIn<Infinity?encounters.find(e=>e.species==='kayak'&&!e.done):undefined;
  if(kayak&&Math.abs(kayak.x-m.x)<KAYAK_YELL.within&&(kayakYellIn-=dt)<=0){actionAudio.kayakerAbuse();kayakYellIn=KAYAK_YELL.every[0]+Math.random()*(KAYAK_YELL.every[1]-KAYAK_YELL.every[0]);}
 }
-function stopRide(){settleAsyncWave();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
+/** A beach park's gaps (park-gaps.ts): each obstacle's own move made on it, named in gold with its points, its fill and
+ * its place in the line; NEW GAP the first time it's found at the break. */
+const parkGaps=createParkGaps(),parkRider:ParkRider={x:0,grounded:true,inBarrel:false,riding:false},parkFlair={id:0,mode:''};let parkGapsBegun=false;
+const parkGapStore=(()=>{try{return localStorage;}catch{return undefined;}})();
+function stepParkGaps(m:SurfMotion,s:WaveSettings,dt:number,scored:readonly TrickScore[]){
+ if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
+ const riding=!m.reason&&(!m.takeoff||m.takeoff.phase==='riding');
+ if(!parkGapsBegun){if(!riding)return;parkGapsBegun=true;parkGaps.begin(parkSpots(s));}
+ if(!parkGaps.spots.length)return;
+ const r=parkRider,f=m.tailFlair;r.x=m.x;r.grounded=m.aerial.phase==='grounded';r.inBarrel=m.barrel.inside;r.riding=riding;
+ if(tailFlairActive(f)&&f.mode){parkFlair.id=f.id;parkFlair.mode=f.mode;r.flair=parkFlair;}else r.flair=undefined;
+ const id=s.profile?.id??'duranbah';
+ for(const e of parkGaps.step(r,scored,dt)){
+  const g=PARK_GAPS[e.gap],points=Math.round(runReference(id)*g.points*e.multiplier/50)*50,book=recordGap(parkGapStore,id,e.gap);
+  surfScoring.awardWaveBonus(points);showFlow(flowmeter.bonus(g.name,g.flow*e.multiplier));stackBonus.feat(gapFeat(e.gap,g.name),m.age);
+  rideCall.show(e.chain>1?`${g.name} ×${e.chain}`:g.name,`+${points.toLocaleString('en-US')}${book.fresh?` · NEW GAP ${book.found}/${book.total}`:e.chain>1?' · PARK LINE':''}`,'gap');
+  actionAudio.runCue(book.fresh?'sfx:park-new-gap':'sfx:park-gap');
+ }
+}
+/** Stacked bonuses (stack-bonus.ts), once a simulation step after the scoring and the things done on the way: an air
+ * over a section down the line marks it, the step's settled moves go in, and a call climbing to a tier is paid into the
+ * wave's points (every mode the scoring runs in; with the scores off it is paid but nothing shows or sounds). */
+function stepStack(m:SurfMotion,s:WaveSettings,scored:readonly TrickScore[]){
+ if(carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
+ const flying=m.aerial.phase==='launch'||m.aerial.phase==='flight';
+ if(flying){const at=airSectionAt(m,s);if(at!==undefined)stackBonus.feat(sectionFeat(at),m.age);}
+ const busy=isAirborne(m.aerial)||m.barrel.inside||tailFlairActive(m.tailFlair)||surfScoring.awaitingRideOut;
+ const call=stackBonus.step(m.age,scored,busy,!!m.reason||m.aerial.phase==='wipeout');
+ if(call)awardStack(call);
+}
+/** In the air off or over a section: one down the line pitching under him (line-sections.ts; the launch's own test,
+ * surf-aerial.ts, looks 8 m ahead), or the break's air section (break-cues.ts, the M letter's). Its place, or undefined. */
+function airSectionAt(m:DynamicRide,s:WaveSettings){
+ const peel=waveLifecycle(surfStartTime+m.age,s).peelTime;
+ if(!s.secret)for(const o of waveLineSections(s)){const [a,b]=shoalExtent(o.shoal);if(m.x>a-8&&m.x<b&&peel>o.onset-1.5)return o.peak;}
+ const p=s.profile;if(!p)return undefined;
+ for(const o of breakOpportunities(p))if(o.kind==='air'){const x=breakPosition(p,o.progress);if(Math.abs(m.x-x)<10)return x;}
+ return undefined;
+}
+function awardStack(call:StackCall){
+ surfScoring.awardWaveBonus(call.points);
+ if(stackWaitsForReplay()){heldStack=holdStackCall(heldStack,call);return;}
+ showStack(call);
+}
+function showStack(call:StackCall){
+ if(document.body.classList.contains('scores-off'))return;
+ stackHud.show(call);actionAudio.runCue(call.sound);
+}
+function stopRide(){settleAsyncWave();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();stackBonus.reset();stackHud.reset();heldStack=undefined;landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
  activeControlPlan=test?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
  padPanel.querySelector('small')!.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicPadGuide;rideHint.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicRideHint;slowMoControl.hidden=activeControlPlan==='flow';
@@ -2970,13 +3655,15 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  if(competitionActive&&heat.priority&&surfMotion?.takeoff?.phase==='riding')releasePriority(heat.priority,'player',heat.elapsed);
  if(sessionDesk?.heat?.status==='open'&&Date.now()<Date.parse(sessionDesk.heat.closesAt)&&withEntry&&!test){const own=sessionDesk.heat.standings.find(row=>row.player.id===sessionDesk!.playerId);asyncWaveNumber=Math.max(0,...(own?.waves.map(w=>w.waveNumber)??[]),...communityOutbox.items.filter(i=>i.kind==='heat'&&i.heatId===sessionDesk?.heat?.id).map(i=>i.kind==='heat'?i.payload.waveNumber:0),asyncWaveNumber)+1;}
  settings.conditions=normalizeSessionConditions({...sessionSetup.conditions,waveIndex:sessionDesk?.heat?Math.max(0,asyncWaveNumber-1):sessionWaveIndex++});settings.equipment=sessionSetup.board;settings.playstyle=sessionSetup.style;
+ // Today's conditions (daily-forecast.ts): each wave takes the tide at its takeoff; the Wave of the Day its day's, held.
+ {const today=todaysForecast();if(today){settings.conditions=wotd?wotd.conditions:forecastConditions(today,tideAt(today.breakId).level,settings.conditions.waveIndex);if(!forecastShown){forecastShown=true;showForecast(today);}}setForecastWind(today);}
  Object.assign(settings,resolveSessionWaveSettings(settings));
  // Each wave rolls its own racing / fat sections (demo rides stay authored-only).
  // A fresh wave on every takeoff (user): truly random in free surf and the
  // career; an async heat keeps the shared wave N so every player surfs the
  // same one. Kept on the ride's settings so a replay rebuilds the same wave.
  if(settings.profile){
-  const variant=rideWaveVariant({test,shared:!!sessionDesk?.heat,waveIndex:settings.conditions?.waveIndex,seed:settings.conditions?.seed});
+  const variant=rideWaveVariant({test,shared:!!sessionDesk?.heat||!!wotd,waveIndex:settings.conditions?.waveIndex,seed:settings.conditions?.seed});
   settings.waveVariant=variant;setBreakVariant(settings.profile,variant);
  }
  surferLab.wipeout.setAutoSurface(!(sessionSetup.breathing||ladderBreathing));surferLab.setKit(SURFER_KIT.color,SURFER_KIT.board);
@@ -2996,14 +3683,20 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  breakComplete=false;superAirDemo=false;
  const profile=settings.profile;
  if(profile?.id==='cloudbreak'&&profile.start<0&&settings.height<SECOND_REEF_HEIGHT){settings.profile=createBreakProfile(profile.id,profile.seed,profile.length,0);syncBreakControls();saveBreakUrl();}
- // The last wave's points into the 2-minute run before the scorer starts the next one.
- if(timedRun&&!timedRun.finished)timedRun.bankWave(surfScoring.total);
+ // The last wave's points into the 2-minute run before the scorer starts the next one: a wave of this run only (RUN IT
+ // AGAIN used to bank the last run's horn wave into the new run).
+ if(timedRun&&!timedRun.finished&&runRideBegun)timedRun.bankWave(surfScoring.total);
+ runRideBegun=!!timedRun&&!timedRun.finished;
+ nominator?.newWave();nominatorSeen.clear();
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  statPickups=[];statPickupsLaid=false;applyRiderUpgrades();igBoost=undefined;igBoostLaid=false;secretTape=undefined;secretTapeLaid=false;
- encounters=[];encountersRolled=false;
+ encounters=[];encountersRolled=false;girlHolds=0;parkGaps.clear();parkGapsBegun=false;stackBonus.reset();stackHud.reset();heldStack=undefined;
+ // The safety ski starts this wave out the back, not racing over past him from where the last one left it; and this
+ // wave's heckle from its lifeguard is rolled (surf-crew.ts CREW.heckle: Snapper's more).
+ crew.reset(settings.profile?.id);
  surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);broadcastDirector.reset();beachSpotHeld=beachSpotSearchedAt=filmerStand=undefined;filmerLooked=-Infinity;
  carveTime.reset();scriptedCircleHeld=false;
- rideAudio.reset();actionAudio.reset();if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
+ rideAudio.reset();actionAudio.reset(true);if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
  boostPreview=0;
  Object.assign(boost,createBoostState());
  padSteering=false;
@@ -3012,7 +3705,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  const entrySelection=pickedZone&&{...pickedZone,x:pickedZone.x+takeoffSpotShift(settings)};
  // Align the advancing peel with the intended takeoff section. The shared
  // paddle start places the rider upstream so the approach does not use it up.
- if(entrySelection&&settings.profile)time+=breakPeelTime(settings.profile,entrySelection.x-entryPeelLead(settings),settings.speed);
+ if(entrySelection&&settings.profile)time+=breakPeelTime(settings.profile,entrySelection.x-entryPeelLead(settings),settings.speed)+entryPeelDelay(settings);
  const dynamic=(document.getElementById('surfer-controller') as HTMLSelectElement).value==='dynamic';
  lineDemo=test&&dynamic&&surferLab.visual==='authored'?createSurfLineDemo(grabDemo?'grab':drawnOut?'extended':'power'):undefined;
  // Inspect the loaded apex, not the later rail release that hid the body bend.
@@ -3025,7 +3718,8 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
   time=surfStartTime=startPaddleEntry(surfMotion,entryClock,settings,entrySelection);
  }
  else if(dynamic){time=surfStartTime=barrelEntryTime(time,settings);}
- if(isDynamic(surfMotion)){surfMotion.barrel.seed=barrelRideSeed++;surfMotion.blowout.rng=(Math.random()*4294967296)>>>0||1;} // blowouts come at random
+ // Blowouts come at random; the Wave of the Day's are its own, the same on every try.
+ if(isDynamic(surfMotion)){surfMotion.barrel.seed=wotd?wotd.seed:barrelRideSeed++;surfMotion.blowout.rng=wotd?(wotd.seed^0x5bd1e995)>>>0||1:(Math.random()*4294967296)>>>0||1;}
  surferLab.enabled=true;
  for(let i=0;i<Math.round(checkpoint/SURF_STEP)&&!surfMotion.reason;i++){
   stepSurf(surfMotion,carvingTestRail(surfMotion.age),SURF_STEP,surfStartTime+surfMotion.age,settings);
@@ -3046,6 +3740,10 @@ function startFreeSurfRide(){
  if(runHud?.resultsOpen)return;
  if(timedRun?.over&&!timedRun.finished){endTimedRun();return;}
  if(timedRunMode&&!timedRun)beginTimedRun();
+ // The Nominator: no new wave while its results are up, its results instead once you are out.
+ if(nominatorHud?.resultsOpen)return;
+ if(nominator?.finished){endNominator();return;}
+ if(nominatorMode&&!nominator)beginNominator();
  (document.getElementById('surfer-model') as HTMLSelectElement).value='authored';surferLab.visual='authored';bodyControls.hidden=true;
  freeSurfStarted=true;startRide(false,0,true);
 }
@@ -3263,7 +3961,7 @@ if(import.meta.env.DEV){
  superAirControls.append(hornAirInspect);
 }
 const specialGuide=document.createElement('details');specialGuide.id='special-air-controls';
-specialGuide.innerHTML=`<summary>Flip / spin airs and signatures · □ / △ + direction</summary><p>Auto catch is the default. Tap Square + direction for one flip/spin, or Triangle + direction for a signature. Hold Triangle to extend suitable poses; the board catches automatically. Link up to four tricks in a super air; tap a fifth only if you want to risk an unfinished landing. Circle holds grabs. Left stick / D-pad selects tricks; L1/R1 spins, release to align. A successful landing banks the air; a smooth ride-out adds 10%. Pause / Options → Air catch switches to the original Manual challenge for the next air.</p>${(['square','triangle'] as const).map(family=>`<h4>${family==='square'?'□ Flips / spins':'△ Signatures'}</h4><table><tbody>${(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>AIR_TRICKS[id].family===family).map(id=>`<tr><td>${AIR_TRICKS[id].direction} · ${AIR_TRICKS[id].name}</td><td>tap ${AIR_TRICKS[id].key}</td></tr>`).join('')}</tbody></table>`).join('')}<p>Keyboard: 1–8 for flips/spins, Alt + 1–8 for signatures. 9 / 0 retain Rodeo Clown / 360 shove-it. The meter measures a complete trick cycle; McTwist includes 540° of yaw. Release spin after a half-turn trick to align nose-first before touchdown. Holding spin overrides catch alignment. Keep the board aligned with travel; sideways and uncaught landings still fail.</p><label>Example trick <select id="special-air-selection">${(Object.keys(AIR_TRICKS) as AirTrickId[]).map(id=>`<option value="${id}">${AIR_TRICKS[id].name}</option>`).join('')}</select></label><label><input type="checkbox" id="special-air-grace-preview"> Preview Mermaid’s Grace in the scripted example</label><button id="special-air-demo">Watch selected trick</button><small>Examples use your selected catch mode and the real launch and landing rules. Release-timing and multi-rotation examples apply to Manual catch.</small>`;
+specialGuide.innerHTML=`<summary>Flip / spin airs and signatures · □ / △ + direction</summary><p>Auto catch is the default. Tap Square + direction for one flip/spin, or Triangle + direction for a signature. Hold Triangle to extend suitable poses; the board catches automatically. Link up to four tricks in a super air; tap a fifth only if you want to risk an unfinished landing. Circle holds grabs. Left stick / D-pad selects tricks; L1/R1 spins, release to align. A successful landing banks the air; a smooth ride-out adds 10%. Pause / Options → Air catch switches to the original Manual challenge for the next air.</p>${(['square','triangle',...(chordTricksEnabled()?['circle-triangle','cross-circle','square-triangle'] as const:[])] as const).map(family=>`<h4>${family==='square'?'□ Flips / spins':family==='triangle'?'△ Signatures':family==='circle-triangle'?'○ + △ Flips and airs (keys E + T + arrow)':family==='cross-circle'?'✕ + ○ Grabs and kicks (keys Shift + E + arrow)':'□ + △ Exits: bail into the water on purpose (keys Q + T + arrow)'}</h4><table><tbody>${(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>AIR_TRICKS[id].family===family).map(id=>`<tr><td>${AIR_TRICKS[id].direction} · ${AIR_TRICKS[id].name}</td><td>tap ${AIR_TRICKS[id].key}</td></tr>`).join('')}</tbody></table>`).join('')}${chordTricksEnabled()?([['face','circle-triangle','○ + △ on the face · face tricks (E + T)'],['face','square-triangle','□ + △ on the face · turn moves (Q + T)'],['tube','circle-triangle','○ + △ in the tube (E + T)'],['tube','cross-circle','✕ + ○ in the tube (Shift + E)'],['tube','square-triangle','□ + △ in the tube (Q + T)']] as const).map(([where,family,title])=>`<h4>${title}</h4><table><tbody>${(Object.keys(FACE_TRICKS) as FaceTrickId[]).filter(id=>FACE_TRICKS[id].where===where&&FACE_TRICKS[id].family===family).map(id=>`<tr><td>${FACE_TRICKS[id].direction==='*'?'any':FACE_TRICKS[id].direction} · ${FACE_TRICKS[id].name}</td><td>${FACE_TRICKS[id].hold?'hold':'press'}</td></tr>`).join('')}</tbody></table>`).join(''):''}<p>Keyboard: 1–8 for flips/spins, Alt + 1–8 for signatures. 9 / 0 retain Rodeo Clown / 360 shove-it. The meter measures a complete trick cycle; McTwist includes 540° of yaw. Release spin after a half-turn trick to align nose-first before touchdown. Holding spin overrides catch alignment. Keep the board aligned with travel; sideways and uncaught landings still fail.</p><label>Example trick <select id="special-air-selection">${(Object.keys(AIR_TRICKS) as AirTrickId[]).map(id=>`<option value="${id}">${AIR_TRICKS[id].name}</option>`).join('')}</select></label><label><input type="checkbox" id="special-air-grace-preview"> Preview Mermaid’s Grace in the scripted example</label><button id="special-air-demo">Watch selected trick</button><small>Examples use your selected catch mode and the real launch and landing rules. Release-timing and multi-rotation examples apply to Manual catch.</small>`;
 superAirControls.after(specialGuide);
 specialGuide.querySelector('#special-air-demo')!.insertAdjacentHTML('beforebegin','<p>Manual catch only: release in amber for SLOPPY, green for CLEAN, or red for PERFECT. Auto catch completes one move per tap; it does not use this timing meter.</p><label>Example release timing <select id="special-air-timing"><option value="clean">Clean</option><option value="sloppy-early">Sloppy · early buffer</option><option value="perfect">Perfect · red centre</option><option value="sloppy-late">Sloppy · late buffer</option></select></label>');
 specialGuide.querySelector('#special-air-demo')!.insertAdjacentHTML('beforebegin',`<label>Rotations <select id="special-air-rotations"><option value="1">Single</option><option value="2">Double · 2 cycles</option><option value="3">Triple · 3 cycles</option></select></label><label>After the catch <select id="special-air-follow"><option value="none">Land this trick</option><option value="indy">+ Indy grab</option>${(Object.keys(AIR_TRICKS) as AirTrickId[]).map(id=>`<option value="${id}">+ ${AIR_TRICKS[id].name}</option>`).join('')}</select></label><label>Approach speed <select id="special-air-speed"><option value="12">Standard · 12 m/s setup</option><option value="24">Fast · 24 m/s setup</option></select></label><small>Qualified super airs now provide room to link four tricks. The fifth risks an uncaught landing. These are approach speeds, not guaranteed launch results. All examples obey gravity and real catch/landing checks.</small>`);
@@ -3366,21 +4064,67 @@ function updateSurfer(){
 
  if(waveCloseout.carrying){
   const age=waveCloseout.age;
+  if(pullOff){
+   // Pulling off (pull-off.ts): frontside round straight up the face, off its top, the board let go; backside out over
+   // the shoulder into the channel. Then out.
+   const p=samplePullOff(pullOff,age,time,closeoutWave??settings);
+   closeoutPosition.fromArray(p.position).addScaledVector(closeoutSurfaceOffset,1-ease(age/.6));
+   if(p.board)surferLab.finishClaim(closeoutPosition,p.heading,p.claim,p.board);
+   else surferLab.finishPose(closeoutPosition,p.heading,'standing' in p?p.standing:0,false,p.pitch);
+   closeoutFocus.copy(closeoutPosition);
+   // Down out the back on the water (or out of time): the page wipe (the fade with the game's MOTION off).
+   if(p.down||age>=(pullOff.style==='channel'?PULL_OFF.channel.out:PULL_OFF.out)){const wipe=!motionReduced();if(waveCloseout.endRunout(wipe?'wipe':'fade')&&wipe){wipeTicket++;wipeHoldPending=true;}}
+   takeoffHud.hidden=true;barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;
+   return;
+  }
   // Follow the leading edge of the actual travelling wave; its existing broken
   // face and particle emitter remain intact behind the board.
+  const targetHeading=-Math.PI/2+.12;
+  const turn=Math.atan2(Math.sin(targetHeading-closeoutHeading),Math.cos(targetHeading-closeoutHeading));
+  const heading=shoreRun?.reef&&dryReef?reefRunHeading(dryReef,closeoutStart.x,closeoutHeading,age):shoreRun?shoreRunHeading(closeoutHeading,-Math.PI/2,age):closeoutHeading+(closeoutGlide?0:turn*ease(age/2.2));
   if(closeoutGlide)closeoutPosition.copy(closeoutStart).addScaledVector(closeoutGlide.dir,closeoutGlide.speed*SUPER_WEDGE.glide*(1-Math.exp(-age/SUPER_WEDGE.glide)));
-  else{
-   closeoutPosition.fromArray(sampleCloseoutRide(closeoutStart.x,closeoutU,closeoutSpeed,age,time,settings));
-   closeoutPosition.addScaledVector(closeoutSurfaceOffset,1-ease(age/2.2));
+  else if(!finStop){
+   if(shoreRun){
+    // Riding on in at his own pace, angled in, on the water (ahead of the whitewater as often as not).
+    const step=Math.max(0,age-shoreRun.age);shoreRun.age=age;
+    closeoutPosition.x+=Math.cos(heading)*closeoutSpeed*step;closeoutPosition.z-=Math.sin(heading)*closeoutSpeed*step;
+    closeoutPosition.y=aerialSurface(closeoutPosition.x,closeoutPosition.z,time,closeoutWave??settings)?.position.y??closeoutPosition.y;
+   }else{
+    closeoutPosition.fromArray(sampleCloseoutRide(closeoutStart.x,closeoutU,closeoutSpeed,age,time,closeoutWave??settings));
+    closeoutPosition.addScaledVector(closeoutSurfaceOffset,1-ease(age/2.2));
+   }
    // Carried in no further than the beach's water's edge (the shown coast's ground, by its dry sand: not a reef
    // flat out to sea): the wave dies on the beach (wave.ts waveLandfall), the rider stays in the shallows (the
    // player at Lowers, Oct 2026, was carried on up the cobbles).
+   // (Riding in under his own steam, whatever ground his fins meet stops him: he never rides up onto the land. On
+   // Teahupoʻo's reef flat, inches under him: riding on the sea over it, not up the bowl's water, if it is there.)
    const nearBeach=!!settings.profile&&closeoutPosition.z>breakShoreZ(settings.profile,closeoutPosition.x)-40;
-   for(let i=0;nearBeach&&i<80&&(breakEnvironment.groundAt(closeoutPosition.x,closeoutPosition.z)??-Infinity)>-CLOSEOUT_SHORE_DEPTH;i++)closeoutPosition.z-=.5;
+   let finsIn=!!shoreRun&&(!shoreRun.reef||closeoutPosition.y<=REEF_RUN.water)&&(rideGround(closeoutPosition.x,closeoutPosition.z)??-Infinity)>(shoreRun.reef?closeoutPosition.y:0)-CLOSEOUT_SHORE_DEPTH;
+   for(let i=0;!shoreRun&&nearBeach&&i<80&&(breakEnvironment.groundAt(closeoutPosition.x,closeoutPosition.z)??-Infinity)>-CLOSEOUT_SHORE_DEPTH;i++){closeoutPosition.z-=.5;finsIn=true;}
+   // There the fins dig into the sand: the board stops dead and he's thrown on over its nose, face first into the sand
+   // (beach-faceplant.ts; the user, Oct 27 2026: "standing there like a robot looks stupid"), yelping as it stops.
+   if(finsIn){
+    const speed=shoreRun?closeoutSpeed:0,ahead=faceplantReach(speed)-FACEPLANT.slide/2,ground=rideGround(closeoutPosition.x,closeoutPosition.z);
+    // (The sand where he lands, and the beach's rise along him: he lies along it.)
+    const sandAt=(d:number)=>rideGround(closeoutPosition.x+Math.cos(heading)*d,closeoutPosition.z-Math.sin(heading)*d)??0;
+    finStop={at:closeoutPosition.clone(),y:closeoutPosition.y,rest:Math.max(ground??0,0),heading,speed,age,
+     sand:sandAt(ahead),slope:Math.atan2(sandAt(ahead+.9)-sandAt(ahead-.9),1.8)};
+    actionAudio.faceplantShock();
+   }
   }
-  const targetHeading=-Math.PI/2+.12;
-  const turn=Math.atan2(Math.sin(targetHeading-closeoutHeading),Math.cos(targetHeading-closeoutHeading));
-  surferLab.finishPose(closeoutPosition,closeoutHeading+(closeoutGlide?0:turn*ease(age/2.2)),.25*ease((age-1.8)/3));
+  if(finStop){
+   // The board stays where its fins stopped it, settling as the whitewater drains off it; he lies on the sand ahead.
+   const f=faceplantPose(age-finStop.age,finStop.speed);
+   closeoutPosition.copy(finStop.at);closeoutPosition.y=finStop.y+(finStop.rest-finStop.y)*ease((age-finStop.age)/1.2);
+   surferLab.finishFaceplant(closeoutPosition,finStop.heading,{...f,pitch:f.pitch-finStop.slope*f.down},Math.max(finStop.sand,finStop.rest)-closeoutPosition.y-.055);
+   if(f.landed&&finStop.landed===undefined){finStop.landed=age;actionAudio.faceplant();}
+   // A moment lying there, then the page wipe to paddling for the next wave (the fade with the game's MOTION off),
+   // not the finished ride's full runout and fade.
+   if(finStop.landed!==undefined&&age-finStop.landed>=FACEPLANT.wipeAfter){const wipe=!motionReduced();if(waveCloseout.endRunout(wipe?'wipe':'fade')&&wipe){wipeTicket++;wipeHoldPending=true;}}
+   closeoutFocus.set(Math.cos(finStop.heading)*f.forward,0,-Math.sin(finStop.heading)*f.forward).add(closeoutPosition);
+  }
+  else surferLab.finishPose(closeoutPosition,heading,shoreRun?0:.25*ease((age-1.8)/3));
+  if(!finStop)closeoutFocus.copy(closeoutPosition);
   takeoffHud.hidden=true;barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;
   return;
  }
@@ -3464,21 +4208,28 @@ function updateSurfCamera(dt:number,snap=false){
  // POV tilts the camera's up vector and shifts its lens; every other view starts level and centred.
  if(povActive){camera.clearViewOffset();camera.updateProjectionMatrix();}
  povActive=false;camera.up.set(0,1,0);
- if(waveCloseout.carrying){
-  closeoutDelta.copy(closeoutPosition).sub(closeoutStart);closeoutDelta.x*=handedness;
+ // (A dev camera, __breakwaterDev.view, holds through the ride-in too.)
+ if(waveCloseout.carrying&&!devFreeCam){
+  closeoutDelta.copy(closeoutFocus).sub(closeoutStart);closeoutDelta.x*=handedness;
   camera.position.copy(closeoutCamera).add(closeoutDelta);
   orbit.target.copy(closeoutTarget).add(closeoutDelta);
-  camera.lookAt(orbit.target);cameraReadout.textContent=closeoutGlide?'Super Wedge · past the Rock':'Whitewater · ride in';return;
+  camera.lookAt(orbit.target);cameraReadout.textContent=closeoutGlide?'Super Wedge · past the Rock':shoreRun?.reef?'Shallow reef · ride in':'Whitewater · ride in';return;
  }
  if(rideFinish.active)return;
  // The wipeout's hold-down, filmed from under the water (holddown-camera.ts); POV's own lens goes under with him.
  if(!devFreeCam&&surferLab.enabled&&!isPovCamera(cameraControl.value)){
   const w=surferLab.wipeout,s=rideWaveSettings();
-  if(holdDown.update({active:w.active&&!w.finished,impactAge:w.impactAge,onSand:w.onSand,rider:surferLab.position,
+  const was=holdDown.active;
+  if(holdDown.update({active:w.active,finished:w.finished,impactAge:w.impactAge,onSand:w.onSand,rider:surferLab.position,
    surface:(x,z)=>aerialSurface(x,z,time,s)?.position.y??0,seabed:(x,z)=>breakEnvironment.seabedAt(x,z)},dt)){
+   // (Cut under: the surfacing's spray readied now, under the cut, so its shaders aren't built as the lens comes up.)
+   if(!was)resurfaceSpray.prepare();
+   holdDownAt=time;holdDownUp=holdDown.phase!=='under';
    surferLab.root.localToWorld(camera.position.copy(holdDown.position));surferLab.root.localToWorld(orbit.target.copy(holdDown.target));
-   camera.lookAt(orbit.target);cameraReadout.textContent='Wipeout · held under';return;
+   camera.lookAt(orbit.target);cameraReadout.textContent=holdDown.phase==='under'?'Wipeout · held under':'Wipeout · coming up';return;
   }
+  // (Cut back to the ride's camera from the lens that came up with him: another lens, a dry one.)
+  if(holdDownUp){holdDownUp=false;lensDrops.clear();}
  }else holdDown.reset();
  if(kayakCut&&!devFreeCam&&wildlifeView.kayakAnchor(kayakCam.at,kayakCam.normal,kayakCut.framed?undefined:kayakCam.along,kayakCut.framed?undefined:kayakCam.shore)){filmKayakers();kayakCutCamera=true;return;}
  if(kayakCutCamera){kayakCutCamera=false;setCamera(cameraControl.value);snap=true;}
@@ -3497,25 +4248,30 @@ function updateSurfCamera(dt:number,snap=false){
    snap:!!ridden&&tailFlairActive(ridden.tailFlair)&&isSnapMove(ridden.tailFlair.mode),lipMove:!!ridden&&tailFlairActive(ridden.tailFlair)&&!isSnapMove(ridden.tailFlair.mode),
    bigTurn:!!ridden&&!ridden.reason&&ridden.power>.35&&ridden.aerial.phase==='grounded',section:sectionCue.weight>.5,
    wipeout:surferLab.wipeout.active||!!surfMotion?.reason,finished:waveCloseout.active||rideFinish.active,
-   beachFar:!!broadcastBeach&&broadcastBeach.id===(settings.profile?.id??'')&&broadcastBeach.distance>BROADCAST.beachFar},paused?0:dt);
+   beachFar:!!broadcastBeach&&broadcastBeach.id===(settings.profile?.id??'')&&broadcastBeach.distance>BROADCAST.beachFar,
+   // (A reef tower's shot while the rider is near enough for it: not the takeoff, a kilometre up the reef at Cloudbreak.)
+   tower:!!reefTowers.eye&&Math.hypot(reefTowers.eye.x*handedness-previousRider.x,reefTowers.eye.z-previousRider.z)<BROADCAST.beachFar},paused?0:dt);
  }
  liveCameraView=broadcasting?broadcastDirector.shot:cameraControl.value;
  // The jetski view films from the channel (like real Teahupoo footage), so it
- // keeps its own lens through the tube; every other view hands it to the barrel camera.
- if(inBarrel&&surferLab.enabled&&(broadcasting?broadcastDirector.insideTube:!filmsFromWater(cameraControl.value))&&!isPovCamera(cameraControl.value)&&!devFreeCam){
+ // keeps its own lens through the tube, as the judges' tower does from its deck; every other view hands it to the
+ // barrel camera (keepsShotThroughTube).
+ if(inBarrel&&surferLab.enabled&&(broadcasting?broadcastDirector.insideTube:!keepsShotThroughTube(cameraControl.value))&&!isPovCamera(cameraControl.value)&&!devFreeCam){
   // The drone into the barrel films face-on from down the tube; every other view from behind the rider.
   const facing=!broadcasting&&cameraControl.value==='barrel-drone'?'ahead':'behind';
   // Own the lens immediately for every selected view, including manual orbit.
   // Keep the player's selection intact for the clean exit or wipeout.
-  const panel=document.querySelector('aside')!.getBoundingClientRect();
-  const {width,height}=labPanel.hidden?{width:innerWidth,height:innerHeight}:surfCameraViewport(innerWidth,innerHeight,panel);
-  barrelCamera.update({rider:surferLab.position,handedness,aspect:width/height,forward:surferLab.boardForward,depth:surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.depthPressure:0,facing});
-  barrelCamera.clearWave(positions,nx,nu,surfaceStyle.value>=2?2:1,surferLab.position,handedness);
+  // (The lab panel's box is read only while it shows: reading it forced a page layout every frame.)
+  const {width,height}=labPanel.hidden?{width:innerWidth,height:innerHeight}:surfCameraViewport(innerWidth,innerHeight,document.querySelector('aside')!.getBoundingClientRect());
+  barrelCamera.update({rider:surferLab.position,handedness,aspect:width/height,forward:surferLab.boardForward,depth:surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.depthPressure:0,facing,turn:crestTurnAt(surferLab.position.x,time,rideWaveSettings())});
+  finishWaveSheet();barrelCamera.clearWave(positions,nx,nu,surfaceStyle.value>=2?2:1,surferLab.position,handedness);
   camera.setViewOffset(innerWidth,innerHeight,(innerWidth-width)/2,(innerHeight-height)/2,innerWidth,innerHeight);
   camera.position.copy(barrelCamera.position);orbit.target.copy(barrelCamera.target);
-  camera.fov=2*Math.atan(Math.tan(barrelCamera.fov*Math.PI/360)*innerHeight/height)*180/Math.PI;
+  // (The extreme trick cam crash-zooms the barrel camera's lens for a tube trick: trick-cam.ts tubeZoom.)
+  const tubeZoom=cameraControl.value===TRICK_CAM_VIEW?1-(1-TRICK_CAM.tubeZoom)*trickCam.zoom:1;
+  camera.fov=2*Math.atan(Math.tan(barrelCamera.fov*Math.PI/360)*tubeZoom*innerHeight/height)*180/Math.PI;
   camera.updateProjectionMatrix();camera.up.set(0,1,0);camera.lookAt(orbit.target);
-  cameraReadout.textContent=facing==='ahead'?(broadcasting?'Broadcast · Drone into the barrel':'Drone into the barrel · face-on'):broadcasting?'Broadcast · Barrel cam':'Barrel · tight follow behind';
+  cameraReadout.textContent=cameraControl.value===TRICK_CAM_VIEW?'Extreme trick cam · in the tube':facing==='ahead'?(broadcasting?'Broadcast · Drone into the barrel':'Drone into the barrel · face-on'):broadcasting?'Broadcast · Barrel cam':'Barrel · tight follow behind';
   Object.assign(cameraReadout.dataset,{preset:'barrel-tight',selected:cameraControl.value,distance:String(camera.position.distanceTo(new THREE.Vector3(surferLab.position.x*handedness,surferLab.position.y,surferLab.position.z))),airborne:'false'});
   barrelCameraOverride=true;return;
  }
@@ -3579,27 +4335,41 @@ function updateSurfCamera(dt:number,snap=false){
   // Use the rendered carrier, including flip pivot and grab adjustments.
   const carrier=surferLab.focusSubjects[0];
   input.rider.copy(carrier.position);input.airOrientation!.copy(carrier.quaternion);
-  if(superFollow)input.airBounds=surferLab.airCameraBounds(airCameraBounds);
+  // (The extreme trick cam frames the middle of his turning pose when it crash-zooms in on an air.)
+  if(superFollow||cameraControl.value===TRICK_CAM_VIEW)input.airBounds=surferLab.airCameraBounds(airCameraBounds);
  }
+ // (Crash-zoomed in, the trick cam keeps him where he is: the lift's lag would take him out of so tight a frame.)
+ const trickZoom=cameraControl.value===TRICK_CAM_VIEW?trickCam.zoom:0,riderY=input.rider.y;
  input.rider.y=cameraLift.update(input.rider.y,!!dramaAir&&!reducedMotion.matches,(dramaAir?.velocity[1]??0)>0,dt);
+ input.rider.y+=(riderY-input.rider.y)*trickZoom;
  if(surferLab.wipeout.active){input.airHeight=0;input.power=0;input.course=0;input.yawRate=0;input.pressure=0;input.tube=0;input.line=.18;}
  input.handedness=handedness;
  // Off-axis projection centres play in the space not covered by the lab panel.
- const panel=document.querySelector('aside')!.getBoundingClientRect();
- const {width:freeWidth,height:freeHeight}=labPanel.hidden?{width:innerWidth,height:innerHeight}:surfCameraViewport(innerWidth,innerHeight,panel);
+ // (The lab panel's box is read only while it shows: reading it forced a page layout every frame.)
+ const {width:freeWidth,height:freeHeight}=labPanel.hidden?{width:innerWidth,height:innerHeight}:surfCameraViewport(innerWidth,innerHeight,document.querySelector('aside')!.getBoundingClientRect());
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-freeWidth)/2,(innerHeight-freeHeight)/2,innerWidth,innerHeight);
  input.aspect=freeWidth/freeHeight;
  input.fov=2*Math.atan(Math.tan(camera.fov*Math.PI/360)*freeHeight/innerHeight)*180/Math.PI;
  if(isPovCamera(cameraControl.value)){
-  // The surfer's own eyes at the head joint. The gaze follows the line of travel
-  // and eyes the face down the line (the exit in the tube), as surfers do.
-  surferLab.povFrame(povHead,povBoard,povNose,povDeck);
+  // The surfer's own eyes at the head joint, turning with the head as it does in life
+  // (without a head: along the line of travel, eyeing the face down the line and the exit in the tube).
+  // In the air they turn with the rider's heading (where the flight's nose points, catch assist and all; held while
+  // it points straight down) and trick rotation (flips, rodeos), not the flight's climb, dive or lean to the face.
   const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,entryPhase=surfMotion?.takeoff?.phase;
+  let povBody:THREE.Quaternion|undefined;
+  if(input.airborne&&m){
+   const trick=m.aerial.trick.id?airTrickRotation(m.aerial.trick,povTrick):undefined;
+   povTurn.fromArray(m.aerial.orientation);if(trick)povTurn.multiply(povAxisTurn.copy(trick).invert());
+   const nose=povFlightNose.set(1,0,0).applyQuaternion(povTurn);
+   if(Math.hypot(nose.x,nose.z)>.2)povHeading=Math.atan2(-nose.z,nose.x);
+   povBody=povTurn.setFromAxisAngle(povFlightNose.set(0,1,0),povHeading);if(trick)povBody.multiply(trick);
+  }
+  const povFaced=surferLab.povFrame(povHead,povBoard,povNose,povDeck,povFace,povBody);
   const paddling=entryPhase==='paddling'||entryPhase==='missed';
   povGlance.copy(input.ahead);povGlance.x*=handedness;
   // Eased like the gaze so the lens never jumps on entering or leaving the tube.
   povTube+=((m?.barrel.inside&&!m.reason?1:0)-povTube)*(1-Math.exp(-dt/.35));
-  povRig.update({head:povHead,anchor:povBoard,board:povNose,deck:povDeck,speed:surfMotion?.speed??0,takeoff:!!entryPhase&&entryPhase!=='riding',airborne:!!input.airborne,wipeout:surferLab.wipeout.active||!!surfMotion?.reason,
+  povRig.update({head:povHead,anchor:povBoard,board:povNose,deck:povDeck,face:povFaced&&povFollowHead?povFace:undefined,speed:surfMotion?.speed??0,takeoff:!!entryPhase&&entryPhase!=='riding',airborne:!!input.airborne,wipeout:surferLab.wipeout.active||!!surfMotion?.reason,
    tube:m?.barrel.inside&&!m.reason?1:0,exit:povExit.set(handedness,0,0),glance:povGlance,glanceWeight:paddling?.45:.3,aspect:input.aspect,reducedMotion:reducedMotion.matches,lens:povLens(cameraControl.value)},dt,snap);
   camera.position.copy(povRig.position);orbit.target.copy(povRig.target);
   camera.near=POV_NEAR;
@@ -3613,7 +4383,11 @@ function updateSurfCamera(dt:number,snap=false){
   return;
  }
  // Broadcast: the director's shot this moment (stepped above); every view below then works as if chosen.
- const preset=broadcasting?broadcastDirector.shot:isGameCameraPreset(cameraControl.value)?cameraControl.value:undefined;
+ const chosen=broadcasting?broadcastDirector.shot:isGameCameraPreset(cameraControl.value)?cameraControl.value:undefined;
+ // The Carpark view where the location has one (Angourie's main car park); elsewhere, or till its coast is in, the
+ // beach filmer.
+ const carparkSpot=isCarparkView(chosen)?breakEnvironment.carpark:undefined;
+ const preset=isCarparkView(chosen)&&!carparkSpot?'beach-filmer':chosen;
  if(preset){
   const shoreX=p.x+24;
   const profile=settings.profile;
@@ -3623,6 +4397,9 @@ function updateSurfCamera(dt:number,snap=false){
   // Its long lens focused on the rider: the far shore soft, the scene antialiased (air-lens.ts steady).
   const filmerCam=(preset==='beach-filmer'||preset==='beach-zoom')&&!!film?.filmer;
   if(preset==='beach-follow'||preset==='beach-filmer'||preset==='judges-tower'||preset==='beach-zoom')beachLensBlur=film?.blur??0;
+  else if(carparkSpot)beachLensBlur=CARPARK.blur;
+  // (The trick cam's crash zoom: a long lens's depth of field, the far coast soft behind him.)
+  else if(preset===TRICK_CAM_VIEW)beachLensBlur=TRICK_CAM.blur*trickZoom;
   // The filmer lines the rider up with the far coast's towns (Temae: Papeete), from as far up the beach as that takes.
   // (It stands on the sand: not up a bank in the trees, where the beach ends in a wooded rise.)
   const filmerSpot=(x:number,z:number)=>{const eye=film!.filmer!.eye,b=film!.beach(x,z,eye);return b&&b[1]-eye<=FILMER_SAND?b:undefined;};
@@ -3630,7 +4407,9 @@ function updateSurfCamera(dt:number,snap=false){
   const beach=film&&filmCoast&&profile?(filmerCam?beachFilmer:beachFilm).update(p.x,[p.x,p.y,p.z],filmCoast,x=>breakEnvironment.worldZ(x,reefLine(profile.id,x)),film.ahead):undefined;
   // Elsewhere (Snapper), on the sand at the water's edge in from the shoreline estimate, in front of the beachfront
   // buildings rather than back among them (shoreline-spot.ts); the estimate itself where no real ground is known.
-  const beachView=preset==='beach-follow'||preset==='beach-filmer'||preset==='judges-tower'||preset==='beach-zoom';
+  // At Cloudbreak and Teahupoʻo the judges' tower stands out on the reef (reef-judging-towers.ts): its shot films from its deck.
+  const towerEye=preset==='judges-tower'?reefTowers.eye:undefined;
+  const beachView=preset==='beach-follow'||preset==='beach-filmer'||preset==='judges-tower'&&!towerEye||preset==='beach-zoom';
   let sand:{x:number;z:number;y:number}|undefined;
   if(!beach&&beachView){
    const spot=shorelineSpot(z=>breakEnvironment.groundSeenAt(shoreX,z),shoreZ,p.z);
@@ -3654,18 +4433,22 @@ function updateSurfCamera(dt:number,snap=false){
    const scenery=++filmerChecks%20===0;
    const sees=(from:readonly number[],to:readonly number[])=>landClear(ground,from,to)&&(!scenery||beachClearance.clear(from,to));
    const held=filmerStand&&[filmerStand.x+sx,filmerStand.y,filmerStand.z+sz],now=performance.now()/1000;
-   if((!held||!keepsStand(held,rider,sees))&&now-filmerLooked>=FILMER_STAND.retry){
+   // (Not where the wave has come in to the sand: from there it films its back.)
+   const landward=Math.sign(gameCameraBeachZ(p.x)-p.z)||1,reached=(at:readonly number[])=>waveReachedStand(at[2],sampleTravellingWave(at[0],2/7,time,rideWave)[2],landward);
+   if((!held||!keepsStand(held,rider,sees)||reached(held))&&now-filmerLooked>=FILMER_STAND.retry){
     filmerLooked=now;let found:typeof filmerStand;
     for(let a=FILMER_STAND.ahead;a>=FILMER_STAND.nearest&&!found;a-=FILMER_STAND.step){
      const x=p.x+a,from=profile?breakEnvironment.worldZ(x,reefLine(profile.id,x)+coastalShoreOffset(profile.id,x,profile.length)+4):p.z+75;
      const s=shorelineSpot(z=>ground(x,z),from,p.z),at=s&&[x,s.y,s.z];
-     if(at&&landClear(ground,at,rider)&&beachClearance.clear(at,rider))found={x:x-sx,y:s.y,z:s.z-sz};
+     if(at&&landClear(ground,at,rider)&&beachClearance.clear(at,rider)&&!reached(at))found={x:x-sx,y:s.y,z:s.z-sz};
     }
     filmerStand=found??(sand?{x:sand.x-sx,y:sand.y,z:sand.z-sz}:filmerStand);
    }
    if(filmerStand)sand={x:filmerStand.x+sx,y:filmerStand.y,z:filmerStand.z+sz};
   }
-  if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(sand?.x??shoreX,sand?.y??5,sand?.z??shoreZ);
+  if(carparkSpot)gameCameraShore.set(...carparkSpot);
+  else if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(sand?.x??shoreX,sand?.y??5,sand?.z??shoreZ);
+  if(towerEye)gameCameraShore.set(towerEye.x,towerEye.y-JUDGES_TOWER.up,towerEye.z);
   if(beachView)broadcastBeach={id:profile?.id??'',distance:Math.hypot(gameCameraShore.x-p.x,gameCameraShore.z-p.z)};
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
   // The shoulder jetski rides further up, on the wave's own unbroken shoulder ahead.
@@ -3676,6 +4459,9 @@ function updateSurfCamera(dt:number,snap=false){
   const lipFocus=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.aerial.phase==='grounded'&&!surfMotion.barrel.inside
    ?(1-smooth(.19,.25,surfMotion.u))*Math.min(1,Math.max(Math.abs(surfMotion.bank)/.45,surfMotion.velocityAcross>1?1:0)):0;
   const carveFocus=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.aerial.phase==='grounded'?Math.max(smooth(.15,.5,Math.abs(surfMotion.bank)),smooth(.35,.8,surfMotion.power)):0;
+  // A move under way, for the Carpark view's zoom: a lip move or face trick, a power carve, an air, the tube.
+  const ridden=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&!surferLab.wipeout.active?surfMotion:undefined;
+  const move=!!ridden&&(tailFlairActive(ridden.tailFlair)||ridden.aerial.phase!=='grounded'||ridden.barrel.inside||ridden.power>.35);
   // (A landmark the jetski frames: world, as wave-local before mirroring.)
   const landmark=breakEnvironment.frameLandmark(gameCameraLandmark);if(landmark)landmark.x*=handedness;
   // The shoreline drone climbs over the set's waves rolling in between it and the rider: their crests where
@@ -3684,15 +4470,27 @@ function updateSurfCamera(dt:number,snap=false){
   if(preset==='shore-drone')for(let k=0;k<4;k++){lineupCrestsAhead(settings,lastSwellFrame,k<2?p.x+SHORE_DRONE.ahead:p.x,k&1?.6:0,shoreDroneScratch);for(const v of shoreDroneScratch)shoreDroneCrests.push(v);}
   // The jetski on the wave ahead rides that wave's crest, where it is level with the rider (just down the line).
   else if(preset==='set-jetski'){lineupCrestsAhead(settings,lastSwellFrame,p.x+SET_JETSKI.ahead,0,shoreDroneScratch);for(const v of shoreDroneScratch)shoreDroneCrests.push(v);}
+  // The jetski filmer stays on the rider's side of the next wave in (halfway to it at most).
+  else if(preset==='jetski-filmer'||preset==='jetski-angled'||preset==='drone-angled'||preset===TRICK_CAM_VIEW){if(--jetskiFilmerCrestsAge<=0){jetskiFilmerCrestsAge=10;lineupCrestsAhead(settings,lastSwellFrame,p.x,0,jetskiFilmerCrests);}for(const v of jetskiFilmerCrests)shoreDroneCrests.push(v);}
   // And the ridden wave's own crest where it hovers.
   if(preset==='shore-drone'){const column=travellingWaveColumn(p.x+SHORE_DRONE.ahead,time,rideWave);shoreDroneFront[0]=-Infinity;shoreDroneFront[1]=-Infinity;
    for(let j=0;j<=24;j++){const q=sampleTravellingWaveAt(column,j/24);if(q[1]>shoreDroneFront[1]){shoreDroneFront[1]=q[1];shoreDroneFront[0]=q[2];}}}
+  // The skate cam: his travel over the wave (along the line, and up or down the face as far as that carries him across
+  // the water: the face's own slope where he is), on the water only, so a spin, an air or a wipeout never turns it.
+  const skate=preset===SKATE_CAM_VIEW,skating=skate&&surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&!surferLab.wipeout.active&&!input.airborne?surfMotion:undefined;
+  skateWave=skate?rideWave:undefined;
+  if(skating){
+   const c=travellingWaveColumn(p.x,time,rideWave),a=sampleTravellingWaveAt(c,Math.min(1,skating.u+.03)),b=sampleTravellingWaveAt(c,Math.max(0,skating.u-.03));
+   const f=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])||1;
+   skateTravel.set(skating.velocityAlong+skating.velocityAcross*(a[0]-b[0])/f,0,skating.velocityAcross*(a[2]-b[2])/f);
+  }
   cineView=filmedView(preset);
-  gameCamera.update(preset,Object.assign(input,{ground:gameCameraGround,lineStart:settings.profile?entryZone(settings.profile,'peak').x:undefined,shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:filmerCam?film!.filmer!.lens:film?.lens,shoreCuts:!!beach,backdrop:filmerCam&&film!.toward&&beach&&filmAlignment(beach,[p.x,p.y,p.z],film!.toward)<FILMER_BACKDROP?gameCameraBackdrop.set(...film!.toward):undefined,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
+  gameCamera.update(preset,Object.assign(input,{travel:skating?skateTravel:undefined,floor:skate?skateFloor:undefined,ground:gameCameraGround,lineStart:settings.profile?entryZone(settings.profile,'peak').x:undefined,shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:filmerCam?film!.filmer!.lens:film?.lens,shoreCuts:!!beach&&!towerEye,backdrop:filmerCam&&film!.toward&&beach&&filmAlignment(beach,[p.x,p.y,p.z],film!.toward)<FILMER_BACKDROP?gameCameraBackdrop.set(...film!.toward):undefined,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined,beachZ:gameCameraBeachZ,seenGround:gameCameraGroundSeen,move,trickZoom,trickHalf:trickCam.half}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
-  camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;
-  camera.updateProjectionMatrix();camera.up.set(0,1,0);camera.lookAt(orbit.target);
+  // (The pop-up's rush and an air's lens punch open the frame by degrees: none crash-zoomed in on a trick.)
+  camera.fov=2*Math.atan(Math.tan((gameCamera.fov+((reducedMotion.matches?0:6*entryRush)+airFov)*(1-trickZoom))*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;
+  camera.updateProjectionMatrix();camera.up.copy(gameCamera.up);camera.lookAt(orbit.target); // (up: the jetski filmer's roll on the swell)
   cameraReadout.textContent=broadcasting?`Broadcast · ${broadcastDirector.label}`:GAME_CAMERA_PRESETS.find(view=>view.value===preset)!.label;
   cameraReadout.dataset.preset=preset;
   cameraReadout.dataset.distance=String(camera.position.distanceTo(orbit.target));
@@ -3757,29 +4555,80 @@ function updateAFrame(){
 }
 const reefDrawSample:ReefDrawSample={draw:0};
 // The wave sheet's inputs for this frame's rebuild (updateWave), so a column can be built again later in the frame.
-const sheet={stride:1,pocket:0,time:0,hiddenFocus:0,hiddenVisibility:0,xStart:0,xEnd:0,lipImpact:undefined as LipDeformationImpact|undefined,frame:undefined as ReturnType<typeof waveLifecycle>|undefined};
+const sheet:WaveSheetFrame={stride:1,pocket:0,time:0,hiddenFocus:0,hiddenVisibility:0,xStart:0,xEnd:0,lipImpact:undefined,frame:undefined,seaLevel:0};
+const sheetArrays={positions,foamWeights,surfaceFlow,surfaceLead,crest:crestFrame};
 /** Builds column i of the wave sheet (crest sample i, every row across the face) from this frame's inputs. */
 function buildWaveColumn(i:number){
- const {stride,pocket,time,hiddenFocus,hiddenVisibility,xStart,xEnd,lipImpact:mainLipImpact}=sheet,frameState=sheet.frame!;
- const baseX=crestSampleX(i,nx,pocket),x=mainLipImpact?refineLipSampleX(baseX,mainLipImpact):baseX;
- const waveColumn=travellingWaveColumn(x,time,settings,frameState),foamColumn=travellingFoamColumn(x,time,settings,frameState);
- // (Up the point, behind the takeoff, the wave and its foam give way to the sea: upThePoint.)
- const point=upThePoint(settings.secret?undefined:settings.profile?.id,x),seamAlong=waveSurfaceSeamAlong(x,xStart,xEnd);
- for(let j=0;j<=nu;j+=stride){
-  const u=j/nu,k=(i*(nu+1)+j)*3,p=sampleTravellingWaveAt(waveColumn,u,reefDrawSample);
-  if(mainLipImpact)deformLipSurface(p,u,mainLipImpact,p);
-  const visible=hiddenVisibility>0?1-hiddenBackwashCut(x,u,hiddenFocus,hiddenVisibility):1,visibleWaveY=p[1]*visible;
-  // (The sheet takes the sea's swell only where it blends into the sea, toward its edges: where seamBlend<1.)
-  const seamBlend=waveSurfaceSeamEdge(u)*seamAlong*point,seaY=seamBlend<1?oceanSwell(x,p[2],time)*.5+ocean.position.y:0;
-  // A heavy reef's drained forewater stays out of the edge feather (it is
-  // already level with the sea at the sheet edge), so it is drawn where a
-  // waiting paddler rests on it; the crest ends still fade it out.
-  const reefDraw=(u<1/7?-reefDrawSample.draw:0)*visible;
-  foamWeights[i*(nu+1)+j]=travellingFoamAt(foamColumn,u)*point;
-  positions[k]=p[0];positions[k+1]=(seamBlend<1?seaY+(visibleWaveY-reefDraw-seaY)*seamBlend:visibleWaveY-reefDraw)+reefDraw*seamAlong*point;positions[k+2]=p[2];
-  surfaceFlow[k]=x;surfaceFlow[k+2]=seamBlend;
+ buildWaveSheetColumn(i,nx,nu,settings,sheet,sheetArrays,reefDrawSample,hiddenBackwashCut);
+ waveColumns.record(i,positions,i*(nu+1)*3,(i*(nu+1)+nu+1)*3,3*sheet.stride);
+}
+/** Sets this frame's sheet inputs and starts the rebuild of its columns (in view, or due in turn): in the worker when it
+ * can (true; finishWaveSheet collects them), else not yet (false: updateWave builds them). */
+function beginWaveSheet(cullOffscreen:boolean,lipImpact:LipDeformationImpact|undefined,secretWave:boolean){
+ finishWaveSheet();
+ const stride=surfaceStyle.value>=2?2:1,pocket=peelPosition(waveLifecycle(time,settings).peelTime,settings);
+ // (This rebuild's inputs, kept for buildWaveColumn: a camera cut later in the frame builds what it brings into view.)
+ sheet.stride=stride;sheet.pocket=pocket;sheet.time=time;sheet.seaLevel=ocean.position.y;
+ sheet.hiddenFocus=['riding','returning','failed'].includes(hiddenPath.phase)?surfMotion?.x??hiddenPath.entrance:hiddenPath.entrance;
+ sheet.hiddenVisibility=studioWorld?0:hiddenPath.visibility; // (none while there's no secret wave: the per-vertex cut is skipped)
+ sheet.xStart=crestSampleX(0,nx,pocket);sheet.xEnd=crestSampleX(nx,nx,pocket);
+ sheet.lipImpact=secretWave?undefined:lipImpact;
+ // Column-constant wave terms (section lookup, barrel size, lip timing, foam pulse) are
+ // evaluated once per crest sample, not per vertex; output is bit-identical (bench/wave-frame.bench.ts).
+ sheet.frame=waveLifecycle(time,settings);sheet.hand=handedness;crestFrame.refZ=sheet.frame.z;crestFrame.hand=handedness;
+ if(cullOffscreen)waveViews??=[wave,aFrameMirror.copyOf(wave)!];
+ waveColumns.begin(camera,waveViews??[],time,cullOffscreen);
+ // (The main loop's rebuild only: a rebuild of every column for a scrub or a setting is built here, at once. So is
+ // the secret wave's, whose cut through its backwash lives on this thread.)
+ if(!cullOffscreen||!waveSheetHost?.ready||sheet.hiddenVisibility>0)return false;
+ const due:number[]=[];for(let i=0;i<=nx;i+=stride)if(waveColumns.due(i,stride))due.push(i);
+ return waveSheetHost.post(sheet,settings,Int32Array.from(due),geometry.index===arcadeIndex?2:1);
+}
+let sheetBoundaryCut=0,sheetPosted=0,seaInWorker=false;
+// (Dev: __breakwaterDev.waveSheet({verify:true}) builds each of the worker's frames again here and compares them, bit for bit.)
+const sheetChecks={on:false,frames:0,columns:0,seas:0,mismatches:0,first:''};
+function verifyWaveSheet(columns:Int32Array,sea?:SeaFrame){
+ const bits=(a:Float32Array)=>new Uint32Array(a.buffer,a.byteOffset,a.length),stride=sheet.stride,row=nu+1;
+ const copy={positions:Float32Array.from(positions),foamWeights:Float32Array.from(foamWeights),surfaceFlow:Float32Array.from(surfaceFlow),surfaceLead:Float32Array.from(surfaceLead)};
+ const differ=(name:string,a:Float32Array,b:Float32Array,from:number,to:number)=>{const x=bits(a),y=bits(b);for(let k=from;k<to;k++)if(x[k]!==y[k]){sheetChecks.mismatches++;sheetChecks.first||=`${name}[${k}] ${a[k]} vs ${b[k]}`;return;}};
+ for(const i of columns){
+  buildWaveSheetColumn(i,nx,nu,settings,sheet,copy,{draw:0},hiddenBackwashCut);
+  differ('position',positions,copy.positions,i*row*3,(i+1)*row*3);differ('foam',foamWeights,copy.foamWeights,i*row,(i+1)*row);
+  differ('flow',surfaceFlow,copy.surfaceFlow,i*row*3,(i+1)*row*3);differ('lead',surfaceLead,copy.surfaceLead,i*row,(i+1)*row);
+  const e=new Float32Array(6);columnExtent(positions,i*row*3,(i*row+row)*3,3*stride,e,0);differ('extent',sheetExtent.subarray(i*6,i*6+6),e,0,6);
+  sheetChecks.columns++;
  }
- waveColumns.record(i,positions,i*(nu+1)*3,(i*(nu+1)+nu+1)*3,3*stride);
+ const d=new Float32Array(surfaceDistance.length),along=new Float32Array(surfaceAlong.length);updateWaveSurfaceDistance(positions,d,nx,nu,stride,0,nx,crestFrame,along);
+ differ('distance',surfaceDistance,d,0,d.length);differ('along',surfaceAlong,along,0,along.length);
+ const n=new Float32Array(positions.length),index=geometry.index!;computeNormalsInto(positions,index.array,index.count,n);differ('normal',sheetNormals!,n,0,n.length);
+ {const f=new Float32Array(foamPositions.length);buildFoamDroplets(f,0,foamCount,foamCount,sheet.time,settings,sheet.frame!);differ('foam droplets',foamPositions,f,0,f.length);}
+ if(sea){
+  const p=oceanGeometry.attributes.position.array as Float32Array,q=oceanGeometry.attributes.normal.array as Float32Array,a=Float32Array.from(p),b=new Float32Array(q.length);
+  buildSeaSurface(a,b,oceanGeometry.index!.array,OCEAN_GRID,sea.frame,sea.time,sea.seaLevel,sea.lower,sea.xStart,sea.xEnd,settings,sea.slope);
+  differ('sea',p,a,0,a.length);differ('sea normal',q,b,0,b.length);sheetChecks.seas++;
+ }
+ sheetChecks.frames++;
+}
+/** Collects the worker's columns of this frame's sheet (beginWaveSheet), finishing it as updateWave would have: before
+ * anything reads the sheet (the barrel camera, the frame's draw). If the worker has failed, builds them here. */
+function finishWaveSheet(){
+ if(!waveSheetHost?.busy)return;
+ const waitStart=performance.now(),result=waveSheetHost.finish()!;
+ profiler.record('Wave sheet wait',performance.now()-waitStart);
+ const start=performance.now(),stride=sheet.stride;
+ if(result.ok){
+  for(const i of result.columns)waveColumns.recorded(i);foamGeometry.attributes.position.needsUpdate=true;
+  if(import.meta.env.DEV&&sheetChecks.on)verifyWaveSheet(result.columns,result.seaOk?result.sea:undefined);
+ }
+ // (It failed: the same columns again, here, from the same inputs.)
+ else{for(const i of result.columns)buildWaveColumn(i);updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,stride,0,nx,crestFrame,surfaceAlong);computeVertexNormalsFast(geometry);
+  buildFoamDroplets(foamPositions,0,foamCount,foamCount,sheet.time,settings,sheet.frame!);foamGeometry.attributes.position.needsUpdate=true;}
+ if(result.sea){if(result.seaOk){oceanGeometry.attributes.position.needsUpdate=true;oceanGeometry.attributes.normal.needsUpdate=true;}else buildSea(result.sea);}
+ const offshoreEdge=waveColumns.minZ(stride); // (columns out of view keep their last extent)
+ seaEdge=offshoreEdge; // next frame's swell train starts seaward of this
+ openOceanUniforms.ooBoundary.value=offshoreEdge-sheetBoundaryCut;nagiOceanUniforms.noBoundary.value=webOceanUniforms.eoBoundary.value=openOceanUniforms.ooBoundary.value;
+ const a=geometry.attributes;a.surfaceDistance.needsUpdate=a.surfaceAlong.needsUpdate=a.surfaceFlow.needsUpdate=a.foamWeight.needsUpdate=a.position.needsUpdate=a.normal.needsUpdate=true;
+ profiler.record('Wave shape',sheetPosted+performance.now()-start);profiler.record('Wave sheet worker',waveSheetHost.diagnostics.build);
 }
 /** Each frame before rendering: the see-through mode, and the copy sized to the frame. 'screen' needs the frame drawn into
  * a texture, as it is while Clearwater's glare runs (else it goes straight to the screen and three's pass draws it). */
@@ -3792,14 +4641,16 @@ function chooseSeeThrough(){
 }
 /** After the camera has moved this frame: builds the wave columns now in view that the rebuild left for later (a cut). */
 function catchUpWaveSheet(){
+ finishWaveSheet();
  if(!waveViews||!waveColumns.catchUp(camera,waveViews,buildWaveColumn,sheet.stride))return;
- updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,sheet.stride);
- const a=geometry.attributes;a.surfaceDistance.needsUpdate=a.surfaceFlow.needsUpdate=a.foamWeight.needsUpdate=a.position.needsUpdate=true;
+ crestFrame.refZ=sheet.frame!.z;crestFrame.hand=handedness;updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,sheet.stride,0,nx,crestFrame,surfaceAlong);
+ const a=geometry.attributes;a.surfaceDistance.needsUpdate=a.surfaceAlong.needsUpdate=a.surfaceFlow.needsUpdate=a.surfaceLead.needsUpdate=a.foamWeight.needsUpdate=a.position.needsUpdate=true;
  computeVertexNormalsFast(geometry);
 }
 function updateWave(updateRider=true,cullOffscreen=false){
  const reefVisible=hasBreakScenery(settings.profile?.id)&&reefControls.querySelector<HTMLInputElement>('#reef-visible')!.checked;
  breakEnvironment.configure(settings.profile?.id,settings.profile?.length??480,handedness,rideFinish.active?undefined:settings);
+ suckShelfVisual.configure(settings.secret||rideFinish.active?undefined:settings.profile);suckShelfVisual.root.visible=reefVisible;
  if(camera.far!==breakEnvironment.viewDistance){camera.far=breakEnvironment.viewDistance;camera.updateProjectionMatrix();}
   breakEnvironment.root.visible=reefVisible&&!(rideFinish.active&&rideFinish.id==='cloudbreak');breakEnvironment.uniforms.reefShape.value.x=reefVisible?1:0;breakEnvironment.update(time,camera.position.y,false,{x:camera.position.x*handedness,z:camera.position.z});
  const reefDescription=settings.profile?BREAK_GEOGRAPHY[settings.profile.id].description:'Choose a break to explore its seabed and coastal geography.';
@@ -3820,7 +4671,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
 
  const updateStart=performance.now();
  // The wind at the wave: the weather's, or a break's ever-present trades (trade-winds.ts surfZoneWind: Beran's).
- const wind=surfZoneWind(settings.profile?.id,weatherWind(weatherSelection,handedness)),sea=seaWind(settings.profile?.id,wind);
+ const wind=surfZoneWind(settings.profile?.id,weatherWind(weatherSelection,handedness,forecastWind)),sea=seaWind(settings.profile?.id,wind);
  clearwaterUniforms.cwChop.value=surfZoneChop(settings.profile?.id,wind);
  // The open sea's wind: a trade-wind break's trades (trade-winds.ts), or the local wind when stronger.
  openOceanWind.set(sea.wind[0]*handedness,sea.wind[1]);nagiOceanUniforms.noTrade.value=sea.trade;nagiOceanUniforms.noInside.value=sea.inside;nagiOceanUniforms.noTradeDeep.value=sea.deep;
@@ -3842,13 +4693,15 @@ function updateWave(updateRider=true,cullOffscreen=false){
  const lipImpact:LipDeformationImpact|undefined=lipHit&&lipAge>=0&&lipAge<LIP_DEFORMATION_LIFETIME?{
   center:sampleTravellingWave(lipHit.position[0],lipHit.u,time,effectsWave),normal:lipHit.normal,age:lipAge,strength:1
  }:undefined;
+ // The sheet's columns go to the worker now, built while the spray, the surfer and the HUD are worked out.
+ const postStart=performance.now(),sheetInWorker=beginWaveSheet(cullOffscreen,lipImpact,!!effectsWave.secret);sheetPosted=performance.now()-postStart;seaInWorker=sheetInWorker;
  if(!studioWorld)hiddenVisual.update(time,hiddenPath,surfMotion?.x??hiddenPath.entrance,settings,effectsWave.secret?lipImpact:undefined);else hiddenVisual.root.visible=false;
  forkVisual.water.surfaceStyle.value=surfaceStyle.value;forkVisual.water.waveClarity.value=waveClarity.value;forkVisual.water.surfaceWind.value.copy(surfaceWind.value);
  setWaterSeeThrough(forkVisual.water.material,seeThroughAmount,seeMode);
  if(!studioWorld){prepareFork();forkVisual.update(time,waveFork);}else forkVisual.root.visible=false;
- barrelSpit.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5);
+ barrelSpit.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5,spitBurst);
  barrelSpit.mesh.visible=barrelSpit.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
- crestSpray.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5);
+ crestSpray.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5,reefLook?reefFace(effectsWave.profile?.id).feather:0);
  crestSpray.mesh.visible=(byId('surface') as HTMLSelectElement).value==='water';
  chandeliers.update(time,effectsWave);
  chandeliers.mesh.visible&&=crestSpray.mesh.visible;
@@ -3860,6 +4713,11 @@ function updateWave(updateRider=true,cullOffscreen=false){
  // (V4 · LV curtain only: its mist streaming back off the crest, wherever the curtain throws.)
  crestMist.mesh.visible=lvCurtain&&!effectsWave.secret&&!performanceWave(effectsWave.profile?.id)&&(byId('surface') as HTMLSelectElement).value==='water';
  if(crestMist.mesh.visible)crestMist.update(time,effectsWave,visualWind);
+ // (V5 · Wind & light at the heavy reefs: spray torn off the lip, blown up and back over the crest in tall plumes.)
+ // (Only in an offshore or cross-shore wind: an onshore one blows no plumes back off the lip, water-v5.ts v5VeilWind.)
+ const heavyCurtain=v5Curtain(surfaceStyle.value,effectsWave.profile?.id),veilGain=(heavyCurtain?.veil??0)*v5VeilWind(wind);
+ lipVeil.mesh.visible=veilGain>0&&!effectsWave.secret&&crestSpray.mesh.visible;
+ if(lipVeil.mesh.visible){lipVeil.material.uniforms.mistGain.value=veilGain;lipVeil.update(time,effectsWave,visualWind);}
  // The explosion behind the curl: B, the impact wall, at Beran or with ?explosion=b; A, the whitewater pool's own,
  // elsewhere or with ?explosion=a (and on the secret set).
  const wallExplosion=!effectsWave.secret&&(explosionChoice==='b'||explosionChoice!=='a'&&!!raggedLip(effectsWave));
@@ -3871,6 +4729,8 @@ function updateWave(updateRider=true,cullOffscreen=false){
   sectionWhitewater.forEach((w,i)=>{const source=arms?(i===0?arms.down:arms.up):undefined;
    if(source&&source.reach>.5){w.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),wind,Math.min(1,surfaceStyle.value),enhancedWhitewater,source);w.mesh.visible=w.mesh.visible&&impactWhitewater.mesh.visible;}
    else w.mesh.visible=false;});}
+ poolClap.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),Math.min(1,surfaceStyle.value),enhancedWhitewater);
+ poolCrumble.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),Math.min(1,surfaceStyle.value),enhancedWhitewater);poolCrumble.points.visible&&=isWavePool&&(byId('surface') as HTMLSelectElement).value==='water';poolClap.points.visible&&=(byId('surface') as HTMLSelectElement).value==='water';
  // The shared impact layer covers ordinary surfing. Add the main wave's own
  // placement only when that shared layer moves onto the secret set.
  if(effectsWave.secret){
@@ -3884,21 +4744,12 @@ function updateWave(updateRider=true,cullOffscreen=false){
   impactWhitewater.mesh.visible&&=barrelAerosolLayer==='breaking';
   mainWaveExterior.mesh.visible&&=barrelAerosolLayer==='breaking';
  }
- profiler.record('Particles',performance.now()-updateStart);
+ profiler.record('Particles',performance.now()-updateStart-sheetPosted);
  const state=waveLifecycle(time,settings);
  lipState.value.set(peelPosition(state.peelTime,settings),smooth(.96,1,state.breaking));
- lineShoalCount.value=settings.secret?0:packLineShoals(waveLineSections(settings),lineShoals.value);
+ roundTubeUniform.value=roundTubeLook(settings.roundTube&&!settings.secret,!!performanceWave(settings.profile?.id)||!!bayWall(settings))?1:0;
+ if(roundTubeUniform.value)setRoundTubeWater(settings.profile?.id);
  waveTubeView.value=surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&camera.position.distanceTo(previousRider)<14?1:0;
- {// Racing sections glisten as the peel approaches (from ~90 m out), until it runs through them.
-  // (Racing sections and this wave's fastest peel surges: the three next to reach the peel.)
-  const peel=lipState.value.x;
-  if(settings.profile&&!settings.secret&&(raceStretchesFor!==settings.profile||raceStretchesVariant!==breakVariant(settings.profile))){raceStretchesFor=settings.profile;raceStretchesVariant=breakVariant(settings.profile);raceStretches=racingStretches(settings.profile);}
-  const peelQ=settings.profile?breakProgress(settings.profile,peel-6):0;let first=0;
-  if(settings.profile&&!settings.secret)while(first<raceStretches.length&&raceStretches[first].end<peelQ)first++;
-  raceSections.value.forEach((v,i)=>{const m=settings.profile&&!settings.secret?raceStretches[first+i]:undefined;if(!m||!settings.profile){v.set(0,0,0,0);return;}
-   const x0=breakPosition(settings.profile,m.start),x1=breakPosition(settings.profile,m.end);
-   v.set(x0,x1,smooth(RACE_GLISTEN_FROM,RACE_GLISTEN_FULL,-(x0-peel))*(1-smooth(x1-6,x1,peel))*smooth(.5,.9,state.breaking),0);});
- }
  // Waimea's shorebreak draining over the sand (break-pacing.ts): sand churned up its face from where it starts.
  {const sx=shoreyStartX(settings.secret?undefined:settings.profile);shoreSand.value.set(Number.isFinite(sx)?sx:0,30,Number.isFinite(sx)?1:0,0);}
  {// Waimea's Super Wedge speed pad on the face (super-wedge.ts), until ridden over.
@@ -3910,53 +4761,37 @@ function updateWave(updateRider=true,cullOffscreen=false){
  const barrel=barrelDimensions(settings,pocket);
  barrelBounds.value.set(...barrelOpticsBounds(local));
  // (V4: the face's top, the crest's height just ahead of the curl, where its water starts to fall: water.ts reefFaceTop.)
- if(lvCurtain){let top=1;for(const u of [.29,2.5/7,3/7])top=Math.max(top,sampleTravellingWave(pocket+12,u,time,settings)[1]);waveReef.reefFaceTop.value=top;}
+ if(lvCurtain||v5Curtain(surfaceStyle.value,settings.profile?.id)){let top=1;for(const u of [.29,2.5/7,3/7])top=Math.max(top,sampleTravellingWave(pocket+12,u,time,settings)[1]);waveReef.reefFaceTop.value=top;}
  setText(byId('barrel-size'),`Hollow length ${barrel.depth.toFixed(1)} m · throw ${barrel.projection.toFixed(1)} m`);
  {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
- updateSeaSurface(!paused);
+ updateSeaSurface(!paused);seaInWorker=false;
  {const lineupStart=performance.now();
   // (A bay's set at half strength: at full they hung down its face like a curtain.)
-  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;waveReef.reefLipStreaks.value=lvCurtain&&!performanceWave(settings.profile?.id)?1:0;
+  clearwaterUniforms.cwFaceLines.value=reefLook&&!settings.secret?reefFace(settings.profile?.id).lines:faceLines(settings)?bayWall(settings)?.5:1:0;
+  reefFaceUniform(clearwaterUniforms.cwReefFace.value,reefLook&&!settings.secret,settings.profile?.id,settings.height);clearwaterUniforms.cwFaceCalm.value=faceGlass(settings);waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;waveReef.reefLipStreaks.value=lvCurtain&&!performanceWave(settings.profile?.id)?1:v5Curtain(surfaceStyle.value,settings.profile?.id)?.curtain??0;
   // The beach cameras don't draw the set's waves rolling in between them and the rider (lineup-waves.ts `ahead`).
   const beachView=liveCameraView==='beach-follow'||liveCameraView==='beach-filmer'||liveCameraView==='judges-tower'||liveCameraView==='beach-zoom';
   lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld,ahead:!beachView});
   profiler.record('Lineup waves',performance.now()-lineupStart);}
- const shapeStart=performance.now();
- const stride=surfaceStyle.value>=2?2:1;
- // (This rebuild's inputs, kept for buildWaveColumn: a camera cut later in the frame builds what it brings into view.)
- sheet.stride=stride;sheet.pocket=pocket;sheet.time=time;
- sheet.hiddenFocus=['riding','returning','failed'].includes(hiddenPath.phase)?surfMotion?.x??hiddenPath.entrance:hiddenPath.entrance;
- sheet.hiddenVisibility=studioWorld?0:hiddenPath.visibility; // (none while there's no secret wave: the per-vertex cut is skipped)
- sheet.xStart=crestSampleX(0,nx,pocket);sheet.xEnd=crestSampleX(nx,nx,pocket);
- sheet.lipImpact=effectsWave.secret?undefined:lipImpact;
- // Column-constant wave terms (section lookup, barrel size, lip timing, foam pulse) are
- // evaluated once per crest sample, not per vertex; output is bit-identical (bench/wave-frame.bench.ts).
- sheet.frame=waveLifecycle(time,settings);
- if(cullOffscreen)waveViews??=[wave,aFrameMirror.copyOf(wave)!];
- waveColumns.begin(camera,waveViews??[],time,cullOffscreen);
+ // Keep the larger hidden set and its landing zone inside the protected surf area.
+ sheetBoundaryCut=hiddenVisual.root.visible?Math.abs(hiddenPath.branch?.secret?.offset??0)+150:0;
+ if(!sheetInWorker){
+ const shapeStart=performance.now(),stride=sheet.stride;
  for(let i=0;i<=nx;i+=stride)if(waveColumns.due(i,stride))buildWaveColumn(i);
  const offshoreEdge=waveColumns.minZ(stride); // (columns out of view keep their last extent)
- // Keep the larger hidden set and its landing zone inside the protected surf area.
  seaEdge=offshoreEdge; // next frame's swell train starts seaward of this
- openOceanUniforms.ooBoundary.value=offshoreEdge-(hiddenVisual.root.visible?Math.abs(hiddenPath.branch?.secret?.offset??0)+150:0);nagiOceanUniforms.noBoundary.value=webOceanUniforms.eoBoundary.value=openOceanUniforms.ooBoundary.value;
- updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,stride);
- geometry.attributes.surfaceDistance.needsUpdate=true;
+ openOceanUniforms.ooBoundary.value=offshoreEdge-sheetBoundaryCut;nagiOceanUniforms.noBoundary.value=webOceanUniforms.eoBoundary.value=openOceanUniforms.ooBoundary.value;
+ crestFrame.refZ=sheet.frame!.z;crestFrame.hand=handedness;updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,stride,0,nx,crestFrame,surfaceAlong);
+ geometry.attributes.surfaceDistance.needsUpdate=geometry.attributes.surfaceAlong.needsUpdate=true;
  geometry.attributes.surfaceFlow.needsUpdate=true;
  geometry.attributes.foamWeight.needsUpdate=true;
- profiler.record('Wave shape',performance.now()-shapeStart);
+ profiler.record('Wave shape',sheetPosted+performance.now()-shapeStart);
  const normalStart=performance.now();
  geometry.attributes.position.needsUpdate=true;computeVertexNormalsFast(geometry);
  profiler.record('Wave normals',performance.now()-normalStart);
- for(let i=0;i<foamCount;i++){
-   const x=-30+60*i/foamCount;const d=peelPosition(state.peelTime,settings)-x;
-   const active=state.breaking*smooth(0,4,d)*(1-smooth(20,27,d));
-   const p=sampleTravellingWave(x,3/7,time,settings);
-   const seed=Math.sin(i*127.1)*43758.5453;const f=seed-Math.floor(seed);
-   foamPositions[i*3]=x+Math.sin(i*7.3)*0.16;
-   foamPositions[i*3+1]=active>0.05?Math.max(0.04,p[1]-(1-f)*active*settings.height+Math.sin(time*2+i)*0.09):-2;
-   foamPositions[i*3+2]=p[2]+f*active*1.4;
  }
- foamGeometry.attributes.position.needsUpdate=true;
+ // (Built by the sheet's workers with the sheet when they build it: finishWaveSheet.)
+ if(!sheetInWorker){buildFoamDroplets(foamPositions,0,foamCount,foamCount,time,settings,state);foamGeometry.attributes.position.needsUpdate=true;}
  marker.position.set(10,oceanSwell(10,18,time)*.5+.06,18);
  if((byId('barrel-marker') as HTMLInputElement).checked){
   const x=peelPosition(state.peelTime,settings)+1;
@@ -4046,25 +4881,50 @@ function updateSeaSurface(advancing:boolean){
  const swellDt=advancing?Math.min(.1,Math.max(0,(oceanStart-swellStamp)/1000)):0;swellStamp=oceanStart;
  const swellFrame=lastSwellFrame=swellTrainFrame(swellClock.crestZ(time,settings,swellDt),settings,seaEdge,surfMotion?surferLab.position:undefined);
  swellFrame.quiet=lineupWaves.quiet; // (the lines make way where the set's waves stand up)
- {const a=sea.array as Float32Array;for(let k=0;k<a.length;k+=3)a[k+1]=oceanSwell(a[k],a[k+2],time)*.5+swellTrain(a[k],a[k+2],swellFrame);
-  // A heavy reef drains its trough below the sea sheet's level: sink the sea under it.
-  if(!rideFinish.active)lowerSeaUnderReefDraw(a,OCEAN_GRID,OCEAN_GRID,ocean.position.y,time,settings,crestX(0),crestX(nx));}
- sea.needsUpdate=true;computeVertexNormalsFast(oceanGeometry);
- // Long, low swell barely tilts the surface; steepen its lighting (not its
- // height) so the lines catch the sky and moon the way they do in real life.
- {const n=oceanGeometry.attributes.normal,a=n.array as Float32Array;for(let k=0;k<a.length;k+=3){const x=a[k]*OCEAN_SLOPE_LIGHT,z=a[k+2]*OCEAN_SLOPE_LIGHT,l=Math.hypot(x,a[k+1],z);a[k]=x/l;a[k+1]/=l;a[k+2]=z/l;}n.needsUpdate=true;}
+ // (The lines' gaps as they are now: lineupWaves.update rewrites its array later in the frame.)
+ const frame:SeaFrame={frame:{...swellFrame,quiet:swellFrame.quiet?.slice()},time,seaLevel:ocean.position.y,lower:!rideFinish.active,xStart:crestX(0),xEnd:crestX(nx),slope:OCEAN_SLOPE_LIGHT};
+ // (In the worker, after its wave sheet, when that is being built there this frame: finishWaveSheet collects it.)
+ if(!seaInWorker||!waveSheetHost?.postSea(frame))buildSea(frame);
  profiler.record('Ocean + normals',performance.now()-oceanStart);
+}
+/** The open sea's sheet for `frame`, here (buildSeaSurface). */
+function buildSea(frame:SeaFrame){
+ const sea=oceanGeometry.attributes.position,n=oceanGeometry.attributes.normal;
+ buildSeaSurface(sea.array as Float32Array,n.array as Float32Array,oceanGeometry.index!.array,OCEAN_GRID,frame.frame,frame.time,frame.seaLevel,frame.lower,frame.xStart,frame.xEnd,settings,frame.slope);
+ sea.needsUpdate=true;n.needsUpdate=true;
 }
 function togglePause(showMenu=false){frameClock.reset();paused=!paused;document.getElementById('pause')!.textContent=paused?'Resume':'Pause';if(paused&&showMenu){clearRideKeys();pauseMenu?.open();}else if(!paused)pauseMenu?.close();if(surfMotion)updateSurfer();}
 const sfxMixer=createSfxMixer();
 const sfxMixerButton=document.createElement('button');sfxMixerButton.id='sfx-mixer-open';sfxMixerButton.className='sfx-mixer-launch';sfxMixerButton.textContent='SFX mixer · individual volumes';sfxMixerButton.onclick=()=>{clearRideKeys();void sfxMixer.open();};rideControls.append(sfxMixerButton);
 if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();sfxMixerButton.remove();});
 // Fly around from the pause menu: a free camera over the break and the coast, the game held still.
-const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();}});
+// (Dev server: P / Square in Fly Around saves the view as this break's Change Location photo, taken at the frame's end.)
+let locationShot=false;
+const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();},look:{get:()=>flyLook,set:setFlyLook},photo:import.meta.env.DEV?()=>{locationShot=true;}:undefined});
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
-pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>lvCurtain?LV_WATER_ART:surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation(),
+// The hangtime badge beside the ride score: the air speed this session flies, on screen whenever the score is.
+const airSpeedBadge=createAirSpeedBadge(document.querySelector<HTMLElement>('#surf-score-hud .score-total-readout')!);airSpeedBadge.set(airMoveTimeScale());
+pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>reefLook?REEF_WATER_ART:lvCurtain?LV_WATER_ART:surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS,shown:view=>!isCarparkView(view)||!!(settings.profile&&hasCarparkView(settings.profile.id))},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation(),
  {get:()=>RIDE_PACE.speedScale,set:scale=>{setRideSpeed(scale);try{localStorage.setItem(RIDER_SPEED_STORAGE,String(scale));}catch{}},options:RIDE_SPEEDS},
- statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}),onCheat);
+ statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}),onCheat,
+ freeSurfAirSpeedChoice&&AIR_SPEED_OVERRIDE===null?{get:()=>airSpeed,set:scale=>{airSpeed=scale;setAirMoveTimeScale(scale);applySuperAirGrade(scale);airSpeedBadge.set(scale);try{localStorage.setItem(FREE_SURF_AIR_SPEED_STORAGE,String(scale));}catch{}},options:AIR_SPEED_OPTIONS}:undefined,
+ freeSurfAirSpeedChoice?{get:()=>freeSurfScores,set:on=>{freeSurfScores=on;saveFreeSurfScores(on,careerStorage);applyFreeSurfScores(on||!!wotd);}}:undefined,
+ // ROUND BARREL: the wave's shape (the sheet workers take it with the settings) and, for ARCADE's paint, the water
+ // shaders, rebuilt; kept through a reset and in the link, as the water model is.
+ {get:()=>roundBarrel,set:choice=>{
+  roundBarrel=choice;const on=choice!=='off';
+  settings.roundTube=initialSettings.roundTube=on||undefined;setRoundTubeCompiled(choice==='arcade');
+  try{localStorage.setItem(ROUND_BARREL_STORAGE,choice);}catch{}
+  const url=new URL(location.href),param=roundBarrelParam(choice);if(param)url.searchParams.set('barrel',param);else url.searchParams.delete('barrel');history.replaceState(null,'',url);
+  updateWave();
+ }},
+ // (Shown at once, to the share the filmed view's lens is in: under the pause menu the game is held, so it doesn't ease.)
+ {get:()=>filmGrain,set:on=>{filmGrain=on;saveLensEffect(trickBlurStorage,'grain',on);cineLens.grain=on?CINE_LENS.grain*cineLens.vignette/CINE_LENS.vignette:0;cineLens.grainAll=on&&isWavePool?POOL_LENS.grain:0;}},
+ {get:()=>depthOfField,set:on=>{depthOfField=on;saveLensEffect(trickBlurStorage,'dof',on);cineLens.soften=on?CINE_LENS.soften*cineLens.vignette/CINE_LENS.vignette:0;cineLens.dof=on&&isWavePool?1:0;if(!on)airLens.rest();}},
+ {get:()=>flyLook,set:setFlyLook},
+ import.meta.env.DEV?{get:()=>devStats,set:v=>{devStats=v in DEV_STAT_PRESETS?v as DevStats:'earned';try{localStorage.setItem(DEV_STATS_STORAGE,devStats);}catch{}applyRiderUpgrades();},
+  options:[{value:'earned',label:'Earned'},{value:'none',label:'None · Novice'},{value:'half',label:'Half · 18'},{value:'max',label:'Maxed · 36'}]}:undefined,
+  playerMusic);
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;
@@ -4084,7 +4944,9 @@ document.getElementById('pause')!.addEventListener('click',()=>paused?togglePaus
 window.addEventListener('keydown',e=>{if((e.target as HTMLElement).matches('input,select,button'))return;if(!e.repeat&&(e.code==='Space'||e.code==='Escape')){e.preventDefault();if(paused)togglePause();else openPauseMenu();}if(!e.repeat&&e.code==='KeyR'){e.preventDefault();if(surfMotion||isFreeSurf||isTourMode)catchNextWave();else reset();}});
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);applyGraphics();});
 const requestedCamera=new URLSearchParams(location.search).get('camera');
-cameraControl.value=requestedCamera==='open-ocean'?'open-ocean':isPlayerCameraView(requestedCamera)?requestedCamera:new URLSearchParams(location.search).get('camera')==='legacy'?'overview':new URLSearchParams(location.search).get('camera')==='planning'?'planning':new URLSearchParams(location.search).get('camera')==='coastal'?'coastal':'surf';
+// (Broadcast · TV director unless the URL asks for another: the game's default camera, the user, Oct 26 2026: "make tv
+// director the games default camera".)
+cameraControl.value=requestedCamera==='open-ocean'?'open-ocean':isPlayerCameraView(requestedCamera)?requestedCamera:new URLSearchParams(location.search).get('camera')==='legacy'?'overview':new URLSearchParams(location.search).get('camera')==='planning'?'planning':new URLSearchParams(location.search).get('camera')==='coastal'?'coastal':new URLSearchParams(location.search).get('camera')==='surf'?'surf':BROADCAST_CAMERA;
 setCamera('overview');updateWave();
 if(v4Requested||new URLSearchParams(location.search).get('surfer')==='imported')previewSurfer(true);
 if(requestedCamera==='open-ocean')setCamera('open-ocean');
@@ -4109,18 +4971,28 @@ function renderStudioFx(sample:Parameters<Parameters<typeof createReplayStudio>[
  // Scrubbing back, jumping ahead or a new ride restarts the trail.
  if(sample.time<studioTrailClock-.05||sample.time>studioTrailClock+.5||(studioTrail.length&&now.age<studioTrail[studioTrail.length-1].age))studioTrail=[];
  studioTrailClock=sample.time;
- if(!studioTrail.length||now.age-studioTrail[studioTrail.length-1].age>=1/30)studioTrail.push(now);else studioTrail[studioTrail.length-1]=now;
- if(studioTrail.length>90)studioTrail.splice(0,studioTrail.length-90);
+ if(!studioTrail.length||now.age-studioTrail[studioTrail.length-1].age>=1/60)studioTrail.push(now);else studioTrail[studioTrail.length-1]=now;
+ if(studioTrail.length>180)studioTrail.splice(0,studioTrail.length-180);
  surferLab.updateReplayWake(studioTrail,worldTime,settings,a.grounded&&b.grounded);
  if(a.air&&b.air)surferLab.updateSuperAirReplay(mix(a.air.age,b.air.age),a.air.velocity.map((v,i)=>mix(v,b.air!.velocity[i])) as [number,number,number],a.air.waveOrdinal);
  else surferLab.clearSuperAirEffects();
 }
 studio=createReplayStudio({canvas:renderer.domElement,beforeThumbnail(){clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);},onNotice:sessionNotice,onMusicActive:active=>{studioMusicActive=active;updateSoundtrack();},onScreenActive:active=>{if(active)void studioMusic?.unlock();updateSoundtrack();},
- beginPreview(){if(superAirReplay.active)endSuperAirReplay();pauseMenu?.close();studioPose??=createReplayPose(surferLab.focusSubjects);studioSaved={pose:studioPose.capture(),camera:camera.clone(),paused,settings:structuredClone(settings),handedness,visibility:surferLab.root.children.map(n=>n.visible),outfit:surferLab.outfit,weather:structuredClone(weatherSelection),sky:lighting.weatherSky.value.clone(),sun:lighting.weatherSun.value,flex:{speed:surfMotion?.speed??0,compression:surfMotion&&isDynamic(surfMotion)?surfMotion.compression:0,bank:surfMotion&&isDynamic(surfMotion)?surfMotion.bank:0,grounded:!surfMotion||!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time}};paused=true;clearRideKeys();frameClock.reset();surferLab.root.children.forEach(n=>{if(!surferLab.focusSubjects.includes(n as THREE.Group))n.visible=false;});},
- render(sample,options){if(!studioSaved||!studioPose)return;if(sample.a.pose.length!==studioSaved.pose.length)throw Error('This clip uses a different surfer rig. Select a compatible clip.');const world=sample.a.world as typeof studioWorld;studioWorld=world;surferLab.setReplayBoard(world?.settings.equipment,world?.flex,world?boardLength(world.settings.equipment,world.settings.height):undefined);if(world?.settings){Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,world.settings);if(settings.profile&&settings.waveVariant!==undefined)setBreakVariant(settings.profile,settings.waveVariant);}if(world?.handedness){handedness=world.handedness;waveWorld.scale.x=handedness;}if(world?.weather){weatherSelection=world.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;}if(world?.sky)lighting.weatherSky.value.fromArray(world.sky);if(world?.sun!==undefined)lighting.weatherSun.value=world.sun;if(world?.outfit)surferLab.outfit=world.outfit;studioPose.apply(sample.a.pose,sample.b.pose,sample.mix);applyStudioCamera(camera,sample,options);breakEnvironment.followCamera(camera);const live=time;try{time=sample.worldTime;updateWave(false);}finally{time=live;}renderStudioFx(sample,sample.worldTime);lighting.weatherTime.value=sample.worldTime;weatherClouds.update(renderer);sky.position.copy(camera.position);clearwater.prepare(sample.worldTime,camera);prepareOpenWater(sample.worldTime,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();const fog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=fog;}},
- endPreview(){if(!studioSaved)return;surferLab.clearSuperAirEffects();studioTrail=[];studioTrailClock=-Infinity;const saved=studioSaved;studioSaved=undefined;studioWorld=undefined;Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,saved.settings);handedness=saved.handedness;waveWorld.scale.x=handedness;weatherSelection=saved.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;surferLab.outfit=saved.outfit;studioPose?.apply(saved.pose);surferLab.root.children.forEach((n,i)=>n.visible=saved.visibility[i]);const aspect=camera.aspect;camera.copy(saved.camera);camera.aspect=aspect;camera.updateProjectionMatrix();paused=saved.paused;surferLab.setKit(SURFER_KIT.color,SURFER_KIT.board);surferLab.setReplayBoard(settings.equipment,saved.flex,boardLength(settings.equipment,settings.height));lighting.weatherSky.value.copy(saved.sky);lighting.weatherSun.value=saved.sun;updateWave(false);frameClock.reset();clearRideKeys();updateSoundtrack();document.getElementById('pause')!.textContent=paused?'Resume':'Pause';}
+ beginPreview(){if(superAirReplay.active)endSuperAirReplay();lensDrops.clear();resurfaceSpray.stop();clearwaterGlare.lensWater(null);pauseMenu?.close();studioPose??=createReplayPose(surferLab.focusSubjects);studioSaved={pose:studioPose.capture(),camera:camera.clone(),paused,settings:structuredClone(settings),handedness,visibility:surferLab.root.children.map(n=>n.visible),outfit:surferLab.outfit,weather:structuredClone(weatherSelection),sky:lighting.weatherSky.value.clone(),sun:lighting.weatherSun.value,flex:{speed:surfMotion?.speed??0,compression:surfMotion&&isDynamic(surfMotion)?surfMotion.compression:0,bank:surfMotion&&isDynamic(surfMotion)?surfMotion.bank:0,grounded:!surfMotion||!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time}};paused=true;clearRideKeys();frameClock.reset();surferLab.root.children.forEach(n=>{if(!surferLab.focusSubjects.includes(n as THREE.Group))n.visible=false;});},
+ render(sample,options){if(!studioSaved||!studioPose)return;if(sample.a.pose.length!==studioSaved.pose.length)throw Error('This clip uses a different surfer rig. Select a compatible clip.');const world=sample.a.world as typeof studioWorld;studioWorld=world;surferLab.setReplayBoard(world?.settings.equipment,world?.flex,world?boardLength(world.settings.equipment,world.settings.height):undefined);if(world?.settings){Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,world.settings);if(settings.profile&&settings.waveVariant!==undefined)setBreakVariant(settings.profile,settings.waveVariant);}if(world?.handedness){handedness=world.handedness;waveWorld.scale.x=handedness;}if(world?.weather){weatherSelection=world.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;}if(world?.sky)lighting.weatherSky.value.fromArray(world.sky);if(world?.sun!==undefined)lighting.weatherSun.value=world.sun;if(world?.outfit)surferLab.outfit=world.outfit;studioPose.apply(sample.a.pose,sample.b.pose,sample.mix);applyStudioCamera(camera,sample,options);breakEnvironment.followCamera(camera);const live=time;try{time=sample.worldTime;updateWave(false);}finally{time=live;}
+  // The clip's own kayakers, hurdles and animals where and as they were (a clip saved before they were recorded: none),
+  // never the live wave's.
+  wildlifeView.group.visible=false;hazardFaceMark.clear();{const wave=studioWorld?.settings??rideWaveSettings();replayWildlife.replay(readWildlifeFrame(sample.a.world),readWildlifeFrame(sample.b.world),sample.mix,(x,u)=>sampleTravellingWave(x,u,sample.worldTime,wave),sample.worldTime);}
+  // So are the crew's drone and safety ski, the channel boats and the pickups (prop-replay.ts), never the live ones
+  // frozen where they were last drawn.
+  {const props=readPropsFrame(sample.a.world),next=readPropsFrame(sample.b.world),wave=studioWorld?.settings??rideWaveSettings();
+   studioLiveProps??=liveProps.map(g=>g.visible);liveProps.forEach(g=>g.visible=false);
+   replayCrew.replay(props?.crew,next?.crew,sample.mix,sample.worldTime,sample.b.time-sample.a.time);replayBoats.replay(props?.boats,wave.profile,sample.worldTime);
+   for(const kind of MARKER_KINDS)replayMarkers[kind].replay(props?.markers?.[kind],next?.markers?.[kind],sample.mix,(x,u)=>sampleTravellingWave(x,u,sample.worldTime,wave),v=>waveWorld.localToWorld(v));}
+  renderStudioFx(sample,sample.worldTime);lighting.weatherTime.value=sample.worldTime;weatherClouds.update(renderer);sky.position.copy(camera.position);syncRainbow(performance.now(),true);clearwater.prepare(sample.worldTime,camera);prepareOpenWater(sample.worldTime,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();const fog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5,undefined,poolReplayLens());}finally{scene.fog=fog;}},
+ endPreview(){if(!studioSaved)return;surferLab.clearSuperAirEffects();studioTrail=[];studioTrailClock=-Infinity;const saved=studioSaved;studioSaved=undefined;studioWorld=undefined;wildlifeView.group.visible=true;replayWildlife.clear();replayWildlife.group.visible=false;studioLiveProps?.forEach((v,i)=>liveProps[i].visible=v);studioLiveProps=undefined;/* The pad read as it is now: OPTIONS still held from closing the editor is no fresh press to pause the ride. */try{gamepad.read(navigator.getGamepads?Array.from(navigator.getGamepads()):[],false);}catch{/* No pad access: nothing held over. */}[replayCrew.group,replayBoats.group,...Object.values(replayMarkers).map(v=>v.group)].forEach(g=>g.visible=false);Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,saved.settings);handedness=saved.handedness;waveWorld.scale.x=handedness;weatherSelection=saved.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;surferLab.outfit=saved.outfit;studioPose?.apply(saved.pose);surferLab.root.children.forEach((n,i)=>n.visible=saved.visibility[i]);const aspect=camera.aspect;camera.copy(saved.camera);camera.aspect=aspect;camera.updateProjectionMatrix();paused=saved.paused;surferLab.setKit(SURFER_KIT.color,SURFER_KIT.board);surferLab.setReplayBoard(settings.equipment,saved.flex,boardLength(settings.equipment,settings.height));lighting.weatherSky.value.copy(saved.sky);lighting.weatherSun.value=saved.sun;updateWave(false);frameClock.reset();clearRideKeys();updateSoundtrack();document.getElementById('pause')!.textContent=paused?'Resume':'Pause';}
 });
-function applySetup(next:SessionSetup){forecastSnapshot=undefined;sessionSetup=next;sessionWaveIndex=0;saveSessionSetup(next);settings.conditions=next.conditions;settings.equipment=next.board;settings.playstyle=next.style;setWeather({...weatherSelection,wind:next.conditions.wind==='cross'?'cross-left':next.conditions.wind} as WeatherSelection);if(isFreeSurf)startFreeSurfRide();else startRide(false,0,true);sessionNotice(sessionConditionsSummary(next.conditions));}
+function applySetup(next:SessionSetup){forecastSnapshot=undefined;deskConditions=true;sessionSetup=next;sessionWaveIndex=0;saveSessionSetup(next);settings.conditions=next.conditions;settings.equipment=next.board;settings.playstyle=next.style;setWeather({...weatherSelection,wind:next.conditions.wind==='cross'?'cross-left':next.conditions.wind} as WeatherSelection);if(isFreeSurf)startFreeSurfRide();else startRide(false,0,true);sessionNotice(sessionConditionsSummary(next.conditions));}
 sessionDesk=createSessionDesk({swellHeight:()=>settings.height,boardsOpen:()=>boardsOpen,getSetup:()=>sessionSetup,apply:applySetup,notice:sessionNotice,endAttempt:()=>settleAsyncWave(),judging:()=>lastJudging,locked:()=>competitionActive&&!heat.finished||!!sessionDesk?.heat,onActive(active){if(active){deskWasPaused=paused;paused=true;pauseMenu?.close();clearRideKeys();void sessionMusic?.unlock();}else{paused=deskWasPaused;frameClock.reset();}updateSoundtrack();},forecast(f){asyncWaveNumber=0;changeBreak(f.breakId,f.seed);Object.assign(settings,ridingDefaults);delete settings.conditionRecipe;delete settings.conditionKey;applySetup({...sessionSetup,conditions:normalizeSessionConditions(f.conditions)});forecastSnapshot=f;},});
 const sessionTools=document.createElement('nav');sessionTools.className='session-tools';sessionTools.setAttribute('aria-label','Session tools');sessionTools.innerHTML='<button data-session>SESSION</button><button data-capture>CAPTURE · C</button><button data-edit>EDIT</button><button data-priority>PASS · P</button><button data-next-wave aria-label="Catch next wave · L2 + R2 or R" title="Reset to catch the next wave · L2 + R2 / LT + RT · Keyboard R">NEXT WAVE · L2 + R2</button>';document.body.append(sessionTools);
 sessionTools.querySelector<HTMLButtonElement>('[data-session]')!.onclick=()=>sessionDesk?.open();sessionTools.querySelector<HTMLButtonElement>('[data-edit]')!.onclick=()=>void studio?.open();sessionTools.querySelector<HTMLButtonElement>('[data-capture]')!.onclick=()=>studio?.captureRecent();
@@ -4133,6 +5005,7 @@ const pauseNav=document.querySelector('.pause-lounge nav');
 for(const [label,action] of [['SESSION · QUIVER, CONDITIONS & SHARED SWELL',()=>sessionDesk?.open()],['EDIT · CLIPS & REPLAY STUDIO',()=>void studio?.open()]] as const){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=action;pauseNav?.append(b);}
 let profileStamp=0,raf=0;
 const statusElement=document.getElementById('status')!,profileElement=document.getElementById('frame-profile')!;
+let arcViewportBox:DOMRect|undefined,arcViewportAge=0;addEventListener('resize',()=>{arcViewportBox=undefined;});
 function frame(now:number){
  raf=requestAnimationFrame(frame);profiler.record('Frame interval',now-last);
  const impactDt=Math.min(.1,Math.max(0,(now-last)/1000));
@@ -4153,17 +5026,25 @@ function frame(now:number){
  // Snaps and blasts get a brief slow-motion accent so the move can be seen
  // and savoured, easing in fast and back out gently (off with reduced motion).
  // The reo's and snap to tail release's accent is only the impact: the drop
- // or the tail release runs at full speed.
- // A cutback is a carve: no impact accent (slow motion or jolt).
+ // or the tail release runs at full speed. No camera jolt on any of them (user, Oct 2026: "still getting shake on
+ // the snap and re-entry"): the slow motion and the snap's freeze-frame are the accent.
+ // A cutback is a carve: no impact accent.
+ // A floater's accent is its ride along the lip: it comes down at full speed.
  const reoHit=!!surfMotion&&isDynamic(surfMotion)?surfMotion.tailFlair.mode==='reo'?reoImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='release'?snapReleaseImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='closeout'?closeoutImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='cutback'?0:undefined:undefined;
  const releaseMove=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.mode==='release'&&tailFlairActive(surfMotion.tailFlair);
- const showcase=!releaseMove&&!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&isLipBlast(surfMotion.tailFlair.mode)&&(reoHit===undefined||reoHit>0)&&!reducedMotion.matches;
- snapTimeScale+=((showcase?reoHit!==undefined?REO_SHOWCASE_SCALE:SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:reoHit!==undefined?.1:.22)));
+ const floaterDown=!!surfMotion&&isDynamic(surfMotion)&&floaterComingDown(surfMotion.tailFlair);
+ const showcase=!releaseMove&&!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&isLipBlast(surfMotion.tailFlair.mode)&&(reoHit===undefined||reoHit>0)&&!floaterDown&&!reducedMotion.matches;
+ snapTimeScale+=((showcase?reoHit!==undefined?REO_SHOWCASE_SCALE:SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:reoHit!==undefined||floaterDown?.1:.22)));
  if(releaseMove&&surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.id!==hitStopId&&snapReleaseSinceHit(surfMotion.tailFlair)>=0){hitStopId=surfMotion.tailFlair.id;hitStop=reducedMotion.matches?0:HIT_STOP.time;}
  if(hitStop>0){hitStop=Math.max(0,hitStop-dt);snapTimeScale=HIT_STOP.scale;}
- reoShake=(reoHit??0)*(releaseMove?1.4:1);
- stepKayakCut(dt);eraserWipe.step(dt);
- const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale*devTimeScale*kayakCutScale;
+ stepKayakCut(dt);stepTrickCam(dt);eraserWipe.step(dt);
+ // (Full speed off the lip and into the landing, the air speed through the hang: surf-carve-time.ts airHang.)
+ const airClockHang=airMoveActive&&surfMotion&&isDynamic(surfMotion)?airHang(surfMotion.aerial.flightTime,surfMotion.aerial.remainingTime):1;
+ const airClockPeak=airMoveActive&&surfMotion&&isDynamic(surfMotion)?airPeak(surfMotion.aerial.velocity[1],surfMotion.aerial.launchVy):0;
+ const airClockLanding=airMoveActive&&surfMotion&&isDynamic(surfMotion)?airLanding(surfMotion.aerial.remainingTime):0;
+ const clockDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive,airClockHang,airClockPeak,airClockLanding)*snapTimeScale*devTimeScale*kayakCutScale;
+ // (The extreme trick cam's slow motion through the middle of a move: trick-cam.ts.)
+ const gameDt=dt>0&&trickCam.zoom>0?dt*trickCam.timeScale(clockDt/dt):clockDt;
  if(placeMode)stepPlacement(dt);
  stepBlowoutVisuals(gameDt);
  lipExtensionEligible=turnTimeEligible&&turnHeld;
@@ -4212,29 +5093,42 @@ function frame(now:number){
   const advance=surfMotion?gameDt*rate:Math.min(gameDt*rate,Math.max(0,60-time));
   if(waveCloseout.departing&&surfMotion){surfMotion.age+=advance;advanceWaveCloseout(advance);}
   else if(rideFinish.active&&surfMotion){rideFinish.step(advance);if(waveCloseout.active)waveCloseout.step(advance);}
-  else if(surfMotion&&!surfMotion.reason){if(waveCloseout.active)waveCloseout.step(advance);surfClock.advance(advance,()=>{
+  else if(surfMotion&&!surfMotion.reason){if(waveCloseout.active)waveCloseout.step(advance);surfClock.advance(advance,h=>{
    if(rideFinish.active||carvingTest&&(lineDemo?lineDemo.finished:surfMotion!.age>=9))return;
-   stepSurf(surfMotion!,carvingTest?carvingTestRail(surfMotion!.age):rideKeys.has('KeyA')?-1:rideKeys.has('KeyD')?1:labValue('surfer-rail'),SURF_STEP,surfStartTime+surfMotion!.age,settings,rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')?1:0);
-  });}
+   stepSurf(surfMotion!,carvingTest?carvingTestRail(surfMotion!.age):rideKeys.has('KeyA')?-1:rideKeys.has('KeyD')?1:labValue('surfer-rail'),h,surfStartTime+surfMotion!.age,settings,rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')?1:0);
+  // (Shorter steps while the play is slowed: a snap's slow motion and hit-stop, bullet time. The dev time scale keeps
+  // whole steps, so scripted checks step as play does.)
+  },slowedSurfStep(dt>0&&devTimeScale>0?gameDt/(dt*devTimeScale):1));}
   // A wave that simply passes the stationary rider is a calm retry state. It
   // must not enter the authored ragdoll timeline, which is reserved for a
   // caught-inside impact and real riding/aerial failures.
   const calmEntryMiss=calmTakeoffMiss(surfMotion?.takeoff);
   const animateFailure=surferLab.visual==='authored'&&surferLab.animationReady&&!calmEntryMiss;
-  if(surfMotion?.reason&&animateFailure&&!surferLab.wipeout.finished)surfMotion.age+=advance;
+  // (A failure's clock stops once he's back on his board, the wave about to end; it runs on while the hold-down's lens
+  // comes up with him.)
+  if(surfMotion?.reason&&animateFailure&&(!surferLab.wipeout.finished||holdDownLingers()))surfMotion.age+=advance;
   if(surfMotion&&surferLab.visual==='authored')time=surfStartTime+surfMotion.age;else time+=advance;
   // The resort has its own animated lagoon. Do not rebuild hidden gameplay
   // waves and spray while the broadcast camera is on the island ceremony.
   if(!(rideFinish.active&&rideFinish.id==='cloudbreak'))updateWave(false,true);
+  // E's sea lies flat round everyone on the water, so its crests can't rise through the surf over them: the surfer
+  // wherever he is, riding or waiting and paddling between waves (user, Oct 2026: "make sure that E doesnt do that
+  // between waves so the surfer doesnt sink"), heat rivals on their waves and paddlers in the lineup.
+  {const calm=webOceanUniforms.eoCalm.value,others=sessionCrowd.paddlers(contestScene.riders([]));
+   calm[0].set(surferLab.position.x*handedness,surferLab.position.z,surferLab.enabled&&surferLab.root.visible?1:0);
+   for(let k=1;k<calm.length;k++){const o=others[k-1];if(o)calm[k].set(o.x,o.z,1);else calm[k].z=0;}}
   // The water's play round rocks standing in the surf (Waimea's Rock; rock-surge.ts).
   syncRockSurges();for(const r of rockSurges)r.update(advance,time,settings,camera);
   // Board contact, its balance frame and the skeleton consume the same state.
   // Water and rider now consume the same render-frame time; no 30 Hz stepping.
+  // (Teahupoʻo's reef flat, laid inside this wave's end bowl: teahupoo-dry-reef.ts.)
+  dryReef=teahupooDryReef(settings);
   updateSurfer();
   if(!superAirReplay.waiting&&!rideFinish.active&&!waveCloseout.active&&surfMotion&&!carvingTest){
-   const failed=!!surfMotion.reason&&(!animateFailure||surferLab.wipeout.finished);
+   // (Back on his board, the wave ends: once the hold-down's lens has come up with him and held its moment.)
+   const failed=!!surfMotion.reason&&(!animateFailure||surferLab.wipeout.finished&&!holdDownLingers());
    // The wave pool: the wave runs into the far end wall, or the surfer runs out of face at a side wall: the ride is over.
-   if(wavePoolStage&&!failed&&surfMotion.takeoff?.phase==='riding'&&wavePoolStage.rideOver(waveWorld.localToWorld(poolRider.copy(surferLab.position)))){rideLog.ended('wall');surfScoring.endSection();surfScoring.finishRide();recordFinishedWave(finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged));startFreeSurfRide();}
+   if(wavePoolStage&&!failed&&surfMotion.takeoff?.phase==='riding'&&wavePoolStage.rideOver(waveWorld.localToWorld(poolRider.copy(surferLab.position)))){rideLog.ended('wall');surfScoring.endSection();surfScoring.finishRide();recordFinishedWave(waveSummary());startFreeSurfRide();}
    const settled=!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded'&&!surfScoring.awaitingRideOut;
    // A closeout ends the wave (break-profile.ts closeoutFinish): once it reaches a riding surfer
    // the wave is over; still in the tube they are swallowed, otherwise they ride it out clean.
@@ -4261,16 +5155,28 @@ function frame(now:number){
     if(verdict==='made-it'){rideLog.ended('shorey');surfScoring.awardWaveBonus(SHOREY.bonus);superWedgeHud.show('shorey');actionAudio.waimeaShorey();shoreyMade=true;}
     else if(verdict==='swallowed'){surfMotion.reason=CLOSEOUT_SWALLOWED_REASON;actionAudio.closeoutSwallowed();}
    }
-   let closeout=!shoreyMade&&settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
-    ?closeoutFinish(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),surfMotion.x,surfMotion.barrel.inside):'riding';
-   if(closeout==='swallowed'&&isDynamic(surfMotion)){surfMotion.reason=CLOSEOUT_SWALLOWED_REASON;actionAudio.closeoutSwallowed();}
+   // (Teahupoʻo's final air, landed, has flown its end bowl: the ride finishes, the bowl shutting behind it.)
+   let closeout=!shoreyMade&&settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&!surfMotion.aerial.finishAirLanded&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
+    ?closeoutFinish(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),surfMotion.x,surfMotion.barrel.inside,{heading:surfMotion.heading,u:surfMotion.u,airborne:surfMotion.aerial.phase!=='grounded'}):'riding';
+   if((closeout==='swallowed'||closeout==='caught')&&isDynamic(surfMotion)){surfMotion.reason=closeout==='caught'?CLOSEOUT_CAUGHT_REASON:CLOSEOUT_SWALLOWED_REASON;actionAudio.closeoutSwallowed();}
    else if(closeout==='over')rideLog.ended('closeout');
    // The shorebreak dumping by the beach slams the rider and throws them up the sand,
    // rather than letting them ride the whitewater in across it.
    if(closeout==='over'&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.x>=landX-SAND_SLAM_ZONE){surfMotion.reason=SAND_SLAM_REASON;actionAudio.sandSlam();closeout='riding';}
    // (A closeout air lands first.)
-   const waveEnded=shoreyMade||wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
-   if(waveEnded)beginWaveCloseout();
+   // Pulling off over the back as the wave ends (pull-off.ts): ✕ (Shift) three times fast where it's offered. Out of
+   // the tube he pulls off now; in it, he pulls out of it (banked), and pulls off the frame after, once it's scored.
+   let pulledOff=pullOffNext;pullOffNext=false;
+   if(isDynamic(surfMotion)&&!settings.secret&&!wedgeFlight&&!failed&&!pulledOff&&surfMotion.aerial.phase==='grounded'&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')&&!hiddenPath.cinematic){
+    if(pullOffLast&&time>pullOffLast.t)pullOffPace+=((surfMotion.x-pullOffLast.x)/(time-pullOffLast.t)-pullOffPace)*Math.min(1,(time-pullOffLast.t)/.4);
+    pullOffLast={x:surfMotion.x,t:time};
+    const offered=pullOffOffered(settings.profile,surfMotion.x,pullOffPace);
+    if(pullOffTaps.step(padSteering?padInput.aerial:rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'),time,offered)){if(pullOutOfTube(surfMotion.barrel))pullOffNext=true;else pulledOff=true;}
+    // (Its prompt where it's prompted, or once he's tapping: down Snapper's Superbank it's offered the whole way.)
+    pullOffHud.show(offered&&(pullOffPrompted(settings.profile,surfMotion.x,pullOffPace)||pullOffTaps.count(time)>0)&&!pulledOff&&!pullOffNext,pullOffTaps.count(time));
+   }else if(!pulledOff){pullOffLast=undefined;pullOffTaps.reset();pullOffHud.show(false,0);}
+   const waveEnded=pulledOff||shoreyMade||wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,breakFinishProgress(settings.profile)),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase,isDynamic(surfMotion)&&surfMotion.barrel.inside);
+   if(waveEnded)beginWaveCloseout(false,pulledOff);
    else if(failed&&!calmEntryMiss&&!superAirDemo&&!hiddenReplay&&settings.profile)beginWaveCloseout(true);
    else if(competitionActive){
     const action=competitionRideAction(heat,{waveEnded,failed,settled,hasFailure:!!surfMotion.reason,takeoffPhase:heatTakeoffPhase,missedEntry:calmEntryMiss});
@@ -4281,7 +5187,7 @@ function frame(now:number){
    }
   }
   if(secretInspect&&hiddenPath.phase==='riding'&&hiddenPath.remaining<25){secretInspect=false;togglePause();}
-  if(!superAirReplay.waiting&&!paused&&!rideFinish.active&&!waveCloseout.active&&(hiddenReplay&&hiddenPath.phase==='complete'&&surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||superAirDemo&&surfMotion&&(surfScoring.last?.kind==='air'||surfMotion.age>=6*(isDynamic(surfMotion)?superAirAirtimeScale(surfMotion.aerial.superAir):1))||!surfMotion&&time>=Number((byId('timeline') as HTMLInputElement).max)||surfMotion?.reason&&(!animateFailure||surferLab.wipeout.finished)||carvingTest&&surfMotion&&!surfMotion.reason&&(lineDemo?lineDemo.finished:surfMotion.age>=9)))togglePause();
+  if(!superAirReplay.waiting&&!paused&&!rideFinish.active&&!waveCloseout.active&&(hiddenReplay&&hiddenPath.phase==='complete'&&surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||superAirDemo&&surfMotion&&(surfScoring.last?.kind==='air'||surfMotion.age>=6*(isDynamic(surfMotion)?superAirAirtimeScale(surfMotion.aerial.superAir):1))||!surfMotion&&time>=Number((byId('timeline') as HTMLInputElement).max)||surfMotion?.reason&&(!animateFailure||surferLab.wipeout.finished&&!holdDownLingers())||carvingTest&&surfMotion&&!surfMotion.reason&&(lineDemo?lineDemo.finished:surfMotion.age>=9)))togglePause();
  }
  // A replay can pause on the same fixed step as touchdown. Clear the air clock
  // on contact as well as at the next frame, so no slow-motion state leaks out.
@@ -4299,10 +5205,9 @@ function frame(now:number){
   if((!povActive||flyAround.active)&&Math.abs(camera.near-near)>1e-3){camera.near=near;camera.updateProjectionMatrix();}}
  // Candid, non-perfect framing on every camera (off with reduced motion).
  if(!reducedMotion.matches&&cameraShakeOn&&!flyAround.active){shakeTime+=paused?0:dt;const [px,py,pz]=cameraShake(shakeTime);camera.rotateX(px);camera.rotateY(py);camera.rotateZ(pz);
-  // The blowout's blast rattles the lens.
-  // The reo's lip impact: a short hard jolt as the tail rips through.
-  if(reoShake>0){const k=reoShake*.016;camera.rotateX(Math.sin(shakeTime*71)*k);camera.rotateY(Math.sin(shakeTime*53+1)*k*.7);camera.rotateZ(Math.sin(shakeTime*59+2)*k*.5);}
-  if(blowoutShake>0){const k=blowoutShake*.022;camera.rotateX(Math.sin(shakeTime*61)*k);camera.rotateY(Math.sin(shakeTime*47+1)*k);camera.rotateZ(Math.sin(shakeTime*53+2)*k*.6);}}renderer.info.reset();
+  // The blowout's blast rattles the lens (as much of the picture on every camera: a zoom lens takes a smaller
+  // angle, impactShakeScale).
+  if(blowoutShake>0){const k=blowoutShake*.022*impactShakeScale(camera.fov);camera.rotateX(Math.sin(shakeTime*61)*k);camera.rotateY(Math.sin(shakeTime*47+1)*k);camera.rotateZ(Math.sin(shakeTime*53+2)*k*.6);}}renderer.info.reset();
  renderPasses.frameStart();
  updateCoastParallax();
  const natureStart=performance.now();updateNature(gameDt,impactDt); // visuals on game time (slow motion), sound on wall time
@@ -4337,10 +5242,13 @@ function frame(now:number){
 
  // Project the rendered rider after the camera update; HUD timing stays in real time.
  camera.updateMatrixWorld(true);
- const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!isLipBlast(surfMotion.tailFlair.mode); // a blast has no balance game
+ const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!isLipBlast(surfMotion.tailFlair.mode)&&surfMotion.tailFlair.mode!=='face'; // a blast has no balance game
  arcHudProjection.copy(surferLab.position);arcHudProjection.x*=handedness;if(!balanceVisible)arcHudProjection.y+=.55;
  arcHudProjection.project(camera);
- const arcViewport=renderer.domElement.getBoundingClientRect();
+ // (The canvas's box, read again only after a resize and twice a second: read every frame it forced a page layout
+ // after the frame's HUD writes, about 1 ms a frame on LOW. Nov 10 2026.)
+ if(!arcViewportBox||arcViewportAge++>=30){arcViewportBox=renderer.domElement.getBoundingClientRect();arcViewportAge=0;}
+ const arcViewport=arcViewportBox;
  const arcAnchor={x:arcViewport.left+(arcHudProjection.x+1)*arcViewport.width*.5,
   y:arcViewport.top+(1-arcHudProjection.y)*arcViewport.height*.5,
   visible:!!surfMotion&&!rideFinish.active&&!waveCloseout.carrying&&Number.isFinite(arcHudProjection.x)&&Number.isFinite(arcHudProjection.y)
@@ -4354,7 +5262,7 @@ function frame(now:number){
  }
  scoreHud.update(surfScoring,dt,!!surfMotion&&surferLab.enabled&&!waveCloseout.departing,paused||document.hidden,surferLab.wipeout.active,carvingTest||superAirDemo||hiddenReplay);
  recentWavesHud.update({visible:(minimalGameMode||competitionActive)&&!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,heat:competitionActive?heat:undefined,holdNewest:previousWaveHud.holding});
- judgingHud.update(surfScoring,dt,{visible:!!surfMotion&&surferLab.enabled&&!waveCloseout.departing&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,practice:tubePractice||carvingTest||superAirDemo||hiddenReplay||!isFreeSurf&&!competitionActive,heat:competitionActive&&!isFreeSurf,used:heat.entrants[0].waves.length,limit:heat.priority?.limit??10,best:scoringRecords.best});
+ judgingHud.update(surfScoring,dt,{visible:!!surfMotion&&surferLab.enabled&&!waveCloseout.departing&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,practice:tubePractice||carvingTest||superAirDemo||hiddenReplay||!isFreeSurf&&!competitionActive,heat:competitionActive&&!isFreeSurf,used:heat.entrants[0].waves.length,limit:heat.priority?.limit??10,best:scoringRecords.best,stack:stackBonus.lift});
  {const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,phase=m?m.aerial.phase:'grounded',wiped=surferLab.wipeout.active&&surferLab.wipeout.impact;
   // Rings where the rider comes down on the water (harder the faster he falls) and where he wipes out.
   if(m&&phase==='landing'&&(ringAirPhase==='flight'||ringAirPhase==='launch'))impactRings.add(surferLab.root.localToWorld(impactAt.copy(surferLab.position)),'landing',time,.3+Math.max(0,-m.aerial.velocity[1])/10);
@@ -4365,33 +5273,86 @@ function frame(now:number){
  const flowWipe=!!surferLab.wipeout.active&&!!surferLab.wipeout.impact;
  if(flowWipe&&!flowWipedOut){showFlow(flowmeter.wipeout());if(comboLetters.fail()>0){runHud?.call('LETTERS LOST','lost');if(!runHud&&ladderVenue)rideCall.show('LETTERS LOST','C-O-M-B-O · ONE WAVE ONLY','hazard');actionAudio.runCue('sfx:combo-lost');}}
  flowWipedOut=flowWipe;
- updateTimedRun(dt);
- {const ride=rideWaveSettings(),surface=(x:number,u:number)=>sampleTravellingWave(x,u,time,ride);wildlifeView.update(encounters,dt,surface);
-  channelBoats.sync(settings.profile);channelBoats.update(time);
+ updateTimedRun(dt);updateNominator(dt);
+ {const ride=rideWaveSettings(),surface=(x:number,u:number)=>sampleTravellingWave(x,u,time,ride);wildlifeView.update(encounters,dt,surface,time);
+  channelBoats.sync(settings.profile);channelBoats.update(time);reefTowers.sync(rideFinish.active?undefined:settings,breakEnvironment.worldZ,handedness,breakEnvironment.root.visible);
   const m=surfMotion,riding=!!m&&surferLab.enabled&&!rideFinish.active;
-  crew.update({dt,riding,ski:!!settings.profile,riderX:m?.x??0,riderU:m?.u??.2,down:!!m?.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding')},surface);
+  // The nearest hurdle or shark ahead, counted down (hazard-countdown.ts): only while the wave is being ridden.
+  hazardCounter.update(riding&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')?hazardCountdown(encounters,m.x):undefined);
+  // And on the wave face ahead of him (hazard-face-mark.ts), the same while; gone at once in a replay or flying around.
+  if(superAirReplay.active||studio?.active||flyAround.active)hazardFaceMark.clear();
+  else hazardFaceMark.update(riding&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')?faceTarget(encounters,m.x):undefined,m&&isDynamic(m)?m.x:0,surface,camera,paused?0:dt);
+  // (The close whale launches beside a rider, coming down where the camera sees it. Its splash down, within 90 m of the
+  // camera, throws water on the lens (the close one's a good spray whatever the distance): only the splash down, and only
+  // 2-4 s after it, as the water thrown up comes down on the camera (the user, Oct 24 2026: "make sure the drops only
+  // hit the lens 2-4 seconds after the splashdown").)
+  const up=riding&&!!m&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding');
+  ambientWhales.update(paused?0:dt,settings.profile?.id,up?{x:m!.x,back:x=>sampleTravellingWave(x,.72,time,ride)[2],
+   sees:p=>{lensSplash.copy(p).project(camera);return (camera.reversedDepth?lensSplash.z>0:lensSplash.z<1)&&Math.abs(lensSplash.x)<.72&&lensSplash.y<.85;}}:undefined,(at,close,size)=>{
+   if(size<1)return;const d=camera.position.distanceTo(at);if(d>=90&&!close)return;lensSplash.copy(at).project(camera);
+   lensDrops.splash(size*Math.max(close?.6:0,Math.pow(Math.max(0,1-d/90),.6)),(camera.reversedDepth?lensSplash.z>0:lensSplash.z<1)?THREE.MathUtils.clamp(lensSplash.x,-1,1):0,2+Math.random()*2);},
+   // Its song, launch and splash: the one beside you full, the humpbacks out to sea quieter the further off.
+   (sound,at,close)=>{const gain=close?1:Math.pow(Math.max(0,1-camera.position.distanceTo(at)/WHALE_HEARD),1.5);if(gain>.05)actionAudio.whaleCue(`sfx:whale-${sound}`,gain);});
+  lensDrops.update(paused?0:dt);
+  // (Refracted through the picture's last pass while any water is on the lens.)
+  clearwaterGlare.lensWater(lensDrops.on?lensDrops.texture:null,lensDrops.wet,lensDrops.sheet,lensDrops.sheetAt,lensDrops.drain);
+  // The spray coming down after a hold-down, till it's done or the wave's over (resurface-spray.ts).
+  if(surferLab.wipeout.active){resurfaceSpray.update(paused?0:dt);if(resurfaceSpray.active)resurfaceSpray.follow(resurfacePoint(resurfaceAt));}
+  else{resurfaceSpray.stop();resurfaced=false;upsetVoiced=false;}
+  // Back on his board, upset (wipeout-upset.ts): his voice as he starts shaking his head. (Its clock runs only while the
+  // hold-down's lens holds on him, so only then.)
+  if(!upsetVoiced&&surferLab.wipeoutUpsetAge>=WIPEOUT_UPSET.delay){upsetVoiced=true;actionAudio.wipeoutUpset();}
+  // The crew's voices ride along with him (the user, Nov 14 2026: "never the complete audio ... Make them ride along"):
+  // the lifeguard's ski stays by him till his line's done and he never talks over himself (surf-crew.ts); the girl on
+  // the loose ski gives chase while she talks (wildlife.ts RIDE_ALONG); each line as loud as its speaker is near him now.
+  const lifeguardTalking=actionAudio.crewTalking('lifeguard'),girlTalking=actionAudio.crewTalking('girl');
+  if(lifeguardTalking){voiceRider.copy(surferLab.position);surferLab.root.localToWorld(voiceRider);crew.group.worldToLocal(voiceRider);}
+  if(crew.update({dt,riding,ski:!!settings.profile,riderX:m?.x??0,riderU:m?.u??.2,down:!!m?.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding'),up:!!m&&!m.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding')&&!rideFinish.active,tube:!!m&&isDynamic(m)&&m.barrel.inside,hush:girlTalking,talking:lifeguardTalking,...lifeguardTalking?{riderAt:voiceRider}:{}},surface)&&!paused)actionAudio.lifeguardYell(voiceGain(crew.ski.getWorldPosition(voiceAt)));
+  else if(lifeguardTalking&&crew.group.visible&&crew.ski.visible)actionAudio.crewVoiceLevel('lifeguard',voiceGain(crew.ski.getWorldPosition(voiceAt)));
+  if(girlHolds>0&&girlCaller){
+   if(!lifeguardTalking){girlHolds=0;if(!paused&&(girlCaller.along||Math.abs(girlCaller.x-(m?.x??0))<25)&&wildlifeView.callerAt(girlCaller,voiceAt))actionAudio.bikiniGirlCall(voiceGain(voiceAt));}
+   else if(!paused&&(girlHolds+=dt)>GIRL_HOLDS)girlHolds=0;}
+  if(girlCaller?.along)girlCaller.along.talking=girlTalking||girlHolds>0;
+  if(girlTalking&&girlCaller&&wildlifeView.callerAt(girlCaller,voiceAt))actionAudio.crewVoiceLevel('girl',voiceGain(voiceAt));
   propAudioView.dt=paused?0:dt;propAudioView.active=riding&&!paused&&!document.hidden;propAudioView.drone=crew.drone;propAudioView.ski=crew.ski;propAudioView.jetskis=wildlifeView.members('jetski');propAudioView.kayaks=wildlifeView.members('kayak');propAudioView.dinghies=wildlifeView.members('dinghy');propAudioView.boats=channelBoats.boats;propAudioView.dolphins=wildlifeView.audible('dolphins');propAudioView.whales=wildlifeView.audible('whale');propAudioView.orcas=wildlifeView.audible('orca');propAudio.update(propAudioView);statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);igBoostView.update(igBoost?[igBoost]:undefined,!!igBoost,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);secretTapeView.update(secretTape?[secretTape]:undefined,!!secretTape,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),SECRET_TAPE.showAhead);}
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
  if(waveCloseout.carrying||surfMotion?.takeoff&&surfMotion.takeoff.phase!=='riding'){barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;}
  flowControls.update(flowPump,activeControlPlan==='flow'&&!!surfMotion&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!waveCloseout.departing&&!rideFinish.active&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding'),surfMotion?.speed??0,surfScoring.flowWindow?.section??'flat',surfScoring.flowWindow?.open??false,paused||document.hidden);
+ if(heldStack&&!stackWaitsForReplay()){const call=heldStack;heldStack=undefined;showStack(call);}
+ stackHud.update(dt,paused||document.hidden);
  comboHud.update(surfScoring,!waveCloseout.departing&&surferLab.enabled&&surferLab.visual==='authored'&&(!surfMotion?.takeoff||surfMotion.takeoff.phase==='riding'),paused||document.hidden);
  actionAudioControls.update();
  hiddenHud.update(hiddenPath,!!surfMotion&&surferLab.enabled,hiddenReplay);
  const islandFinish=rideFinish.active&&rideFinish.id==='cloudbreak';
  // Hide only the gameplay water for the separate, authored resort lagoon.
  // Visibility is restored in the same frame, including after renderer errors.
- const concealed=islandFinish?[sky,wave,ocean,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,hiddenVisual.root,shadowSun,light]:rideFinish.active&&finishScene.waterDiagnostics?.state==='ready'?[ocean,wave,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,hiddenVisual.root]:[];
+ const concealed=islandFinish?[sky,wave,ocean,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,lipVeil.mesh,hiddenVisual.root,shadowSun,light]:rideFinish.active&&finishScene.waterDiagnostics?.state==='ready'?[ocean,wave,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,hiddenVisual.root]:[];
  lighting.weatherTime.value=time;
+ finishWaveSheet(); // (the worker's sheet, before anything draws)
  if(sky.visible&&!islandFinish){const cloudStart=performance.now();weatherClouds.update(renderer);profiler.record('Cloud panorama submit',performance.now()-cloudStart);}
  cloudShadowFocus.copy(surferLab.position).multiply(waveWorld.scale); // (the wave's world is mirrored for a left)
  cloudShadow.update(renderer,camera.position,cloudShadowFocus,paused?0:dt);light.intensity=shadowSun.intensity=keyLight*cloudShadow.key;
- weatherRain.update(time,camera,weatherConditions.rain,weatherWind(weatherSelection),cameraControl.value==='underwater'||islandFinish);
+ weatherRain.update(time,camera,weatherConditions.rain,weatherWind(weatherSelection,1,forecastWind),cameraControl.value==='underwater'||islandFinish);
+ // (And on the water: rings, craters and their stipple, rain-surface.ts. Not seen from under it.)
+ clearwaterUniforms.cwRain.value=cameraControl.value==='underwater'?0:weatherConditions.rain*devRainOnWater;
  // Under the water (underwater.ts): looked for only where game cameras never go (the reef views, orbit, Fly Around)
  // or while a wipeout holds him under (the hold-down shot, POV's lens), close to sea level or below. Its own extinction then stands in for the view's fog.
  {const gameView=!flyAround.active&&!(surferLab.wipeout.active&&surferLab.wipeout.impact)&&(isPlayerCameraView(cameraControl.value)||['surf','planning','coastal'].includes(cameraControl.value));
   const at=!gameView&&camera.position.y<UNDERWATER.checkBelow?waterAbove(camera.position,[wave,ocean]):undefined;
-  updateUnderwater(camera,at,time,lighting.skySun.value,settings.profile?BREAK_GEOGRAPHY[settings.profile.id].fog:0x31535c,1-.85*Number(lightingPresets[lightingName].night),holdDown.active?1:0);}
+  // (Under it, the sea draws nothing over the wave's body: underwater.ts UNDER_WAVE.)
+  layWaveFootprint(!!at?.under&&wave.visible,crestX(0),crestX(nx),handedness,(x,u)=>sampleTravellingWave(x,u,time,settings));
+  updateUnderwater(camera,at,time,lighting.skySun.value,settings.profile?BREAK_GEOGRAPHY[settings.profile.id].fog:0x31535c,1-.85*Number(lightingPresets[lightingName].night),holdDown.active?1:0);
   breakEnvironment.dressSeabed(camera,underwaterUniforms.uwOn.value>.5,time);
+  // A wipeout's lens (the hold-down's, POV's) coming up out of the water, not cut away from it: water runs off the glass
+  // and the wave's spray is still coming down round him. Once a wipeout.
+  const under=underwaterUniforms.uwOn.value>.5;
+  if(lensUnder&&!under&&!resurfaced&&surferLab.wipeout.active&&camera.position.distanceToSquared(lensWas)<1){
+   resurfaced=true;lensDrops.surface();
+   // (Toward the beach: the wave's frame is the rider's root's, mirrored for a left.)
+   const p=surferLab.position;resurfacePoint(resurfaceAt);surferLab.root.localToWorld(resurfaceShore.set(p.x,0,p.z+1)).sub(surferLab.root.localToWorld(lensWas.set(p.x,0,p.z)));
+   resurfaceSpray.start(resurfaceAt,resurfaceShore);
+  }
+  lensUnder=under;lensWas.copy(camera.position);}
  // (Strikes under a storm deck, whose base is ~700 m: weather-clouds.ts.)
  lightning.update(paused?0:gameDt,camera,cameraControl.value==='underwater'||underwaterUniforms.uwOn.value>.5||islandFinish?0:lightningRate(weatherConditions.clouds,weatherConditions.rain),700,ocean.position.y,weatherFog.density,renderer.domElement.height);
  const visibility=concealed.map(o=>o.visible),savedFog=scene.fog;
@@ -4418,7 +5379,7 @@ function frame(now:number){
  temporalUpscale.engage(taaWanted&&clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active);
  catchUpWaveSheet();chooseSeeThrough();
  const depthStart=performance.now();if(!islandFinish)softParticles.renderDepth();profiler.record('Depth submit',performance.now()-depthStart);
- sky.position.copy(camera.position);
+ sky.position.copy(camera.position);syncRainbow(now);
  const renderStart=performance.now();
  try{
   if(rideFinish.active){
@@ -4427,6 +5388,7 @@ function frame(now:number){
    const finishElement=document.getElementById('ride-finish');
    if(finishElement&&waterStatus)Object.assign(finishElement.dataset,{waterRenderer:'coastal-ocean',waterLocation:rideFinish.id,waterState:waterStatus.state,waterFrames:String(waterStatus.frame??0),waterCaptures:String(waterStatus.captures??0),waterError:waterStatus.error});
   }
+  if(riderRimTick++%30===0)riderMoonRim.attach(surferLab.focusSubjects);riderMoonRim.update(riderRimColor,lighting.skySun.value,camera);
   airLensFocus.copy(surferLab.position);airLensFocus.y+=.65;surferLab.root.localToWorld(airLensFocus);
   const lensAerial=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial:undefined;
   updateAFrame();breakEnvironment.followCamera(camera);
@@ -4446,20 +5408,37 @@ function frame(now:number){
   trickBlurStrength=advanceTrickBlur(trickBlurStrength,riderLive&&surfMotion&&isDynamic(surfMotion)?trickBlurTarget({trick:surfMotion.aerial.trick,airborne:isAirborne(surfMotion.aerial),lipMove:tailFlairActive(surfMotion.tailFlair)}):0,dt);
   // The grain sits on the background only, from behind the rider (cine-lens.ts): his distance along this view.
   cineLens.focus=Math.max(1,-cineFocusPoint.copy(previousRider).applyMatrix4(camera.matrixWorldInverse).z);
-  lightning.lit(()=>clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,lensAerial?.wedge?Math.min(lensAerial.height,1.5):lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,riderLive,
+  // The wave pool's long lens (pool-lens.ts): at every camera, focused on the rider as drawn (the air lens's point).
+  const poolFocus=-cineFocusPoint.copy(airLensFocus).applyMatrix4(camera.matrixWorldInverse).z;
+  advancePoolLens(cineLens,devPoolLens??(isWavePool&&!rideFinish.active&&!devFreeCam),poolFocus,dt,filmGrain,depthOfField);
+  // V6 · Reef (reef-look.ts): its grade, and the filmed views' lens, at every camera (Fly Around keeps the grade).
+  advanceReefGrade(cineLens,reefLook&&!devFreeCam,dt);flyLens.grade=cineLens.grade;
+  // (Depth Of Field off: no big-air focus pull and no long-lens blur, the air haze kept. Fly Around films through its own
+  // lens: FILM, a long lens on the rider at least, a big air's focus pull held; CLEAR, no lens blur, haze or trick blur.)
+  const flying=flyAround.active,flyFilm=flying&&flyLook==='film',lensDof=flying?flyFilm:depthOfField;
+  lightning.lit(()=>clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,!lensDof?0:lensAerial?.wedge?Math.min(lensAerial.height,1.5):lensAerial?.height??0,lensDof?lensAerial?.phase??'grounded':'grounded',airLensFocus,riderLive&&(!flying||flyFilm),
    // (A Super Wedge flight keeps the bay and the Rock sharp: they are the show, so no big-air lens or haze.)
-   (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture,advanceCineLens(cineLens,devCine??(cineView&&!!surfMotion&&!rideFinish.active&&!devFreeCam),dt)));
+   (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,flyFilm?Math.max(beachLensBlur,FLY_LOOK.blur):lensDof?beachLensBlur:0),flying&&!flyFilm?0:trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture,
+   // (Fly Around's FILM at the wave pool takes its long lens too, CLEAR none.)
+   flying?(flyAroundLens(flyLens,flyLook,cineLens.focus),isWavePool&&flyFilm?holdPoolLens(flyLens,poolFocus):holdPoolLens(flyLens,poolFocus,false,false)):advanceCineLens(cineLens,devCine??((cineView||reefLook)&&!!surfMotion&&!rideFinish.active&&!devFreeCam),dt,filmGrain,depthOfField)));
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});
   // The wipeout's last frame, held as the eraser wipe's still while the next wave goes in under it.
   if(wipeHoldPending){wipeHoldPending=false;if(waveCloseout.wipe&&waveCloseout.phase==='out'){eraserWipe.hold(renderer.domElement);waveCloseout.wipeCovered();}}
   if(moveRecorder&&surfMotion&&isDynamic(surfMotion)&&!paused){const m=surfMotion,f=m.tailFlair,b=surferLab.reoBoard;
-   moveRecorder.capture(performance.now()/1000,{age:+m.age.toFixed(3),u:+m.u.toFixed(4),heading:+m.heading.toFixed(3),course:+m.course.toFixed(3),speed:+m.speed.toFixed(2),bank:+m.bank.toFixed(3),
+   moveRecorder.capture(performance.now()/1000,{age:+m.age.toFixed(3),cutClip:f.mode==='cutback'?+cutbackClip(f).time.toFixed(3):null,u:+m.u.toFixed(4),heading:+m.heading.toFixed(3),course:+m.course.toFixed(3),speed:+m.speed.toFixed(2),bank:+m.bank.toFixed(3),
     rail:+m.pressure.toFixed(2),across:+m.velocityAcross.toFixed(2),mode:f.mode??null,phase:f.phase,time:+f.time.toFixed(3),extra:+(f.extra??0).toFixed(3),weight:+f.weight.toFixed(3),
     backside:!!m.backside,clip:surferLab.clipName??null,gapTail:b?+b.tail.toFixed(3):null,gapCentre:b?+b.centre.toFixed(3):null,gapNose:b?+b.nose.toFixed(3):null,frameWeight:b?+b.weight.toFixed(2):null,
     hand:handedness,brk:settings.profile?.id??null,
     // The move buttons' holds and the hold gauges' grades, to see a "the gauge didn't show" report in the frames.
-    square:m.square?1:0,squareHeld:+(m.squareHeld??0).toFixed(3),reentryArmed:m.reentryArmed?1:0,release:f.release??null,held:+(f.held??0).toFixed(3),letGo:f.letGo?1:0,timing:f.timing??null,
-    gauge:document.getElementById('hold-gauge')?.hidden===false?1:0,plan:activeControlPlan},tailFlairActive(f)?f.mode??'flair':undefined);}
+    square:m.square?1:0,squareHeld:+(m.squareHeld??0).toFixed(3),reentryArmed:m.reentryArmed?1:0,release:f.release??null,held:+(f.held??0).toFixed(3),letGo:f.letGo?1:0,timing:f.timing??null,lipAt:f.lipAt===undefined?null:+f.lipAt.toFixed(2),out:f.out===undefined?null:+f.out.toFixed(2),
+    gauge:document.getElementById('hold-gauge')?.hidden===false?1:0,plan:activeControlPlan,
+    // Airs too (the user, Oct 25: an air landed through the lip called a wipeout): where along the wave, how far ahead of
+    // the curl (m, + down the line), the flight and how it ended (debug/recordings/*-air).
+    x:+m.x.toFixed(2),curl:+(m.x-peelPosition(waveLifecycle(surfStartTime+m.age,settings).peelTime,settings)).toFixed(2),
+    air:m.aerial.phase,airFail:m.aerial.failure||null,flight:+m.aerial.flightTime.toFixed(3),airY:+m.aerial.position[1].toFixed(2),
+    airVy:+m.aerial.velocity[1].toFixed(2),lipU:m.aerial.lipU===null?null:+m.aerial.lipU.toFixed(3),reason:m.reason||null},
+    // (Ended by the ride ending too: a wipeout stays airborne, and the take is sent once it stops.)
+    tailFlairActive(f)?f.mode??'flair':m.aerial.phase!=='grounded'&&!m.reason?'air':undefined);}
  }finally{concealed.forEach((o,i)=>o.visible=visibility[i]);scene.fog=savedFog;if(povActive)surferLab.setFirstPerson(false);}
  if(inspectCloseoutAt&&waveCloseout.carrying&&waveCloseout.age>=inspectCloseoutAt){inspectCloseoutAt=0;if(!paused)togglePause();}
  const closeoutDiagnostic=document.getElementById('closeout-inspector-status');
@@ -4487,10 +5466,14 @@ function frame(now:number){
  if(heat.finished&&competitionActive&&lastHeatEvidence!==String(heat.seed)){lastHeatEvidence=String(heat.seed);recordTapeHeat();}
  if(!paused&&surfMotion&&surferLab.animationReady&&!rideFinish.active&&!waveCloseout.active){
   sessionTapeClock+=gameDt;
-  if(sessionTapeClock-sessionTapeStamp>=1/30){sessionTapeStamp=sessionTapeClock;studioPose??=createReplayPose(surferLab.focusSubjects);const focus=surferLab.position.clone();surferLab.root.localToWorld(focus);studio?.record({time:sessionTapeClock,worldTime:time,pose:studioPose.capture(),target:focus.toArray() as [number,number,number],heading:handedness<0?Math.PI-surfMotion.heading:surfMotion.heading,waterLevel:0,world:{fx:studioFx(surfMotion),settings:structuredClone(rideWaveSettings()),handedness,outfit:surferLab.outfit,weather:weatherSelection,sky:lighting.weatherSky.value.toArray(),sun:lighting.weatherSun.value,flex:{speed:surfMotion.speed,compression:isDynamic(surfMotion)?surfMotion.compression:0,bank:isDynamic(surfMotion)?surfMotion.bank:0,grounded:!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time},lipHit:isDynamic(surfMotion)?surfMotion.aerial.lipCrossing:undefined}});}
+  // (60 a second, as live: at 30 fast tricks replayed with half their frames; user, Oct 2026.)
+  if(sessionTapeClock-sessionTapeStamp>=1/60){sessionTapeStamp=sessionTapeClock;studioPose??=createReplayPose(surferLab.focusSubjects);const focus=surferLab.position.clone();surferLab.root.localToWorld(focus);studio?.record({time:sessionTapeClock,worldTime:time,pose:studioPose.capture(),target:focus.toArray() as [number,number,number],heading:handedness<0?Math.PI-surfMotion.heading:surfMotion.heading,waterLevel:0,world:{fx:studioFx(surfMotion),settings:structuredClone(rideWaveSettings()),handedness,outfit:surferLab.outfit,weather:weatherSelection,sky:lighting.weatherSky.value.toArray(),sun:lighting.weatherSun.value,flex:{speed:surfMotion.speed,compression:isDynamic(surfMotion)?surfMotion.compression:0,bank:isDynamic(surfMotion)?surfMotion.bank:0,grounded:!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time},lipHit:isDynamic(surfMotion)?surfMotion.aerial.lipCrossing:undefined,wildlife:wildlifeView.frame(),props:propsFrame(crew.frame(),channelBoats.frame(),{letters:lettersView?.frame(),stats:statPickupsView.frame(),ig:igBoostView.frame(),tape:secretTapeView.frame()})}});}
   if(surfMotion.reason&&lastFailHighlight!==tubeRunId){lastFailHighlight=tubeRunId;studio?.highlight({kind:'wipeout',id:`${tubeRunId}:fail`,label:surfMotion.reason,eligible:!tubePractice});}
   const combo=surfScoring.combo.best;if(combo&&combo.points>=2500&&combo.points>lastComboHighlight){lastComboHighlight=combo.points;studio?.highlight({kind:'combo',id:`${tubeRunId}:combo:${combo.points}`,label:`${combo.points.toLocaleString()} point combo`,eligible:eligibleSession()});}
  }
+ if(locationShot){locationShot=false;const id=isWavePool?'wave-pool':settings.profile?.id;
+  if(id){const name=id==='wave-pool'?'WAVE POOL':BREAK_NAMES[id].split(' · ')[0].toUpperCase();
+   void saveLocationPhoto(id,grabLocationPhoto(renderer.domElement)).then(()=>flyAround.notice(`SAVED · ${name} PHOTO`),(e:Error)=>flyAround.notice(`NOT SAVED · ${e.message}`.toUpperCase()));}}
  profiler.record('Color submit',performance.now()-renderStart);renderPasses.frameEnd(now);
  if(!paused&&!document.hidden&&graphics.frame(now,performance.now()-now))applyGraphics();
  setText(statusElement,`${paused?'Paused':'Running'} · ${time.toFixed(1)} s · shoreward ${waveLifecycle(time,settings).z.toFixed(1)} m`);
@@ -4520,7 +5503,7 @@ if((document as Document&{prerendering?:boolean}).prerendering){
 if(import.meta.hot)import.meta.hot.dispose(()=>{shadowSun.dispose();environment?.dispose();skyBaker?.dispose();});
 if(import.meta.hot)import.meta.hot.dispose(()=>barrelHeartbeat.dispose());
 if(import.meta.hot)import.meta.hot.dispose(()=>{scoreHud.dispose();judgingHud.dispose();flowHud.dispose();landingImpact.dispose();});
-if(import.meta.hot)import.meta.hot.dispose(()=>comboHud.dispose());
+if(import.meta.hot)import.meta.hot.dispose(()=>{comboHud.dispose();stackHud.dispose();});
 if(import.meta.hot)import.meta.hot.dispose(()=>{slowMoHud.remove();cancelAnimationFrame(raf);document.removeEventListener('visibilitychange',resetFrameClock);window.removeEventListener('keydown',onRideKeyDown);window.removeEventListener('keyup',onRideKeyUp);window.removeEventListener('blur',clearRideKeys);document.removeEventListener('visibilitychange',clearRideKeys);window.removeEventListener('pointerdown',unlockBarrelAudio);window.removeEventListener('keydown',unlockBarrelAudio);barrelAudio.dispose();barrelHud.remove();barrelEdges.remove();impactWhitewater.dispose();mainWaveExterior.dispose();boostHud.remove();boostEdges.remove();arcadeCrest.dispose();surferLab.dispose();airLens.dispose();weatherRain.dispose();softParticles.dispose();orbit.dispose();renderer.dispose();});
 
 if(import.meta.hot)import.meta.hot.dispose(()=>breakEnvironment.dispose());

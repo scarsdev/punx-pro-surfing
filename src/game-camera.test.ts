@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,PerspectiveCamera,Vector3} from 'three';
-import {FILMED_NEAR,GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SET_JETSKI,filmedNear,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,handheldSway,isGameCameraPreset,isPlayerCameraView,shoreDroneClimb,type GameCameraInput} from './game-camera';
+import {CARPARK,FILMED_NEAR,GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SET_JETSKI,filmedNear,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,keepsShotThroughTube,handheldSway,isGameCameraPreset,isPlayerCameraView,shoreDroneClimb,type GameCameraInput} from './game-camera';
 import {POV_CAMERA} from './pov-camera';
 
 function input(h=1,aspect=16/9):GameCameraInput{
@@ -12,7 +12,7 @@ function visible(rig:GameCameraRig,i:GameCameraInput,points:Vector3[]){
  for(const p of points){const q=p.clone();q.x*=i.handedness;q.project(c);assert.ok(Math.abs(q.x)<.98&&Math.abs(q.y)<.98&&q.z>-1&&q.z<1,JSON.stringify({q,position:rig.position,target:rig.target}));}
 }
 test('ten distinct selectable views mirror across left and right breaks',()=>{
- assert.equal(GAME_CAMERA_PRESETS.length,16); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer, Down the line, Jetski on the wave ahead, then the broadcast's Judges' tower, Beach zoom and Drone into the barrel (Oct 2026)
+ assert.equal(GAME_CAMERA_PRESETS.length,22); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer, Down the line, Jetski on the wave ahead, then the broadcast's Judges' tower, Beach zoom and Drone into the barrel (Oct 2026), the Jetski filmer and Jetski angled (Oct 21), and Angourie's Carpark and Drone angled (Oct 24), and the Extreme trick cam (Nov 3), and the Skate cam (Nov 10)
  assert(!isGameCameraPreset('invalid'));
  const positions=new Set<string>();
  for(const {value} of GAME_CAMERA_PRESETS){
@@ -20,7 +20,7 @@ test('ten distinct selectable views mirror across left and right breaks',()=>{
   assert.equal(a.position.x,-b.position.x);assert.equal(a.position.y,b.position.y);assert.equal(a.position.z,b.position.z);
   assert.equal(a.target.x,-b.target.x);assert.equal(a.fov,b.fov);positions.add(a.position.toArray().join(','));
  }
- assert.equal(positions.size,14); // (the jetski on the wave ahead adds its own spot, Oct 13; the judges' tower and the drone into the barrel theirs, the beach zoom shares the filmer's)
+ assert.equal(positions.size,18); // (the Skate cam its own, Nov 10; the Extreme trick cam rides Jetski angled's spot between moves; the jetski on the wave ahead adds its own spot, Oct 13; the judges' tower and the drone into the barrel theirs, the beach zoom shares the filmer's; the jetski filmer, jetski angled and drone angled theirs; the Carpark stands where it is given, here the filmer's)
 });
 test('Down the line: a low drone close behind the rider looking on down the line, the wall running away in frame',()=>{
  // (The user, Oct 2026, flying the camera to it: "see right down the line and also see the barrel ... focused on the surfer".)
@@ -67,7 +67,10 @@ test('high airs remain framed while jetski stays on the ocean and beach camera s
   // The tripods (beach, beach filmer, paddling out) stay put and zoom; they do not rise with the air.
   // The jetskis stay on the water too (the shoulder jetski joined them, Oct 2026).
   // (The judges' tower and the beach zoom are tripods on the beach too: broadcast-director.ts.)
-  if(filmsFromWater(value)||value==='beach-follow'||value==='beach-filmer'||value==='judges-tower'||value==='beach-zoom'||value==='paddle-out')assert.deepEqual(r.position,original);
+  // (Jetski angled too: on the water, filmed through the barrel camera in a tube, as the beach filmer it copies.)
+  // (The Carpark too: a tripod up on the land.)
+  // (The extreme trick cam too: Jetski angled's ski, zooming in on the air.)
+  if(filmsFromWater(value)||value==='jetski-angled'||value==='trick-cam'||value==='drone-angled'||value==='beach-follow'||value==='beach-filmer'||value==='judges-tower'||value==='beach-zoom'||value==='carpark'||value==='paddle-out')assert.deepEqual(r.position,original);
   else if(value==='shore-drone')assert(r.position.y<4,'stays low over the shoreline; zooms instead');
   else if(value==='line-follow')assert(r.position.y<10,'Down the line stays low out in front of the wave; zooms instead');
   else assert(r.position.y>i.rider.y);
@@ -89,7 +92,7 @@ test('beach camera is a filmer on foot: stands while the surfer is near, walks a
 test('moving follow views translate immediately instead of losing fast waves',()=>{
  // Fixed tripods (beach, beach filmer, paddling out) deliberately do not travel with the wave.
  // The shoreline drone keeps to the shoreline, so it only follows the along-shore part.
- for(const {value} of GAME_CAMERA_PRESETS.filter(p=>!['beach-follow','beach-filmer','judges-tower','beach-zoom','paddle-out','shore-drone'].includes(p.value))){
+ for(const {value} of GAME_CAMERA_PRESETS.filter(p=>!['beach-follow','beach-filmer','judges-tower','beach-zoom','carpark','paddle-out','shore-drone'].includes(p.value))){
   const i=input(-1),r=new GameCameraRig();r.update(value,i,0);const initial=r.position.clone();
   for(const p of [i.rider,i.crest,i.ahead,i.shoulder])p.add(new Vector3(20,0,15));
   r.update(value,i,1/60);assert(r.position.distanceTo(initial.add(new Vector3(-20,0,15)))<1e-8);
@@ -181,7 +184,29 @@ test('beach camera sways like a handheld shot, gently and at any zoom; other vie
   const d=r.aim.distanceTo(r.target);assert(d<=half()*.075,'surfer stays near centre frame');moved=Math.max(moved,d/half());}
  assert(moved>.01,'the aim does move');
  // (The beach filmer is handheld too.)
- for(const {value} of GAME_CAMERA_PRESETS)if(!['beach-follow','beach-filmer','judges-tower','beach-zoom'].includes(value)){const c=new GameCameraRig();c.update(value,input(),0);assert.deepEqual(c.aim,c.target);}
+ for(const {value} of GAME_CAMERA_PRESETS)if(!['beach-follow','beach-filmer','judges-tower','beach-zoom','carpark'].includes(value)){const c=new GameCameraRig();c.update(value,input(),0);assert.deepEqual(c.aim,c.target);}
+});
+test('Carpark: a tripod up on the land through a long lens, zooming in on each move and back out a little between',()=>{
+ // The user, Oct 24: "a carpark view that zooms in from a telephoto 600m lens when the surfer does a move and zooms out a
+ // little between moves".
+ for(const h of [-1,1]){
+  const i={...input(h),shore:new Vector3(-200,32,420)},r=new GameCameraRig();r.update('carpark',i,0);
+  const spot=r.position.clone(),between=r.fov;
+  assert.ok(between<8,`a long lens on the lineup: ${between} deg`);
+  // (Smoothly: it eases in from rest rather than jumping, the user: "have the zoom in and out smoothened".)
+  const steps:number[]=[];
+  i.move=true;for(let n=0;n<90;n++){i.time+=1/60;const was=r.fov;r.update('carpark',i,1/60);steps.push(was-r.fov);}
+  assert.ok(steps[0]<Math.max(...steps)*.25,`eases in: ${steps[0]} then up to ${Math.max(...steps)} a frame`);
+  const tight=r.fov;assert.ok(Math.abs(tight/between-CARPARK.tight)<.03,`in on the move: ${tight} of ${between}`);
+  i.move=false;for(let n=0;n<30;n++){i.time+=1/60;r.update('carpark',i,1/60);}
+  assert.ok(Math.abs(r.fov-tight)<tight*.03,'held a moment after it');
+  for(let n=0;n<240;n++){i.time+=1/60;r.update('carpark',i,1/60);}
+  assert.ok(Math.abs(r.fov-between)<between*.03,'then back out a little');
+  assert.deepEqual(r.position,spot,'it never moves');
+  visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
+  // Paused, the zoom holds.
+  i.move=true;r.update('carpark',i,0,true);assert.ok(Math.abs(r.fov-between)<between*.03);
+ }
 });
 test('in a bottom turn the follow lens swings its aim up toward the lip; the camera itself stays put',()=>{
  for(const preset of ['follow-close','follow-medium'] as const){
@@ -317,4 +342,9 @@ test('filmed views draw from further out, so the far coast resolves, but never c
  }
  // A wide, low shot keeps a short near plane.
  assert.ok(at(1.8,new Vector3(0,1,-40),48).near<3);
+});
+test("the judges' tower keeps its shot through the tube, as the jetskis do; the other views hand it to the barrel camera",()=>{
+ for(const v of ['judges-tower','jetski','shoulder-jetski','set-jetski'])assert.ok(keepsShotThroughTube(v),v);
+ for(const v of ['beach-filmer','beach-follow','follow-medium','line-follow','barrel-drone'])assert.ok(!keepsShotThroughTube(v),v);
+ assert.ok(!filmsFromWater('judges-tower'),'it films from the reef tower, not the water');
 });

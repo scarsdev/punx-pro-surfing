@@ -117,31 +117,231 @@ body #surf-score-hud .trick-next strong{color:#fff;font:italic 800 14px/1.1 syst
 body #surf-score-hud .trick-next b{color:var(--hud-accent);text-shadow:var(--hud-shadow);-webkit-text-stroke:0}
 
 /* ── Combo chain: Shredders-style stacked trick list ───────────────────────
-   One slanted bar per move, newest at the bottom, older ones fading. Sits right
-   of the rider, low, instead of spelling "A + B + C" across the bottom centre. */
-body #surf-combo-chain{left:calc(50% + min(11vw,190px));right:auto;bottom:max(210px,29vh);width:min(360px,34vw);transform:perspective(900px) rotateY(-14deg) rotateZ(-2deg);transform-origin:0 100%;text-align:left}
-body #surf-combo-chain .combo-chain-caption{display:block;margin:0 0 6px;padding:0;background:none;border:0;box-shadow:none;color:var(--hud-accent);font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em;text-shadow:var(--hud-shadow)}
+   One slanted bar per move, newest at the bottom, older ones fading. Sits at the
+   right edge of the screen, low, instead of spelling "A + B + C" across the bottom
+   centre; just right of the rider it hid their bottom turns (the user, Oct 26 2026:
+   "lets move the HUD moves itemisation further to the rhs of screen as atm i often
+   cant see the surfer bottom turning"), and bigger there ("scored hud need to be
+   bigger theyre too small now"), as wide as its longest move ("make the hud scores
+   wide enough to fit the move texts as some dont fit atm"): a super air's string of
+   tricks, too long even then, wraps onto a second line in its bar. */
+body #surf-combo-chain{left:auto;right:calc(max(28px,env(safe-area-inset-right)) + 34px);bottom:max(210px,29vh);width:max-content;min-width:min(300px,26vw);max-width:min(640px,48vw);transform:perspective(900px) rotateY(-14deg);transform-origin:100% 100%;text-align:left}
+body #surf-combo-chain .combo-chain-caption{display:block;text-align:left;margin:0 0 13px 18px;padding:0;background:none;border:0;box-shadow:none;color:var(--hud-accent);font:800 14px/1 system-ui,sans-serif;letter-spacing:.14em;text-shadow:var(--hud-shadow)}
+/* On the arc too, a place above the top bar (surf-combo-hud.ts --cap-a). */
+body #surf-combo-chain .combo-chain-caption{width:fit-content;margin-right:auto;transform:none;transform-origin:0 50%;rotate:calc(var(--cap-a,0)*var(--arc-turn));translate:calc(var(--cap-a,0)*var(--cap-a,0)*var(--arc-bow)) 0}
 body #surf-combo-chain .combo-chain-caption::after,body #surf-combo-chain .combo-chain-moves::before,body #surf-combo-chain .combo-chain-moves::after{content:none}
-body #surf-combo-chain .combo-chain-moves{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-height:0;padding:0;filter:none;perspective:none}
-body #surf-combo-chain .combo-link-entry{--bar:var(--hud-accent);display:flex;align-items:center;justify-content:center;gap:6px;padding:5px 22px 6px;transform:none;background:var(--bar);
- clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+/* Each bar its own move's width, lined up on their left ends (the user, Oct 26 2026: "might look better if theyre left
+   aligned not right-aligned"), sized and faded by its age (surf-combo-hud.ts COMBO_AGE: --k, --fade): the newest hits
+   full size, older ones shrink and fade, making room. */
+body #surf-combo-chain .combo-chain-moves{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:0;padding:0;filter:none;perspective:none}
+body #surf-combo-chain .combo-link-entry{--bar:var(--hud-accent);min-width:0;max-width:100%;display:flex;align-items:center;justify-content:center;gap:calc(8px*var(--k,1));padding:calc(7px*var(--k,1)) calc(26px*var(--k,1)) calc(8px*var(--k,1));opacity:var(--fade,1);transform:none;
+ position:relative;isolation:isolate;background:none;clip-path:none}
+/* The bar itself, drawn behind the move (so a glow can stand outside its slanted edges): --bar paints it, --bar-shape
+   cuts it. */
+body #surf-combo-chain .combo-link-entry::before{content:'';display:block;position:absolute;z-index:-1;left:0;top:0;right:0;bottom:0;width:auto;height:auto;aspect-ratio:auto;
+ border:0;border-radius:0;box-shadow:none;opacity:1;transform:none;animation:none;background:var(--bar);clip-path:var(--bar-shape,polygon(13px 0,100% 0,calc(100% - 13px) 100%,0 100%))}
+/* The bars fan out along an arc, the flow meter's mirrored: their left ends on the right side of a circle whose middle is
+   the middle of the shown stack, each bar turned along its radius from there (surf-combo-hud.ts --a: places above the
+   middle). */
+body #surf-combo-chain{--arc-turn:-3deg;--arc-bow:-9px}
+body #surf-combo-chain .combo-link-entry{transform-origin:0 50%;rotate:calc(var(--a,0)*var(--arc-turn));translate:calc(var(--a,0)*var(--a,0)*var(--arc-bow)) 0;transition:rotate .35s cubic-bezier(.2,.8,.2,1),translate .35s cubic-bezier(.2,.8,.2,1)}
+:where(html.motion-reduced) body #surf-combo-chain .combo-link-entry{transition:none}
 body #surf-combo-chain .combo-link-entry:nth-last-child(n+6){display:none}
-body #surf-combo-chain .combo-link-entry:nth-last-child(n+3){opacity:.55}
-body #surf-combo-chain .combo-link-entry::before,body #surf-combo-chain .combo-link-word-wrap::before,body #surf-combo-chain .combo-link-name::after,
+body #surf-combo-chain .combo-link-word-wrap::before,body #surf-combo-chain .combo-link-name::after,
 body #surf-combo-chain .combo-link-plus,body #surf-combo-chain .combo-burst,body #surf-combo-chain .combo-merge-ghost{display:none}
-body #surf-combo-chain .combo-link-word-wrap{padding:0;color:var(--hud-ink)}
-body #surf-combo-chain .combo-link-name{max-width:none;font:italic 900 17px/1.1 system-ui,sans-serif;letter-spacing:.02em;color:var(--hud-ink);-webkit-text-stroke:0;text-shadow:none}
+body #surf-combo-chain .combo-link-word-wrap{display:flex;align-items:center;gap:calc(8px*var(--k,1));padding:0;color:var(--hud-ink)}
+body #surf-combo-chain .combo-link-name{transform:none;max-width:100%;white-space:normal;overflow-wrap:normal;text-wrap:balance;text-align:center;font:italic 900 calc(23px*var(--k,1))/1.1 system-ui,sans-serif;letter-spacing:.02em;color:var(--hud-ink);-webkit-text-stroke:0;text-shadow:none}
 body #surf-combo-chain .combo-link-exponent{top:-.45em;color:var(--hud-ink);font:900 .6em/0 system-ui,sans-serif;-webkit-text-stroke:0;text-shadow:none}
-body #surf-combo-chain .combo-link-stack{position:static;order:-1;padding:2px 6px;background:var(--hud-ink);color:var(--hud-accent);border:0;box-shadow:none;transform:none;font:900 10px/1.2 system-ui,sans-serif;text-shadow:none}
+body #surf-combo-chain .combo-link-stack{position:static;order:-1;padding:2px 6px;background:var(--hud-ink);color:var(--hud-accent);border:0;box-shadow:none;transform:none;font:900 calc(13px*var(--k,1))/1.2 system-ui,sans-serif;text-shadow:none}
 body #surf-combo-chain[data-phase=banked]{--hud-accent:#9cf1b0}
 body #surf-combo-chain[data-phase=broken]{--hud-accent:#ff3d6e}
-body #surf-combo-chain[data-phase=broken] .combo-link-name{color:#fff}
+body #surf-combo-chain[data-phase=broken] .combo-link-name{color:#fff;text-shadow:none}
 body #surf-combo-chain .combo-link-entry *{animation:none!important}
 body #surf-combo-chain[data-paused=false] .combo-link-entry.is-new{animation:hud-bar-in .32s cubic-bezier(.2,.8,.2,1) both}
 body #surf-combo-chain .combo-link-entry.is-merged{--bar:#fff}
 @keyframes hud-bar-in{from{opacity:0;transform:translateX(28px)}}
 :where(html.motion-reduced) body #surf-combo-chain .combo-link-entry{animation:none!important}
+/* ── Graded moves (surf-combo-hud.ts comboGrade): not every score the same yellow bar (the user, Oct 26 2026: "if a
+   score is 'perfect' make it look special ... and if a score is lame make it look badly special"), and done the way
+   fighting games do it (Guilty Gear Strive, Killer Instinct: "still looks cheap ... FOR IDEAS ON HOW TO DO ONSCREEN HUD
+   EFFCTS BETTER"): hard-edged layered plates, chrome type with heavy offset outlines, small wide-tracked labels, and
+   snap cuts on impact frames, not soft glows. ── */
+@font-face{font-family:Michroma;src:url('/fonts/menu/michroma-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+body #surf-combo-chain{--hud-red:#e8102e;--chrome:linear-gradient(180deg,#fffdf0 0%,#ffe9a8 34%,#f2b640 48%,#7d4708 51%,#d48f22 66%,#ffe39a 88%,#fff6d6 100%)}
+body #surf-combo-chain .combo-link-grade{order:2;padding:3px 8px 3px 10px;border:0;box-shadow:none;text-shadow:none;transform:none;white-space:nowrap;font:400 calc(10px*var(--k,1))/1.2 Michroma,system-ui,sans-serif;letter-spacing:.22em;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+body #surf-combo-chain .combo-link-grade:empty{display:none}
+/* Perfect in the list: a black plate edged red with a gold rim, its name in chrome gold, a red PERFECT tag. */
+body #surf-combo-chain .combo-link-entry[data-grade=perfect]{--bar:repeating-linear-gradient(118deg,#ffffff08 0 2px,transparent 2px 7px),linear-gradient(90deg,var(--hud-red) 0 9px,#0e0e13 9px);
+ filter:drop-shadow(0 0 3px #f2b64066);animation:hud-perfect-rim 1.3s ease-in-out infinite alternate}
+body #surf-combo-chain .combo-link-entry[data-grade=perfect]::after{content:'';position:absolute;z-index:-1;left:0;top:0;right:0;bottom:0;border:1.5px solid #e9b84a;transform:skewX(-17deg);pointer-events:none}
+body #surf-combo-chain .combo-link-entry[data-grade=perfect] .combo-link-name{font-size:calc(24px*var(--k,1));background:var(--chrome);background-size:100% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}
+body #surf-combo-chain .combo-link-entry[data-grade=perfect] .combo-link-exponent{color:#ffe39a}
+body #surf-combo-chain .combo-link-entry[data-grade=perfect] .combo-link-grade{background:var(--hud-red);color:#fff}
+body #surf-combo-chain[data-paused=false] .combo-link-entry[data-grade=perfect]:is(.is-new,.is-merged){animation:hud-cut-in .13s cubic-bezier(.1,0,.1,1) backwards,hud-perfect-rim 1.3s ease-in-out .13s infinite alternate}
+body #surf-combo-chain[data-paused=false] .combo-link-entry[data-grade=perfect]:is(.is-new,.is-merged)::before{animation:hud-impact-frame .1s steps(1,end) both}
+body #surf-combo-chain[data-paused=true] .combo-link-entry[data-grade=perfect]{animation-play-state:paused}
+@keyframes hud-perfect-rim{from{filter:drop-shadow(0 0 2px #f2b64055)}to{filter:drop-shadow(0 0 5px #ffd36acc)}}
+@keyframes hud-cut-in{0%{opacity:0;scale:1.22}100%{opacity:1;scale:1}}
+@keyframes hud-impact-frame{0%{filter:brightness(5) saturate(0)}100%{filter:none}}
+/* Lame in the list: a torn bar in bruised red, sagging off the arc, its name struck through and a LAME tag; it thuds in
+   and shudders. */
+body #surf-combo-chain .combo-link-entry[data-grade=lame]{--bar:linear-gradient(100deg,#3b1218,#7a2430 55%,#4a161d);
+ --bar-shape:polygon(13px 0,52% 0,55% 40%,58% 0,100% 0,calc(100% - 13px) 100%,47% 100%,44% 60%,41% 100%,0 100%);
+ rotate:calc(var(--a,0)*var(--arc-turn) + 5deg);translate:calc(var(--a,0)*var(--a,0)*var(--arc-bow)) 5px;filter:drop-shadow(0 3px 0 #000a)}
+body #surf-combo-chain .combo-link-entry[data-grade=lame] .combo-link-name{color:#ffb8ad;letter-spacing:.06em;text-decoration:line-through 3px #ff3d5e}
+body #surf-combo-chain .combo-link-entry[data-grade=lame] .combo-link-grade{background:#ff3d5e;color:#1a0508}
+body #surf-combo-chain[data-paused=false] .combo-link-entry[data-grade=lame].is-new{animation:hud-lame-thud .6s cubic-bezier(.3,.6,.3,1) both}
+@keyframes hud-lame-thud{0%{opacity:0;transform:translateY(-16px)}35%{opacity:1;transform:translateY(3px)}50%{transform:translateX(-6px)}62%{transform:translateX(5px)}74%{transform:translateX(-3px)}86%{transform:translateX(2px)}100%{transform:none}}
+:where(html.motion-reduced) body #surf-combo-chain .combo-link-entry[data-grade]::before{animation:none}
+:where(html.motion-reduced) body #surf-combo-chain .combo-link-entry[data-grade=perfect]{animation:none!important}
+
+/* ── The callout (surf-combo-hud.ts callout): PERFECT or LAME called out big over the list for 1.8 s. The move's name
+   small and wide-tracked over the word; the word in chrome on a red-and-black offset; on a black halftone slab edged
+   red, a red stripe under it, speed lines running through. It cuts in on a slant behind a white impact frame, slams,
+   shakes, takes a glint, holds, and cuts out. ── */
+body #surf-combo-chain .combo-callout{position:absolute;right:26px;bottom:calc(100% + 36px);padding:11px 34px 13px 50px;display:none;pointer-events:none;white-space:nowrap;text-align:left}
+body #surf-combo-chain .combo-callout.is-live{display:block;animation:cc-cut 1.8s linear both}
+body #surf-combo-chain .combo-callout>*{position:absolute;pointer-events:none}
+body #surf-combo-chain .cc-slab{inset:0;transform:skewX(-18deg);background:radial-gradient(#ffffff17 1px,transparent 1.5px) 0 0/6px 6px,linear-gradient(180deg,#18181f,#07070a);box-shadow:inset 0 0 0 1px #ffffff1c,0 6px 0 -2px #0009}
+body #surf-combo-chain .cc-slab::before{content:'';position:absolute;left:0;top:0;bottom:0;width:11px;background:var(--hud-red)}
+body #surf-combo-chain .cc-lines{inset:0;transform:skewX(-18deg);overflow:hidden;background:repeating-linear-gradient(90deg,transparent 0 23px,#ffffff12 23px 25px,transparent 25px 41px,#ffffff09 41px 42px);animation:cc-lines .45s linear infinite}
+body #surf-combo-chain .cc-stripe{left:18px;right:-16px;bottom:-9px;height:6px;transform:skewX(-18deg);transform-origin:0 50%;background:var(--hud-red)}
+body #surf-combo-chain .cc-flash{inset:-7px -12px;transform:skewX(-18deg);background:#fff;opacity:0}
+body #surf-combo-chain .cc-move,body #surf-combo-chain .cc-word{position:relative;display:block}
+body #surf-combo-chain .cc-move{margin:0 0 7px 3px;font:400 11px/1 Michroma,system-ui,sans-serif;letter-spacing:.34em;text-transform:uppercase;color:#f1ead6}
+body #surf-combo-chain .cc-move:empty{display:none}
+body #surf-combo-chain .cc-word{font:italic 900 64px/.86 system-ui,'Arial Black',sans-serif;letter-spacing:-.015em;background:var(--chrome);-webkit-background-clip:text;background-clip:text;color:transparent;
+ -webkit-text-stroke:1.5px #1b0f00;paint-order:stroke fill;filter:drop-shadow(4px 4px 0 var(--hud-red)) drop-shadow(3px 3px 0 #000)}
+body #surf-combo-chain .cc-word::after{content:attr(data-text);position:absolute;left:0;top:0;background:linear-gradient(100deg,transparent 40%,#fff 50%,transparent 60%) no-repeat;background-size:260% 100%;background-position:130% 0;
+ -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:0}
+body #surf-combo-chain .combo-callout.is-live .cc-flash{animation:cc-flash 1.8s steps(1,end) both}
+body #surf-combo-chain .combo-callout.is-live .cc-stripe{animation:cc-stripe .2s cubic-bezier(.2,0,.2,1) .05s both}
+body #surf-combo-chain .combo-callout.is-live .cc-move{animation:cc-type .32s steps(14,end) .07s both}
+body #surf-combo-chain .combo-callout.is-live .cc-word{animation:cc-slam .2s cubic-bezier(.05,.7,.1,1) both,cc-shake .22s steps(6,end) .2s}
+body #surf-combo-chain .combo-callout.is-live .cc-word::after{animation:cc-glint .45s linear .34s both}
+body #surf-combo-chain[data-paused=true] .combo-callout,body #surf-combo-chain[data-paused=true] .combo-callout *,body #surf-combo-chain[data-paused=true] .combo-callout .cc-word::after{animation-play-state:paused}
+/* The Lame's: steel gone dull, a red slash cut through it, a red impact frame and a harder shake. */
+body #surf-combo-chain .combo-callout[data-kind=lame] .cc-word{font-size:54px;background:linear-gradient(180deg,#e2e2e2 0%,#a3a3a3 46%,#3a3a3e 50%,#77777c 70%,#bdbdbd 100%);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(4px 4px 0 #5a0a14) drop-shadow(3px 3px 0 #000)}
+body #surf-combo-chain .combo-callout[data-kind=lame] .cc-word::before{content:'';position:absolute;left:-8%;right:-8%;top:47%;height:7px;background:var(--hud-red);rotate:-7deg;transform-origin:0 50%;box-shadow:0 2px 0 #000}
+body #surf-combo-chain .combo-callout[data-kind=lame].is-live .cc-word::before{animation:cc-slash .14s cubic-bezier(.2,0,.2,1) .22s both}
+body #surf-combo-chain .combo-callout[data-kind=lame] .cc-flash{background:var(--hud-red)}
+body #surf-combo-chain .combo-callout[data-kind=lame] .cc-word::after{display:none}
+body #surf-combo-chain .combo-callout[data-kind=lame].is-live .cc-word{animation:cc-slam .2s cubic-bezier(.05,.7,.1,1) both,cc-shake-hard .34s steps(8,end) .2s}
+@keyframes cc-cut{0%{clip-path:polygon(-30% -40%,-30% -40%,-55% 150%,-55% 150%)}7%{clip-path:polygon(-30% -40%,150% -40%,125% 150%,-55% 150%)}
+ 86%{clip-path:polygon(-30% -40%,150% -40%,125% 150%,-55% 150%)}94%,100%{clip-path:polygon(150% -40%,150% -40%,125% 150%,125% 150%)}}
+@keyframes cc-flash{0%{opacity:1}4%,100%{opacity:0}}
+@keyframes cc-stripe{0%{scale:0 1}100%{scale:1 1}}
+@keyframes cc-type{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 0 0 0)}}
+@keyframes cc-slam{0%{opacity:0;scale:1.7}35%{opacity:1}100%{opacity:1;scale:1}}
+@keyframes cc-shake{0%{translate:3px -2px}20%{translate:-3px 1px}40%{translate:2px 2px}60%{translate:-2px -1px}80%{translate:1px 1px}100%{translate:0 0}}
+@keyframes cc-shake-hard{0%{translate:6px -3px}14%{translate:-6px 2px}28%{translate:5px 3px}42%{translate:-4px -2px}57%{translate:3px 2px}71%{translate:-2px -1px}85%{translate:1px 1px}100%{translate:0 0}}
+@keyframes cc-glint{0%{background-position:130% 0}100%{background-position:-30% 0}}
+@keyframes cc-slash{0%{scale:0 1}100%{scale:1 1}}
+@keyframes cc-lines{0%{background-position:0 0}100%{background-position:-42px 0}}
+:where(html.motion-reduced) body #surf-combo-chain .combo-callout *{animation:none!important}
 @media(max-width:700px){body #surf-combo-chain{left:16px;right:16px;width:auto;bottom:150px;transform:rotateZ(-1.5deg)}}
 /* Outranks the older body:has(#aerial-hud…) #surf-combo-chain placement so the list stays put during airs. */
-body #surf-combo-chain#surf-combo-chain#surf-combo-chain{left:calc(50% + min(11vw,190px));right:auto;bottom:max(210px,29vh);width:min(360px,34vw);transform:perspective(900px) rotateY(-14deg) rotateZ(-2deg)}
+body #surf-combo-chain#surf-combo-chain#surf-combo-chain{left:auto;right:calc(max(28px,env(safe-area-inset-right)) + 34px);bottom:max(210px,29vh);width:max-content;min-width:min(300px,26vw);max-width:min(640px,48vw);transform:perspective(900px) rotateY(-14deg);transform-origin:100% 100%}
 @media(max-width:700px){body #surf-combo-chain#surf-combo-chain#surf-combo-chain{left:16px;right:16px;width:auto;bottom:150px;transform:rotateZ(-1.5deg)}}
+
+/* ── Air trick panel: floating, angled in from the bottom-right ─────────────
+   (The user, Oct 2026: "this panel is part of the old graphics please add a hud style update for this panel it
+   should be angled to suit the user view".) No paper card, coral block or hazard stripes: the trick's name and its
+   catch cue on the scene, mirroring the combo on the left, laid back toward the centre. It keeps left of the scoring
+   column, so it never sits on the wave criteria (with the lab panel hidden it went to the right edge, on top of it). */
+#aerial-hud#aerial-hud#aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){
+ --hud-air:var(--hud-accent);
+ left:auto;top:auto;right:calc(max(24px,env(safe-area-inset-right)) + 318px);bottom:max(30px,env(safe-area-inset-bottom));
+ width:300px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;clip-path:none;filter:none;color:#fff;text-align:right;
+ text-shadow:var(--hud-shadow);transform:perspective(900px) rotateY(-12deg) rotateZ(1.5deg);transform-origin:100% 100%;
+}
+#aerial-hud#aerial-hud#aerial-hud::before,#aerial-hud#aerial-hud#aerial-hud::after{content:none;animation:none}
+#aerial-hud#aerial-hud#aerial-hud[data-catch]:not([data-catch=""])>small:first-child{display:block;width:auto;padding:0;background:none;transform:none;
+ color:var(--hud-air);font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em;text-shadow:var(--hud-shadow)}
+#aerial-hud#aerial-hud#aerial-hud[data-catch]:not([data-catch=""]) strong{display:block;margin:4px 0 6px;color:#fff;font:italic 900 40px/1 system-ui,sans-serif;
+ letter-spacing:-.01em;text-transform:uppercase;text-shadow:var(--hud-shadow)}
+#aerial-hud#aerial-hud#aerial-hud #aerial-cycle{color:#ffffffd9;font:700 10px/1.3 system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase}
+#aerial-hud#aerial-hud#aerial-hud #aerial-catch-cue{display:inline-block;min-height:0;margin:8px 0 4px;padding:4px 12px 5px 16px;background:var(--hud-air);color:var(--hud-ink);
+ font:italic 900 12px/1.2 system-ui,sans-serif;letter-spacing:.03em;white-space:nowrap;text-transform:uppercase;text-shadow:none;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);animation:none}
+#aerial-hud#aerial-hud#aerial-hud #aerial-time-left{color:#ffffffc7;font:700 10px/1.3 system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;margin-top:4px}
+#aerial-hud#aerial-hud#aerial-hud #aerial-sequence{margin-top:6px;padding-top:0;border:0;color:var(--hud-air);font:italic 800 14px/1.2 system-ui,sans-serif;text-shadow:var(--hud-shadow)}
+#aerial-hud#aerial-hud#aerial-hud #aerial-catch-legend,#aerial-hud#aerial-hud#aerial-hud #aerial-grace-cue:not([hidden]){color:#ffffffbf;font:700 9px/1.3 system-ui,sans-serif;letter-spacing:.08em}
+#aerial-hud#aerial-hud#aerial-hud #aerial-timing-shout{position:static;display:block;margin:2px 0 0;color:var(--hud-air);font:italic 900 26px/1 system-ui,sans-serif;text-shadow:var(--hud-shadow)}
+#aerial-hud#aerial-hud#aerial-hud #aerial-timing-shout:empty{display:none}
+#aerial-hud#aerial-hud#aerial-hud #aerial-last-chance:not([hidden]){margin:6px 0 4px auto;padding:3px 12px 4px 14px;background:#ff7a4d;color:var(--hud-ink);
+ font:italic 900 22px/1 system-ui,sans-serif;text-shadow:none;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+/* Its catch timing: one thin slanted bar, the windows coloured, no frame. */
+#aerial-hud#aerial-hud#aerial-hud #aerial-catch-track{height:8px;margin:8px 0 6px;border:0;border-radius:0;background:#ffffff33;box-shadow:none;transform:skewX(-20deg)}
+#aerial-hud#aerial-hud#aerial-hud #aerial-catch-track em{background:#ffffff8c}
+#aerial-hud#aerial-hud#aerial-hud #aerial-catch-track .catch-clean{background:#9cf1b0;border:0}
+#aerial-hud#aerial-hud#aerial-hud #aerial-catch-track .catch-early,#aerial-hud#aerial-hud#aerial-hud #aerial-catch-track .catch-late{background:#ffc365}
+#aerial-hud#aerial-hud#aerial-hud #aerial-catch-track .catch-perfect{background:#ff3d6e;box-shadow:none}
+#aerial-hud#aerial-hud#aerial-hud #aerial-catch-track b{width:3px;background:#fff;box-shadow:0 0 4px #000a}
+/* The cue's state sets the accent: ready green, late or failed red, risky amber, the mermaid's grace violet. */
+#aerial-hud#aerial-hud#aerial-hud[data-catch=ready]{--hud-air:#9cf1b0}
+#aerial-hud#aerial-hud#aerial-hud:is([data-catch=late],[data-catch=failed]){--hud-air:#ff3d6e}
+#aerial-hud#aerial-hud#aerial-hud[data-catch=risk]{--hud-air:#ffc365}
+#aerial-hud#aerial-hud#aerial-hud[data-mermaid-grace=true]{--hud-air:#f0c5ff}
+#aerial-hud#aerial-hud#aerial-hud[data-meter-mode=standby]:not([hidden])[data-catch] strong{font-size:28px}
+@media(max-width:1150px) and (min-width:651px){#aerial-hud#aerial-hud#aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){right:calc(max(16px,env(safe-area-inset-right)) + 300px);width:260px}}
+@media(max-width:650px){#aerial-hud#aerial-hud#aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){right:max(16px,env(safe-area-inset-right));bottom:150px;width:min(260px,calc(100vw - 32px));transform:rotateZ(1.5deg)}
+ #aerial-hud#aerial-hud#aerial-hud[data-catch]:not([data-catch=""]) strong{font-size:30px}}
+
+/* ── The combo link timer (surf-combo-hud.ts #surf-combo-timer): a HUD of its own (the user, Oct 26 2026: "needs to be
+   vertical and seperate form the tricks list hud"; "remember its a HUD ... so make it curved and built with meaning of
+   how it can best fit the screen and where"). A ')' of tapered ring segments bracketing the tricks list on its right: the
+   same way round as the list's own arc, and the flow meter's '(' mirrored, the two framing the screen. Full when a move
+   links, draining from the top down over the link window; the seconds at its top, LINK at its foot; red and pulsing in
+   the last two seconds, white and HELD while a move under way holds the clock. Tilted toward the player as the list. ── */
+body #surf-combo-timer{--timer:var(--hud-accent,#ffe45c);position:fixed;z-index:9;right:max(10px,env(safe-area-inset-right));bottom:calc(max(210px,29vh) - 34px);width:64px;height:min(300px,33vh);
+ pointer-events:none;transform:perspective(900px) rotateY(-14deg);transform-origin:100% 100%}
+body #surf-combo-timer[hidden]{display:none}
+body #surf-combo-timer .ct-arc{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+body #surf-combo-timer .ct-seg{fill:#0b0f14a6;stroke:#ffffff26;stroke-width:1;transition:opacity .12s linear}
+body #surf-combo-timer .ct-seg.on{fill:var(--timer);stroke:none;filter:drop-shadow(0 0 3px color-mix(in srgb,var(--timer) 60%,transparent))}
+body #surf-combo-timer .ct-time{position:absolute;right:20px;bottom:calc(100% + 8px);white-space:nowrap;font:400 15px/1 Michroma,system-ui,sans-serif;letter-spacing:.08em;color:var(--timer);text-shadow:var(--hud-shadow);font-variant-numeric:tabular-nums}
+body #surf-combo-timer .ct-label{position:absolute;right:22px;top:calc(100% + 7px);font:400 9px/1 Michroma,system-ui,sans-serif;letter-spacing:.28em;color:#ffffffc7;text-shadow:var(--hud-shadow)}
+body #surf-combo-timer[data-urgent=true]{--timer:#ff3d5e}
+body #surf-combo-timer[data-paused=false][data-urgent=true] .ct-seg.on{animation:ct-urgent .3s steps(2,jump-none) infinite alternate}
+body #surf-combo-timer[data-holding=true]{--timer:#fff}
+body #surf-combo-timer[data-holding=true] .ct-seg.on{filter:drop-shadow(0 0 5px #ffffffcc)}
+@keyframes ct-urgent{from{fill-opacity:1}to{fill-opacity:.45}}
+:where(html.motion-reduced) body #surf-combo-timer .ct-seg{animation:none!important;transition:none}
+@media(max-width:700px){body #surf-combo-timer{right:4px;bottom:120px;height:200px;width:44px}}
+
+/* ── Boost: a slanted charge bar over the wave criteria ────────────────────
+   (The user, Oct 27 2026: "redesign this boost popup and make sure its not behind another HUD item": a teal card titled
+   with the water art's version, pinned on top of the wave criteria by style.css.) No card: the tag, its state and a
+   segmented bar, right-aligned above the criteria and angled with them; below the combo timer's column, and hidden while
+   the criteria's breakdown is open over it. Outranks every older #boost-hud placement. */
+#boost-hud#boost-hud#boost-hud{left:auto;top:auto;right:calc(max(24px,env(safe-area-inset-right)) + 12px);bottom:142px;z-index:38;
+ width:210px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#fff;text-align:right;text-shadow:var(--hud-shadow);
+ transform:perspective(900px) rotateY(-12deg) rotateZ(1.5deg);transform-origin:100% 100%}
+#boost-hud{--boost-lit:#5ff6e0}
+body:has(#surf-judging-hud[open]) #boost-hud#boost-hud#boost-hud{visibility:hidden}
+#boost-hud .boost-head{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0 0 6px}
+#boost-hud .boost-tag{padding:3px 11px 3px 8px;background:var(--hud-accent);color:var(--hud-ink);font:900 11px/1.2 system-ui,sans-serif;letter-spacing:.14em;
+ text-shadow:none;clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+#boost-hud#boost-hud #boost-label{display:block;margin:0;font:italic 900 20px/1 system-ui,sans-serif;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
+/* Ten slanted segments: dim track, lit up to the charge (--boost, main.ts). */
+#boost-hud .boost-track{position:relative;height:12px;margin:0 3px 0 0;transform:skewX(-20deg);filter:drop-shadow(0 1px 2px #000b);
+ -webkit-mask:repeating-linear-gradient(90deg,#000 0 8%,transparent 8% 10%);mask:repeating-linear-gradient(90deg,#000 0 8%,transparent 8% 10%)}
+#boost-hud .boost-track::before,#boost-hud .boost-track::after{content:'';position:absolute;inset:0}
+#boost-hud .boost-track::before{background:#ffffff38}
+#boost-hud .boost-track::after{right:auto;width:calc(var(--boost,1)*100%);background:var(--boost-lit);transition:width .08s linear}
+#boost-hud#boost-hud #boost-meter{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+#boost-hud#boost-hud .boost-keys{display:block;margin-top:6px;color:#ffffffc7;font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase}
+#boost-hud kbd{display:inline-block;margin-left:5px;padding:1px 6px;border:1.5px solid #ffffffb3;border-radius:4px;color:#fff;font:800 10px/1.2 system-ui,sans-serif;letter-spacing:.04em}
+#boost-hud[data-pad=true] .boost-key,#boost-hud:not([data-pad=true]) .boost-pad{display:none}
+/* Ready: the accent, glowing. Boosting: white hot. Charging: teal. Let go to rearm: orange. No ride: faded. */
+#boost-hud[data-state=ready]{--boost-lit:var(--hud-accent)}
+#boost-hud[data-state=ready] #boost-label{color:var(--hud-accent)}
+#boost-hud[data-state=ready] .boost-track{filter:drop-shadow(0 1px 2px #000b) drop-shadow(0 0 6px #ffe45c99)}
+#boost-hud[data-state=boosting]{--boost-lit:linear-gradient(90deg,#5ff6e0,#fff)}
+#boost-hud[data-state=boosting] .boost-track{filter:drop-shadow(0 0 8px #5ff6e0) drop-shadow(0 0 16px #5ff6e099)}
+#boost-hud[data-state=locked]{--boost-lit:#ff7a4d}
+#boost-hud[data-state=locked] #boost-label{color:#ff9a6d}
+#boost-hud[data-state=idle]{opacity:.6}
+:where(html.motion-reduced) #boost-hud .boost-track::after{transition:none}
+@media(max-height:760px){#boost-hud#boost-hud .boost-keys{display:none}}
+@media(max-width:700px){#boost-hud#boost-hud#boost-hud{right:24px;bottom:112px;width:170px;transform:rotateZ(1.5deg)}#boost-hud#boost-hud #boost-label{font-size:16px}}

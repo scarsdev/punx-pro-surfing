@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createFlowTransferTiming,flowHitSound,FLOW_HIT_SOUND} from './surf-flowmeter-timing';
+import {createFlowTransferTiming,flowFlightPull,flowFlightVisible,flowHitSound,FLOW_FLIGHT,FLOW_HIT_SOUND} from './surf-flowmeter-timing';
 
 test('reduced motion keeps a brief visible score-to-gauge transfer before absorption',()=>{
  const timing=createFlowTransferTiming(0,true);
@@ -9,6 +9,18 @@ test('reduced motion keeps a brief visible score-to-gauge transfer before absorp
  const arrival=timing.update(.05);
  assert.equal(arrival.absorb,true,'the short transfer then reaches the gauge');
  assert.equal(arrival.cue,true,'arrival cue lands with the orb');
+});
+
+test('the points fireball leaves in sight, crosses most of the screen unseen and reappears just before the meter',()=>{
+ assert.equal(flowFlightPull(0).pull,0);assert.equal(flowFlightPull(1).pull,1);
+ let last=-1;for(let i=0;i<=200;i++){const p=i/200,{pull}=flowFlightPull(p);assert.ok(pull>=last-1e-12,'never turns back');last=pull;}
+ // Seen leaving and arriving, hidden for the middle: most of the way is unseen.
+ assert.ok(flowFlightVisible(0)&&flowFlightVisible(.2)&&!flowFlightVisible(.5)&&flowFlightVisible(.95));
+ assert.ok(FLOW_FLIGHT.arriveReach-FLOW_FLIGHT.departReach>.5,'unseen for over half the way');
+ assert.ok(1-FLOW_FLIGHT.arriveReach<=.25&&FLOW_FLIGHT.departReach<=.25,'seen only near the score and near the meter');
+ // Continuous where it is seen (no jump on reappearing) and faster while hidden.
+ assert.ok(Math.abs(flowFlightPull(FLOW_FLIGHT.arrive-1e-9).pull-flowFlightPull(FLOW_FLIGHT.arrive).pull)<1e-6);
+ assert.ok(flowFlightPull(.5).rate>flowFlightPull(.2).rate&&flowFlightPull(.5).rate>flowFlightPull(.9).rate);
 });
 
 test('the meter hit is clearly louder and deeper for big fills, quieter and brighter for small ones, never identical',()=>{

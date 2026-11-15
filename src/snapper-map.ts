@@ -2,10 +2,14 @@
  * Uniform scale and rotation preserve map proportions. No geographic metre claim.
  * Pixel coordinates are kept here so later corrections remain reviewable.
  */
+import {SNAPPER_SUPERBANK} from './break-pacing';
 export type MapPoint=readonly [number,number];
 export const SNAPPER_MAP_ANGLE=.22;
 const C=Math.cos(SNAPPER_MAP_ANGLE),S=Math.sin(SNAPPER_MAP_ANGLE);
-export const snapperMapScale=(length:number)=>length/(C*(1760-408)-S*(598-175));
+/** The map spans the takeoff to Kirra over the end of Snapper's point, as it always has (the ride ended there); the
+ * ride runs on past it down the Superbank to Kirra itself on the real coast (break-pacing.ts SNAPPER_SUPERBANK). */
+export const snapperMapLength=(length:number)=>length*SNAPPER_SUPERBANK.point/SNAPPER_SUPERBANK.length;
+export const snapperMapScale=(length:number)=>snapperMapLength(length)/(C*(1760-408)-S*(598-175));
 export function snapperMapToWorld(px:number,py:number,length:number){const s=snapperMapScale(length),u=1760-px,v=py-175;return {x:20+s*(C*u-S*v),z:6+s*(S*u+C*v)};}
 export function snapperWorldToMap(x:number,z:number,length:number){const s=snapperMapScale(length),u=(x-20)/s,v=(z-6)/s;return {x:1760-(C*u+S*v),y:175-S*u+C*v};}
 // Water's edge, west to east. Whitewater offshore is not treated as dry land.

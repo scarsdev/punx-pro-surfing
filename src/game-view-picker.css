@@ -1,0 +1,68 @@
+/* The Game View picker (game-view-picker.ts) over the pause menu's CAMERA tab, in the brush look (brush-menu.css): the
+   views' names in two columns down the left on brushed plates under their families' brush rules, the focused one the
+   ragged blue plate; the rest of the screen left clear for the game, filmed through the focused view, with its name
+   painted in the menu's brush type as a lower third. Sizes in --s, as brush-menu.css. */
+.pause-lounge[data-game-view]::backdrop{background:transparent}
+.pause-lounge[data-game-view] .bm-page[data-page=menu]{background:linear-gradient(90deg,rgba(0,0,0,.66),rgba(0,0,0,.5) calc(var(--s)*600),rgba(0,0,0,.08) calc(var(--s)*900),rgba(0,0,0,0))}
+.pause-lounge[data-game-view] .bm-page[data-page=menu] .bm-body{position:relative}
+.pause-lounge[data-game-view] .bm-page[data-page=menu] :is(.bm-column,.bm-side){display:none}
+.pause-lounge[data-game-view] .bm-page[data-page=menu] [data-foot=reset]{display:none!important}
+.gvp{position:absolute;inset:0}
+.gvp-list{position:absolute;left:0;top:0;bottom:0;width:calc(var(--s)*560);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:calc(var(--s)*16);align-items:start;
+ overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:calc(var(--s)*2) calc(var(--s)*6) calc(var(--s)*10);margin-left:calc(var(--s)*-6)}
+.gvp-list::-webkit-scrollbar{display:none}
+.gvp-col{min-width:0;display:flex;flex-direction:column;gap:calc(var(--s)*3)}
+/* A family: bold caps over a loaded white brush rule (as the menu's section headers, smaller). */
+.gvp-head{position:relative;margin:0 0 calc(var(--s)*3) calc(var(--s)*2);padding-bottom:calc(var(--s)*10);font:800 calc(var(--s)*16)/1.1 var(--bm-sans);letter-spacing:.02em;text-transform:uppercase;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gvp-head::after{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(var(--s)*7);background:var(--bm-rule) center/100% 100% no-repeat}
+.gvp-col>.gvp-head:not(:first-child){margin-top:calc(var(--s)*11)}
+/* A view: its name on a brushed plate; a red tally on the one you watch from, a ring on the one on screen. */
+.gvp .gvp-tile{position:relative;isolation:isolate;display:flex;align-items:center;gap:calc(var(--s)*10);height:calc(var(--s)*34);box-sizing:border-box;margin:0;padding:0 calc(var(--s)*14) 0 calc(var(--s)*14);
+ border:0;background:none;color:#fff;text-align:left;font:600 calc(var(--s)*16)/1 var(--bm-sans);cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
+.gvp-tile b{font-weight:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gvp-tile::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--bm-plate);
+ -webkit-mask:var(--bm-end-l) left/calc(var(--s)*10) 100% no-repeat,linear-gradient(#000 0 0) center/calc(100% - var(--s)*18) 100% no-repeat,var(--bm-end-r) right/calc(var(--s)*10) 100% no-repeat;
+ mask:var(--bm-end-l) left/calc(var(--s)*10) 100% no-repeat,linear-gradient(#000 0 0) center/calc(100% - var(--s)*18) 100% no-repeat,var(--bm-end-r) right/calc(var(--s)*10) 100% no-repeat}
+.gvp-tile:hover::before{background:rgba(38,38,42,.92)}
+.gvp-dot{flex:none;width:calc(var(--s)*8);height:calc(var(--s)*8);border-radius:50%;box-shadow:inset 0 0 0 calc(var(--s)*1.5) rgba(255,255,255,.28)}
+.gvp-tile[data-live=true] .gvp-dot{box-shadow:inset 0 0 0 calc(var(--s)*2) #fff}
+.gvp-tile[data-kept=true] .gvp-dot{background:#ff3b30;box-shadow:0 0 calc(var(--s)*6) rgba(255,59,48,.85)}
+.gvp-tile[data-focus=true]{color:var(--bm-ink);font-weight:700}
+.gvp-tile[data-focus=true]::before{inset:calc(var(--s)*-3) calc(var(--s)*-4);background:var(--bm-paint-l) left/calc(var(--s)*18) 100% no-repeat,var(--bm-blue);
+ -webkit-mask:var(--bm-focus-l) left/calc(var(--s)*20) 100% no-repeat,linear-gradient(#000 0 0) center/calc(100% - var(--s)*38) 100% no-repeat,var(--bm-focus-r) right/calc(var(--s)*20) 100% no-repeat;
+ mask:var(--bm-focus-l) left/calc(var(--s)*20) 100% no-repeat,linear-gradient(#000 0 0) center/calc(100% - var(--s)*38) 100% no-repeat,var(--bm-focus-r) right/calc(var(--s)*20) 100% no-repeat}
+.gvp-tile[data-focus=true][data-live=true]:not([data-kept=true]) .gvp-dot{box-shadow:inset 0 0 0 calc(var(--s)*2) var(--bm-ink)}
+:where(html:not(.motion-reduced)) .gvp-tile[data-focus=true]::before{animation:bm-swipe .16s cubic-bezier(.2,.8,.2,1)}
+:where(html:not(.motion-reduced)) .gvp:not([hidden]) .gvp-col{animation:bm-plate-in .3s cubic-bezier(.2,.8,.2,1) both}
+:where(html:not(.motion-reduced)) .gvp:not([hidden]) .gvp-col:nth-child(2){animation-delay:.05s}
+/* The lower third: the focused view's name painted in the title's brush type, its line, and the keys. */
+.gvp-third{position:absolute;left:calc(var(--s)*640);bottom:calc(var(--s)*4);max-width:calc(var(--s)*620);display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--s)*8);pointer-events:none}
+.gvp-kicker{margin:0;display:flex;align-items:center;gap:calc(var(--s)*10);padding:calc(var(--s)*6) calc(var(--s)*14);background:rgba(17,17,19,.82);font:700 calc(var(--s)*14)/1 var(--bm-sans);letter-spacing:.2em;text-transform:uppercase}
+.gvp-tally{width:calc(var(--s)*11);height:calc(var(--s)*11);border-radius:50%;background:#ff3b30;box-shadow:0 0 calc(var(--s)*8) rgba(255,59,48,.85)}
+.gvp[data-preview=true] .gvp-tally{background:#fff;box-shadow:0 0 calc(var(--s)*8) rgba(255,255,255,.7)}
+.gvp-name{margin:calc(var(--s)*2) 0 0 calc(var(--s)*-4);font:700 calc(var(--s)*78)/.9 "STAB Brush",cursive;text-transform:uppercase;color:#fff;white-space:nowrap;
+ -webkit-text-stroke:.04em #fff;paint-order:stroke fill;transform:skewX(-9deg) rotate(-2deg);transform-origin:0 70%;filter:url(#bm-dry) drop-shadow(0 calc(var(--s)*3) calc(var(--s)*10) rgba(0,0,0,.55))}
+.gvp-line{margin:0;padding:calc(var(--s)*9) calc(var(--s)*16);background:rgba(17,17,19,.82);font:500 calc(var(--s)*21)/1.3 var(--bm-sans);color:#fff}
+.gvp-keys{margin:0;display:flex;gap:calc(var(--s)*22);padding:calc(var(--s)*7) calc(var(--s)*14);background:rgba(17,17,19,.82);font:600 calc(var(--s)*16)/1 var(--bm-sans);color:rgba(255,255,255,.92)}
+.gvp-keys>span{display:flex;align-items:center;gap:calc(var(--s)*9)}
+.gvp-keys b{font-weight:inherit}
+.gvp[data-preview=false] .gvp-keys>span:last-child{display:none}
+/* Phone on its side: the list wider and scrolling, the lower third smaller. */
+@media (max-height:560px){
+ .gvp-list{width:calc(var(--s)*760)}
+ .gvp .gvp-tile{height:calc(var(--s)*52);font-size:calc(var(--s)*22)}
+ .gvp-head{font-size:calc(var(--s)*22)}
+ .gvp-third{left:calc(var(--s)*820);max-width:none;right:0}
+ .gvp-name{font-size:calc(var(--s)*80)}
+ .gvp-keys{display:none}
+}
+/* A narrow window stood up: the list across the screen, the name over the game above it. */
+@media (max-width:700px) and (min-height:561px){
+ .gvp-list{width:100%;top:auto;height:55%}
+ .gvp .gvp-tile{height:40px;font-size:14px}
+ .gvp-head{font-size:13px}
+ .gvp-third{left:0;bottom:auto;top:0;max-width:100%}
+ .gvp-name{font-size:48px}
+ .gvp-line{font-size:14px}
+ .gvp-keys{display:none}
+}

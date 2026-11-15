@@ -33,6 +33,8 @@ export function createSuperAirTape<T>(){
   },
   get waiting(){return contactAge!==undefined;},get delay(){return contactAge??0;},get ready(){return !!pending&&contactAge!==undefined&&contactAge+1e-8>=2;},
   get lipCrossing(){return lipCrossing;},
+  /** The world times its frames run from and to (none: nothing recorded). */
+  get span(){return frames.length?[frames[0].time,frames.at(-1)!.time] as const:undefined;},
   contact(hit?:AerialState['lipCrossing']){if(recording&&contactAge===undefined){contactAge=0;lipCrossing=hit?.touchdownTime===undefined?undefined:structuredClone(hit);}},
   wait(dt:number,suspended=false){if(contactAge!==undefined&&!playing&&!suspended)contactAge+=Math.max(0,Math.min(Number.isFinite(dt)?dt:0,.25));},
   seal(){sealed=true;},

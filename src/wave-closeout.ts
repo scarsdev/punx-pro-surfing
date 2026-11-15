@@ -27,6 +27,9 @@ export function createWaveCloseout(){
   // A wipeout has already played its fall/recovery. Fade that pose directly, without a standing runout (or wipe it).
   start(outcome:'completed'|'wipeout'='completed',transition:'fade'|'wipe'='fade'){wipedOut=outcome==='wipeout';wipe=wipedOut&&transition==='wipe';phase=wipedOut?'out':'runout';elapsed=wipedOut?CLOSEOUT_SECONDS:0;},
   reset(){phase='idle';elapsed=0;wipedOut=false;wipe=false;},
+  /** Cut a finished ride's runout short (main.ts: he has face-planted on the sand, beach-faceplant.ts): out now, by the
+   * page wipe (or the fade). The ride still counts as finished, and he stays where he lies under it. */
+  endRunout(transition:'fade'|'wipe'='wipe'){if(phase!=='runout')return false;phase='out';elapsed=CLOSEOUT_SECONDS;wipe=transition==='wipe';return true;},
   /** The stinger has covered the screen: the next wave can go in under it. */
   wipeCovered(){if(wipe&&phase==='out')phase='black';},
   step(dt:number){

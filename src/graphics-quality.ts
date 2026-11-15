@@ -25,14 +25,16 @@ export type GraphicsTier={
  liveReflections:boolean;
  /** EON rough diffuse on sand, rock and cloth (rough-diffuse.ts): more work per light on the coast's pixels. */
  roughDiffuse:boolean;
+ /** The coast's baked sky occlusion and bounce (coast-gi.ts): five fetches per coast pixel, a bake when the sun moves. */
+ coastGi:boolean;
  /** The see-through's back faces (what the lip refracts behind it), as a share of the frame's resolution
   * (screen-refraction.ts backScale). Half measured the same to the eye and up to 30% off the frame in a tube (Nov 8). */
  backFaces:number;
 };
 export const GRAPHICS_TIERS:Record<Exclude<GraphicsQuality,'auto'>,GraphicsTier>={
- high:{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true,backFaces:1},
- medium:{pixelRatio:1,screenRefraction:true,transmission:.5,softParticles:true,liveReflections:true,roughDiffuse:false,backFaces:.5},
- low:{pixelRatio:.75,screenRefraction:true,transmission:.5,softParticles:false,liveReflections:false,roughDiffuse:false,backFaces:.5},
+ high:{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true,coastGi:true,backFaces:1},
+ medium:{pixelRatio:1,screenRefraction:true,transmission:.5,softParticles:true,liveReflections:true,roughDiffuse:false,coastGi:true,backFaces:.5},
+ low:{pixelRatio:.75,screenRefraction:true,transmission:.5,softParticles:false,liveReflections:false,roughDiffuse:false,coastGi:false,backFaces:.5},
 };
 export const GRAPHICS_LABELS:Record<GraphicsQuality,string>={auto:'AUTO',high:'HIGH',medium:'MEDIUM',low:'LOW'};
 
@@ -40,10 +42,11 @@ type Store=Pick<Storage,'getItem'|'setItem'>|undefined;
 const isQuality=(v:unknown):v is GraphicsQuality=>GRAPHICS_QUALITIES.includes(v as GraphicsQuality);
 /** The default until the owner picks one: HIGH, the game as it was. */
 export const GRAPHICS_DEFAULT:GraphicsQuality='high';
-/** The player's remembered choice, else GRAPHICS_DEFAULT; `?quality=low` (etc.) overrides it for one visit. */
-export function readGraphicsQuality(storage:Store,query:URLSearchParams):GraphicsQuality{
+/** The player's remembered choice, else `fallback` (GRAPHICS_DEFAULT; LOW on a machine short of memory, lean-memory.ts);
+ * `?quality=low` (etc.) overrides it for one visit. */
+export function readGraphicsQuality(storage:Store,query:URLSearchParams,fallback:GraphicsQuality=GRAPHICS_DEFAULT):GraphicsQuality{
  const requested=query.get('quality');if(isQuality(requested))return requested;
- try{const saved=storage?.getItem(GRAPHICS_STORAGE);return isQuality(saved)?saved:GRAPHICS_DEFAULT;}catch{return GRAPHICS_DEFAULT;}
+ try{const saved=storage?.getItem(GRAPHICS_STORAGE);return isQuality(saved)?saved:fallback;}catch{return fallback;}
 }
 export function saveGraphicsQuality(storage:Store,quality:GraphicsQuality){
  try{storage?.setItem(GRAPHICS_STORAGE,quality);}catch{/* Storage is optional. */}

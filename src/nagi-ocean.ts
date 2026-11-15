@@ -10,11 +10,13 @@ import {NAGI_CHOP,NAGI_DOMAINS,NAGI_SIZE as N,nagiParametersForWind,nagiSpectra,
  * NAGI's own scene, sky, controls and whale are not included.
  * The water reads one array texture (one texture unit, against the 16 the
  * water shaders may use): layers 0-2 the long, middle and short cascades'
- * normal and folding, layer 3 the long cascade's displacement. */
-export const NAGI_LAYER_SWELL=3;
+ * normal and folding, layer 3 the long cascade's displacement, layer 4 the
+ * whitecap history for the wave sheets, which have no unit left for it (each
+ * texel a 2x2 block of it, one per channel: NAGI_FOAM_TEXEL). */
+export const NAGI_LAYER_SWELL=3,NAGI_LAYER_FOAM=4;
 export function createNagiOceanUniforms(){
  const neutral=new T.DataTexture(new Uint8Array([0,0,0,0]),1,1);neutral.needsUpdate=true;
- const neutralLayers=new T.DataArrayTexture(new Uint8Array([127,255,127,255,127,255,127,255,127,255,127,255,0,0,0,0]),1,1,4);neutralLayers.needsUpdate=true;
+ const neutralLayers=new T.DataArrayTexture(new Uint8Array([127,255,127,255,127,255,127,255,127,255,127,255,0,0,0,0,71,71,71,71]),1,1,5);neutralLayers.needsUpdate=true;
  return {noEnabled:{value:0},noCascades:{value:neutralLayers as T.Texture},
   noFoam:{value:neutral as T.Texture},noFoamAnchor:{value:new T.Vector2()},noFoamReady:{value:0},
   /** Wind-sea heading (unit, world xz): whitecaps form on the downwind faces. */
@@ -81,6 +83,9 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);float cell=uDomain/float(uSize);vec3 
 }`;
 // NAGI's foam history: whitecaps raised where the sea folds or faces downwind,
 // fading with a 1.48 s time constant, in a window that follows the camera.
+// (Into the layers for the wave sheets, whole: a 2x2 block of it in each texel's four channels.)
+const FOAM_COPY_FRAGMENT=`precision highp float;uniform sampler2D uFoam;out vec4 result;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy)*2;result=vec4(texelFetch(uFoam,p,0).r,texelFetch(uFoam,p+ivec2(1,0),0).r,texelFetch(uFoam,p+ivec2(0,1),0).r,texelFetch(uFoam,p+ivec2(1,1),0).r);}`;
 const FOAM_FRAGMENT=`precision highp float;precision highp sampler2DArray;
 uniform sampler2DArray uCascades;uniform sampler2D uPrevious;uniform vec2 uAnchor,uDelta,uWind;uniform float uDt;
 in vec2 vUv;out vec4 result;
@@ -95,8 +100,19 @@ void main(){vec2 world=(vUv-.5)*400.+uAnchor;
 /** Time-averaged whitecap history over open sea: where the history starts
  * after a camera cut, and the value used past its window. */
 export const NAGI_FOAM_MEAN=.28;
-/** Window of the foam history (m) and its resolution. */
-const FOAM_WINDOW=400,FOAM_SIZE=512,FOAM_CELL=FOAM_WINDOW/FOAM_SIZE;
+/** Window of the foam history (m) and its resolution: twice the cascades', so it packs into their layer (NAGI_LAYER_FOAM). */
+const FOAM_WINDOW=400,FOAM_SIZE=2*N,FOAM_CELL=FOAM_WINDOW/FOAM_SIZE;
+/** The whitecap history at `uv` (its window, 0..1) on a wave sheet, read from its layer of the cascades as the sea reads
+ * it (bilinear, edges clamped). */
+export const NAGI_FOAM_TEXEL=`
+float noFoamTexel(ivec2 i){
+ i=clamp(i,ivec2(0),ivec2(${FOAM_SIZE-1}));vec4 t=texelFetch(noCascades,ivec3(i>>1,${NAGI_LAYER_FOAM}),0);ivec2 s=i&1;
+ return s.y==0?(s.x==0?t.r:t.g):(s.x==0?t.b:t.a);
+}
+float noFoamLayer(vec2 uv){
+ vec2 p=uv*${FOAM_SIZE}.-.5,f=fract(p);ivec2 i=ivec2(floor(p));
+ return mix(mix(noFoamTexel(i),noFoamTexel(i+ivec2(1,0)),f.x),mix(noFoamTexel(i+ivec2(0,1)),noFoamTexel(i+ivec2(1,1)),f.x),f.y);
+}`;
 /** Spectrum snapshots per second; frames in between blend two snapshots. */
 const RATE=30;
 const LOG=Math.log2(N);
@@ -124,7 +140,7 @@ export function createNagiOcean(renderer:T.WebGLRenderer,u:NagiOceanUniforms){
     const frequency=own(new T.DataTexture(new Float32Array(N*N),N,N,T.RedFormat,T.FloatType));
     return {domain,initial,frequency,original:new Float32Array(N*N*4),snapshots:[target(),target()]};
    });
-   const layers=own(new T.WebGLArrayRenderTarget(N,N,NAGI_LAYER_SWELL+1,{type:T.HalfFloatType,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping,generateMipmaps:false,depthBuffer:false,stencilBuffer:false,anisotropy:Math.min(8,renderer.capabilities.getMaxAnisotropy())}));
+   const layers=own(new T.WebGLArrayRenderTarget(N,N,NAGI_LAYER_FOAM+1,{type:T.HalfFloatType,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping,generateMipmaps:false,depthBuffer:false,stencilBuffer:false,anisotropy:Math.min(8,renderer.capabilities.getMaxAnisotropy())}));
    const foam=[0,1].map(()=>own(new T.WebGLRenderTarget(FOAM_SIZE,FOAM_SIZE,{type:T.HalfFloatType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,stencilBuffer:false})));
    // (Under reversed depth three calls updateProjectionMatrix() on a camera the first time it draws with it, r187; a bare
    // Camera has none and threw, which left D without its ocean. Its identity projection needs no update.)
@@ -135,13 +151,14 @@ export function createNagiOcean(renderer:T.WebGLRenderer,u:NagiOceanUniforms){
    const fft=material(FFT_FRAGMENT,{uInput:{value:null},uStage:{value:1},uHorizontal:{value:true},uFinalize:{value:false},uPair:{value:true},uReorderY:{value:false},uLogSize:{value:LOG}});
    const blend=material(BLEND_FRAGMENT,{uField0:{value:null},uField1:{value:null},uAlpha:{value:0},uChop:{value:NAGI_CHOP},uDomain:{value:0},uSize:{value:N},uOutput:{value:0},uWind:{value:u.noWind.value}});
    const foamPass=material(FOAM_FRAGMENT,{uCascades:{value:layers.texture},uPrevious:{value:foam[0].texture},uAnchor:{value:u.noFoamAnchor.value},uDelta:{value:new T.Vector2()},uWind:{value:u.noWind.value},uDt:{value:0}});
+   const foamCopy=material(FOAM_COPY_FRAGMENT,{uFoam:{value:null}});
    const draw=(mat:T.Material,rt:T.WebGLRenderTarget,layer=0)=>{
     quad.material=mat;renderer.setRenderTarget(rt,layer);
     if(!checked.has(rt)){if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('D ocean render target incomplete; C water remains.');checked.add(rt);}
     renderer.render(scene,camera);passes++;
    };
    // Phases are rebased every two minutes (on the CPU) so float precision holds over a long session.
-   let phaseBase=-1,firstTime=NaN,nextTime=NaN,current=0,foamRead=0,foamTime=NaN,foamPrimed=false;
+   let phaseBase=-1,firstTime=NaN,nextTime=NaN,current=0,foamRead=0,foamTime=NaN,foamPrimed=false,stepped=false;
    function rebase(time:number){
     const base=Math.floor(time/120)*120;if(base===phaseBase)return;
     for(const c of cascades){
@@ -186,22 +203,27 @@ export function createNagiOcean(renderer:T.WebGLRenderer,u:NagiOceanUniforms){
       draw(blend,layers,pass);
      }
     },
-    /** One step of the whitecap history, its window `ax`,`az` (snapped to the foam grid). */
+    /** One step of the whitecap history, its window `ax`,`az` (snapped to the foam grid), copied into its layer. */
     foam(time:number,ax:number,az:number){
-     const anchor=u.noFoamAnchor.value,dx=ax-anchor.x,dz=az-anchor.y,dt=time-foamTime;
-     anchor.set(ax,az);foamTime=time;
-     if(!foamPrimed||!(dt>=0)||dt>1||Math.abs(dx)>200||Math.abs(dz)>200){
-      for(const rt of foam){renderer.setRenderTarget(rt);clearFoam.setRGB(NAGI_FOAM_MEAN,0,0,T.LinearSRGBColorSpace);renderer.setClearColor(clearFoam,1);renderer.clear();}
-      foamRead=0;foamPrimed=true;return foam[0].texture;
-     }
-     if(dt===0&&dx===0&&dz===0)return foam[foamRead].texture;
-     const write=1-foamRead;
-     foamPass.uniforms.uPrevious.value=foam[foamRead].texture;(foamPass.uniforms.uDelta.value as T.Vector2).set(dx,dz);foamPass.uniforms.uDt.value=dt;
-     draw(foamPass,foam[write]);foamRead=write;return foam[foamRead].texture;
+     const read=step(time,ax,az);
+     if(stepped){foamCopy.uniforms.uFoam.value=read;layers.texture.generateMipmaps=false;draw(foamCopy,layers,NAGI_LAYER_FOAM);}
+     return read;
     },
     layers,
     dispose(){owned.forEach(v=>v.dispose());},
    };
+   function step(time:number,ax:number,az:number){
+    const anchor=u.noFoamAnchor.value,dx=ax-anchor.x,dz=az-anchor.y,dt=time-foamTime;
+    anchor.set(ax,az);foamTime=time;stepped=true;
+    if(!foamPrimed||!(dt>=0)||dt>1||Math.abs(dx)>200||Math.abs(dz)>200){
+     for(const rt of foam){renderer.setRenderTarget(rt);clearFoam.setRGB(NAGI_FOAM_MEAN,0,0,T.LinearSRGBColorSpace);renderer.setClearColor(clearFoam,1);renderer.clear();}
+     foamRead=0;foamPrimed=true;return foam[0].texture;
+    }
+    if(dt===0&&dx===0&&dz===0){stepped=false;return foam[foamRead].texture;}
+    const write=1-foamRead;
+    foamPass.uniforms.uPrevious.value=foam[foamRead].texture;(foamPass.uniforms.uDelta.value as T.Vector2).set(dx,dz);foamPass.uniforms.uDt.value=dt;
+    draw(foamPass,foam[write]);foamRead=write;return foam[foamRead].texture;
+   }
   }catch(reason){owned.forEach(v=>v.dispose());throw reason;}
  }
  const restored=()=>{release();error='';};
@@ -234,7 +256,7 @@ export function createNagiOcean(renderer:T.WebGLRenderer,u:NagiOceanUniforms){
    }catch(reason){release();error=String(reason);console.warn('D ocean unavailable:',reason);}
    finally{renderer.debug.onShaderError=onError;renderer.xr.enabled=xr;renderer.toneMapping=tone;renderer.autoClear=auto;renderer.setRenderTarget(savedTarget,face,mip);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.setClearColor(color,alpha);}
   },
-  get diagnostics(){return {active,state:error?'fallback':!active?'off':gpu?'ready':'pending',error,frames,passes:gpu?passes:0,transforms,targets:gpu?11:0,textureMiB:gpu?18.4:0};},
+  get diagnostics(){return {active,state:error?'fallback':!active?'off':gpu?'ready':'pending',error,frames,passes:gpu?passes:0,transforms,targets:gpu?11:0,textureMiB:gpu?18.9:0};},
   dispose(){if(disposed)return;disposed=true;release();neutral.dispose();neutralLayers.dispose();renderer.domElement.removeEventListener('webglcontextrestored',restored);}
  };
 }

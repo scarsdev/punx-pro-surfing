@@ -1,4 +1,4 @@
-import {snapperMapToWorld,snapperWorldToMap,snapperMapDistances,snapperMapPark,SNAPPER_COAST_ROAD,SNAPPER_BEACH_BACK,SNAPPER_FEATURES,type MapPoint} from './snapper-map';
+import {snapperMapLength,snapperMapToWorld,snapperWorldToMap,snapperMapDistances,snapperMapPark,SNAPPER_COAST_ROAD,SNAPPER_BEACH_BACK,SNAPPER_FEATURES,type MapPoint} from './snapper-map';
 import * as THREE from 'three';
 import {createBeachDressing} from './beach-dressing';
 import {palmGeometry} from './coastal-palms';
@@ -73,7 +73,7 @@ export function createNewBreakScenery(id:NewBreakId,length:number,natural=false)
   for(let i=0;i<townSites.length;i++){
    const [px,py]=townSites[i],p=mappedGround(px,py);
    if(p.y<1||snapperMapDistances(px,py,length).green<6||snapperMapPark(px,py))continue;
-   const floors=i<72?(i%17===0?5:1+i%2):3+i%3,w=(6+rng()*3)*(length/420),d=(7+rng()*4)*(length/420),h=floors*2.85;
+   const floors=i<72?(i%17===0?5:1+i%2):3+i%3,w=(6+rng()*3)*(snapperMapLength(length)/420),d=(7+rng()*4)*(snapperMapLength(length)/420),h=floors*2.85;
    const wall=(natural?[0xb6b7ac,0xc8c3b4,0xacaeaa,0xbcb09d,0xd4cfc0,0x999d94]:[0xdeddd1,0xe6e2d3,0xc7c6ba,0xe2d3bb])[i%(natural?6:4)];
    const boxStart=boxes.length,windowStart=windows.length,roofStart=roofs.length;
    boxes.push(item(p.clone().add(V(0,h*.5,0)),V(w,h,d),wall));

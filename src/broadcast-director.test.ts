@@ -88,3 +88,9 @@ test('where the beach is far off (Teahupoʻo) the beach shots give way to shots 
  const e=createBroadcastDirector();play(e,1,calm({entry:'paddling',rideAge:0}));assert.equal(e.shot,'beach-filmer');
  play(e,BROADCAST.jump+.05,calm({entry:'paddling',rideAge:0,beachFar:true}));assert.equal(e.shot,'set-jetski');
 });
+
+test('a judges\u2019 tower out on the reef (Cloudbreak, Teahupo\u02bbo) keeps its shot where the beach is far off; the other beach shots still go to the water',()=>{
+ const d=createBroadcastDirector(),seen=new Set(play(d,30,t=>calm({entry:t<14?'paddling':'riding',rideAge:t<14?0:t-14,bigTurn:t>24&&t<25,beachFar:true,tower:true})).map(l=>l.shot));
+ assert.ok(seen.has('judges-tower'),'the tower shot');
+ for(const beach of ['beach-filmer','beach-follow','beach-zoom'] as const)assert.ok(!seen.has(beach),`no ${beach}`);
+});

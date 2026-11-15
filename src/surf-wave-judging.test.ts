@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scoreAir,scoreBarrel,scoreTailFlair,scoreTurn,createSurfScoring,type TrickScore} from './surf-scoring';
 import {judgeSurfWave,gradeManeuver,waveSizeFactor,JUDGING} from './surf-wave-judging';
+import {STACK_BONUS,stackMarkLift} from './stack-bonus';
 import {contestPlan,judgeContestRide} from './contest-plan';
 import {recentWaves} from './recent-waves';
 import {newSurfHeat,recordHeatWave} from './surf-heat';
@@ -65,7 +66,7 @@ test('bigger waves are worth more; arcade points and multipliers never buy marks
 });
 
 test('the scorer keeps bails and the wipeout for the judges, once each',()=>{
- const s=createSurfScoring(),m=startDynamicRide(26,defaults),dt=1/120;m.u=.18;
+ const s=createSurfScoring(),m=startDynamicRide(26,defaults),dt=1/120;m.u=.2;
  m.speed=12;m.bank=.5;m.pressure=.8;for(let i=0;i<120;i++){m.age+=dt;m.heading=m.course+=.012;s.step(m,dt,1,{waveHeight:5});}
  m.pressure=0;for(let i=0;i<20;i++){m.age+=dt;s.step(m,dt,1,{waveHeight:5});}
  assert.equal(s.judged.length,1);assert.equal(s.judged[0].waveHeight,5);assert.ok(s.judged[0].maneuver);
@@ -93,7 +94,7 @@ test('the last-3 strip reads oldest to newest, holds the newest during its revea
 
 test('the flow meter\'s zone multiplies arcade points as moves bank and never the judges\' marks',()=>{
  const ride=(flowX:number)=>{
-  const s=createSurfScoring(()=>undefined,()=>false,()=>flowX),m=startDynamicRide(26,defaults),dt=1/120;m.u=.18;
+  const s=createSurfScoring(()=>undefined,()=>false,()=>flowX),m=startDynamicRide(26,defaults),dt=1/120;m.u=.2;
   m.speed=12;m.bank=.5;m.pressure=.8;for(let i=0;i<120;i++){m.age+=dt;m.heading=m.course+=.012;s.step(m,dt,1,{waveHeight:3});}
   m.pressure=0;for(let i=0;i<20;i++){m.age+=dt;s.step(m,dt,1,{waveHeight:3});}
   s.endSection();return s;
@@ -103,4 +104,31 @@ test('the flow meter\'s zone multiplies arcade points as moves bank and never th
  assert.ok(Math.abs(hot.total-2*cold.total)<=1,'arcade points doubled');
  assert.deepEqual(judgeSurfWave(hot.judged).score,judgeSurfWave(cold.judged).score);
  assert.deepEqual(gradeManeuver(hot.judged[0]),gradeManeuver(cold.judged[0]));
+});
+
+test('the stacked bonus is the one arcade reward in the marks: each tier lifts the wave, never past 10',()=>{
+ const moves=()=>[flair('cutback',{timing:'perfect'},{commitment:1.45}),filler(),flair('release',{release:false,timing:'perfect'},{commitment:1.45})];
+ const plain=wave(moves());
+ assert.equal(plain.stack,undefined);
+ let last=plain.score;
+ for(const tier of ['stacked','gnarly','crazy'] as const){
+  const lift=stackMarkLift([tier]),lifted=judgeSurfWave(moves(),lift);clock=0;
+  assert.equal(lift,STACK_BONUS.marks[tier]);
+  assert.equal(lifted.score,Math.round((plain.score+lift)*100)/100,`${tier}: ${plain.score} + ${lift}`);
+  assert.equal(lifted.stack,lift);assert.ok(lifted.score>last,`${tier} lifts more than the tier under it`);last=lifted.score;
+  assert.deepEqual(lifted.cards,[lifted.score,lifted.score,lifted.score,lifted.score,lifted.score]);
+  assert.deepEqual(lifted.criteria,plain.criteria,'the criteria are the judges\' own reading, untouched');
+ }
+ // Sensible next to the per-move grades: a CRAZY!!! lifts a wave a point at most; 9+ stays very special.
+ assert.ok(STACK_BONUS.marks.crazy<=1&&STACK_BONUS.marks.stacked<STACK_BONUS.marks.gnarly);
+ // Never past 10: a 9.6 wave with a CRAZY!!! is a 10, its lift what fit.
+ const roundhouse=()=>ride(scoreTurn({duration:1.6,arc:2.8,bank:.6,slip:.03,entrySpeed:13,exitSpeed:12.5,power:1,grab:0,minU:.16,maxU:.25,timing:'perfect'}),{commitment:1.5,height:6,flow:1.3});
+ const near=()=>[barrel(10,1,.95,{height:6,flow:1.3}),special('varial-sexchange','clean',{height:6,flow:1.3}),flair('carve360',{},{commitment:1.5,height:6,flow:1.3}),roundhouse()];
+ const base=wave(near()).score,top=judgeSurfWave(near(),stackMarkLift(['crazy']));clock=0;
+ assert.ok(base<10&&base>9,`${base}`);
+ assert.equal(top.score,10);assert.equal(top.stack,Math.round((10-base)*100)/100);
+ // Nothing for nothing: a wave with no moves stays 0, a negative or broken lift adds nothing.
+ assert.equal(judgeSurfWave([],1).score,0);
+ assert.equal(judgeSurfWave(moves(),-1).score,plain.score);clock=0;
+ assert.equal(judgeSurfWave(moves(),NaN).score,plain.score);clock=0;
 });

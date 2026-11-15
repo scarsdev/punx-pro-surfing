@@ -84,3 +84,18 @@ test('recovered wipeouts fade directly into the next wave without a standing whi
   cut.reset();cut.start();assert(cut.carrying,'a later successful ride still gets its whitewater runout');
  }
 });
+
+test('a face-plant cuts the finished ride\'s runout short with the page wipe, still a finished ride',()=>{
+ const c=createWaveCloseout();
+ assert.equal(c.endRunout(),false,'nothing to cut short before a ride ends');
+ c.start();c.step(3);
+ assert.equal(c.endRunout('wipe'),true);
+ assert.equal(c.phase,'out');assert.equal(c.wipe,true);assert.equal(c.opacity,0,'no black under the wipe');
+ assert.equal(c.carrying,true,'he stays where he lies under the wipe');assert.equal(c.covered,true);
+ assert.equal(c.endRunout('wipe'),false,'once');
+ c.wipeCovered();assert.equal(c.phase,'black');
+ assert.equal(c.reveal(),true);c.step(WIPE_OFF_SECONDS+.01);assert.equal(c.phase,'idle');
+ // With the game's MOTION off: the fade, now.
+ const f=createWaveCloseout();f.start();f.step(2);f.endRunout('fade');
+ assert.equal(f.wipe,false);assert.equal(f.phase,'out');f.step(FADE_OUT_SECONDS+.01);assert.equal(f.phase,'black');
+});

@@ -57,7 +57,8 @@ test('every held grab opens before magnetic lip re-entry and retains momentum af
     magnet=true;const surface=aerialSurface(m.x,a.position[2],TIME+m.age,defaults)!;
     const up=new Vector3(0,1,0).applyQuaternion(new Quaternion(...a.orientation));assert.ok(up.dot(surface.normal)>.8,'Board eases onto the receiving lip before impact');
    }
-   if(a.phase==='flight'&&a.velocity[1]<0&&a.height<.3){assert.equal(a.grab.weight,0);precontactOpen=true;}
+   // (Within .3 m of the face, or the last step before it: the slam covers more than that in one step.)
+   if(a.phase==='flight'&&a.velocity[1]<0&&a.height<Math.max(.3,-a.velocity[1]*DT*1.5)){assert.equal(a.grab.weight,0);precontactOpen=true;}
   }
   assert.ok(grabbed&&magnet&&precontactOpen,g.id);assert.equal(m.aerial.phase,'landing',g.id);assert.equal(m.aerial.landings,1);assert.ok(m.aerial.grab.performed.includes(g.id));
   worstLipError=Math.max(worstLipError,Math.abs(m.u-m.aerial.lipU!));minSpeed=Math.min(minSpeed,m.speed);

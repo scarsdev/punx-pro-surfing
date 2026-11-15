@@ -21,6 +21,10 @@
 .wave-height-picker output{flex-direction:column;gap:8px}
 .wave-height-popular{font:700 13px var(--sm-ui,system-ui);letter-spacing:.36em;margin-right:-.36em;color:#ffcf4a;text-shadow:0 0 12px rgba(255,190,60,.55),0 1px 6px rgba(3,14,30,.7);visibility:hidden;opacity:0;transition:opacity .3s,visibility .3s}
 .wave-height-modal.popular .wave-height-popular{visibility:visible;opacity:1}
+/* TODAY'S SWELL (the day's forecast, daily-forecast.ts) in the popular tag's place, cream: the size the break has today. */
+.wave-height-today{display:none;font:700 13px var(--sm-ui,system-ui);letter-spacing:.36em;margin-right:-.36em;color:#f4ecd8;text-shadow:0 0 12px rgba(255,236,200,.45),0 1px 6px rgba(3,14,30,.7)}
+.wave-height-modal.today .wave-height-today{display:inline}
+.wave-height-modal.today .wave-height-popular{display:none}
 /* The original wave (free-surf-height-wave.ts) under the name, growing and shrinking with the swell (6 m fills its
    box), surging, its foam shimmering and spray rising off the lip. It moves unless the player paused the menus'
    motion (data-wave-motion, set from home's PAUSE BACKGROUND, as the menu loops: not the system setting). */

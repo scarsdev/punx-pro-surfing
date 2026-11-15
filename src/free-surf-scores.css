@@ -1,0 +1,4 @@
+/* Free Surf with scores off (free-surf-scores.ts): just the wave. */
+body.scores-off :is(#surf-score-hud,#surf-arc-world-hud,#surf-combo-hud,#surf-combo-chain,#surf-combo-timer,#surf-judging-hud,#flowmeter-hud,#flow-point-flights,#flow-fx,#hold-gauge,#recent-waves-hud,#previous-wave,#stack-bonus){
+ display:none!important;
+}

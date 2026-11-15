@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {BREAK_IDS,BREAK_CONFIG,isBreakId,hasBreakScenery,hasBreakFinale,createBreakProfile,newBreakSections,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,breakProgress,breakPeelTime,breakPeelPosition,type BreakId} from './break-profile';
+import {BREAK_IDS,BREAK_CONFIG,isBreakId,hasBreakScenery,hasBreakFinale,createBreakProfile,newBreakSections,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,breakProgress,breakPeelTime,breakPeelPosition,closeoutSections,FINAL_CLOSEOUT,type BreakId} from './break-profile';
 import {breakOpportunities,breakCueAt} from './break-cues';
-import {ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
+import {localWaveSettings,ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
+import {SNAPPER_SUPERBANK} from './break-pacing';
 import {faceContact} from './surf-contact';
 
 const ids:BreakId[]=['snapper','hts','desert-point','teahupoo'];
@@ -13,8 +14,8 @@ test('new breaks have explicit identities, hands, relative lengths and no deeper
  assert.deepEqual(BREAK_IDS.slice(0,6),['cloudbreak','jbay',...ids]);
  assert.equal(createBreakProfile('hts').length,createBreakProfile('jbay').length/2);
  assert.equal(createBreakProfile('hts').length,312);
- assert.equal(createBreakProfile('teahupoo').length,createBreakProfile('cloudbreak').length*2/3);
- assert.equal(createBreakProfile('teahupoo').length,312);
+ // (Teahupoʻo's is its real ride, the takeoff ~220 m up the rim from the corner: short and intense.)
+ assert.equal(createBreakProfile('teahupoo').length,300);
  assert.equal(createBreakProfile('desert-point').length,702);
  assert.ok(createBreakProfile('desert-point').length>createBreakProfile('cloudbreak').length);
  for(const id of ids){
@@ -30,16 +31,21 @@ test('new breaks have explicit identities, hands, relative lengths and no deeper
  assert.equal(hasBreakFinale(undefined),false);
 });
 
-test('Snapper follows its pacing: wide barrel, turns, shallow hollow, turns and small barrels, very slow, then bigger faster barrels',()=>{
+test('Snapper\'s point follows its pacing: wide barrel, turns, shallow hollow, turns and small barrels, very slow, then bigger faster barrels',()=>{
  const layouts=new Set<string>();
  for(let seed=1;seed<=40;seed++)for(const variant of [0,1,2,3]){
   const p=createBreakProfile('snapper',seed);setBreakVariant(p,variant);
   // Paces compared without this wave's peel surge (a gentle share rides on top of the script).
   const at=(q:number)=>{const b=sampleBreak(p,q);return {...b,pace:b.pace/(b.surge??1)};};
-  const opening=at(.03),shallow=at(.25),slow=at(.7);
+  // (Shares of its point: the ride runs on past it down the Superbank to Kirra, snapper-superbank.test.ts.)
+  const pt=(q:number)=>q*SNAPPER_SUPERBANK.point/SNAPPER_SUPERBANK.length;
+  const opening=at(pt(.03)),shallow=at(pt(.25)),slow=at(pt(.7));
   // The end stretch at its biggest, away from its own extra sections (rolling
   // whitewater, a double-up and its back door may come through it).
-  const finish=Array.from({length:17},(_,i)=>at(.82+i*.01)).filter(o=>!o.whitewater&&!o.backdoor&&o.pace<2).reduce((a,b)=>b.projection>a.projection?b:a);
+  const ends=Array.from({length:17},(_,i)=>at(pt(.82+i*.01))).filter(o=>!o.whitewater&&!o.backdoor&&o.pace<2),finish=ends.reduce((a,b)=>b.projection>a.projection?b:a);
+  // (Its size arrives over a longer run than its lip, break-pacing.ts NATURAL, and the short turn stretch between
+  // two bigger ones never quite settles to its own size: its biggest, by a tenth.)
+  const biggest=Math.max(...ends.map(o=>o.height));
   // This wave's turn stretch (its bounds move wave to wave), open and slow
   // away from its air ramp.
   const stretch=breakPacingLayout(p)!.stretches[1],span=Array.from({length:21},(_,i)=>at(stretch.from+(stretch.to-stretch.from)*i/20));
@@ -48,7 +54,8 @@ test('Snapper follows its pacing: wide barrel, turns, shallow hollow, turns and 
   assert.ok(turns.hollow<.4&&turns.pace<opening.pace*.7,'it slows for turns');
   assert.ok(shallow.hollow>.95&&shallow.box>.6,'then hollows out very shallow');
   assert.ok(slow.pace<opening.pace*.5,'very slow before the end');
-  assert.ok(finish.height>turns.height*1.12&&finish.projection>1.6&&finish.pace>turns.pace*1.4,'then bigger, wider and faster');
+  // (Its size softened toward the Superbank's beyond it too, the ride running on past the point: by a twentieth at least.)
+  assert.ok(biggest>turns.height*1.05&&finish.projection>1.6&&finish.pace>turns.pace*1.4,'then bigger, wider and faster');
   assert.match(opening.label,/Behind the rock/);
   // Barrel hints mark barrels; every wave lays its small barrels out anew.
   for(const e of breakOpportunities(p))if(e.kind==='barrel')assert.ok(sampleBreak(p,e.progress).hollow>.8,`barrel hint at ${e.progress}`);
@@ -72,7 +79,7 @@ test('HTs maintains a hollow reef line, intensifies at the double-up and closes 
  }
 });
 
-test('Desert Point has four or five distinct turn windows followed by a rising final fifteen percent',()=>{
+test('Desert Point has four or five distinct turn windows and grows down the reef to twice its size (the Grower)',()=>{
  const counts=new Set<number>();let biggestGrower=0;
  for(let seed=1;seed<=80;seed++){
   const p=createBreakProfile('desert-point',seed),layout=newBreakSections(p);
@@ -85,16 +92,22 @@ test('Desert Point has four or five distinct turn windows followed by a rising f
    assert.ok(turn.hollow<.4&&turn.projection<.8&&tube.hollow>.9);
    assert.ok(turn.pace<tube.pace);assert.match(turn.label,/Turn window/);
   }
-  const entry=sampleBreak(p,.85);let previous=entry.height;
-  for(let q=.86;q<=1.00001;q+=.01){
+  // A grower (user, Oct 2026: "start 2m thens its 3m at half way then at 75% its 4m"): the wave swells all the way
+  // down the reef, 1.5x by half way and twice the takeoff's size from 75% to the end, with the Grower's label from 85%.
+  const start=sampleBreak(p,0).height;let previous=start;
+  for(let q=.01;q<=1.00001;q+=.01){
    const section=sampleBreak(p,q);
-   assert.ok(section.height>=previous-1e-9);assert.match(section.label,/Grower/);previous=section.height;
+   assert.ok(section.height>=previous*.97,`seed ${seed}: never shrinks by more than a turn window's dip (${q.toFixed(2)})`);previous=Math.max(previous,section.height);
+   if(q>=.855)assert.match(section.label,q<.9?/Grower/:/Grower|Closeout/);
   }
-  const ratio=sampleBreak(p,1).height/entry.height;
-  assert.ok(ratio>=1.35&&ratio<=2.000001);biggestGrower=Math.max(biggestGrower,ratio);
+  const half=sampleBreak(p,.5).height/start,late=sampleBreak(p,.75).height/start,held=sampleBreak(p,.9).height/start;
+  assert.ok(Math.abs(half-1.5)<.08,`seed ${seed}: half way ${half.toFixed(2)}x`);assert.ok(Math.abs(late-2)<.1,`seed ${seed}: 75% ${late.toFixed(2)}x`);
+  assert.ok(held>=late-.02&&held<=2.15,`seed ${seed}: held on into the Grower (${held.toFixed(2)}x)`);biggestGrower=Math.max(biggestGrower,held);
+  // Its last section, on every wave: one big closeout to pull straight from (FINAL_CLOSEOUT).
+  const end=sampleBreak(p,.99);assert.ok((end.closeout??0)>.99,`seed ${seed}: closes out at the end`);assert.match(end.label,/Closeout/);
  }
  assert.deepEqual([...counts].sort(),[4,5]);
- assert.ok(biggestGrower>1.95,'some seeds should produce a nearly doubled Grower');
+ assert.ok(biggestGrower>1.95,'the Grower ends about twice the takeoff\'s size');
 });
 
 test('Teahupoo doubles the slab and ends in exactly one air-only ramp',()=>{
@@ -106,14 +119,14 @@ test('Teahupoo doubles the slab and ends in exactly one air-only ramp',()=>{
   // description and is enforced by surf-teahupoo-finish.test.ts.
   assert.match(sampleBreak(p,.95).label,/Final super air/);
   assert.ok(sampleBreak(p,.95).hollow<.3);
-  // Pacing: super-fast barrel to 50%, a slower turning wall, then a ~20% bigger
-  // super-fast barrel before the final air ramp.
+  // Pacing (the user, Oct 29 2026: "short, intense"): one super-fast barrel the whole way to the final air ramp,
+  // growing into the end bowl, ~20% bigger; no wall for turns.
   for(let q=0;q<.83;q+=.01){
    const section=sampleBreak(p,q),cue=breakCueAt(p,breakPosition(p,q));
-   if(q<.5||q>=.78)assert.ok(section.hollow>=.95&&section.pitch>=.95&&section.projection>=1.5,`barrel at ${q.toFixed(2)}`);
-   if(q>=.58&&q<=.7)assert.ok(section.hollow<.4&&section.pace<sampleBreak(p,.35).pace*.75,`turning wall at ${q.toFixed(2)}`);
+   assert.ok(section.hollow>=.95&&section.pitch>=.95&&section.projection>=1.5,`barrel at ${q.toFixed(2)}`);
    assert.notEqual(cue?.kind,'air');
   }
+  assert.ok(sampleBreak(p,.78).height>sampleBreak(p,.35).height*1.15,'the end bowl bigger');
   assert.ok(sampleBreak(p,.35).pace>1.3,'opening barrel is super fast');
   assert.ok(sampleBreak(p,.8).height>=sampleBreak(p,.35).height*1.18,'second barrel is about 20% bigger');
   assert.ok(sampleBreak(p,.8).pace>=sampleBreak(p,.35).pace,'and at least as fast');
@@ -184,4 +197,17 @@ test('new break surfaces and shared rider contact remain finite and agree at dem
    }
   }
  }
+});
+
+test('Desert Point\'s Grower stops growing at 8 m and every wave ends in one big closeout (user, Oct 2026)',()=>{
+ for(const variant of [1,2,3,7]){
+  const p=createBreakProfile('desert-point',variant),sections=closeoutSections(p);
+  assert.equal(sections.length,1,'one closeout, every wave');
+  assert.ok(Math.abs((1-sections[0].start)*BREAK_CONFIG['desert-point'].length-FINAL_CLOSEOUT['desert-point']!.before)<1,'it shuts down 40 m from the end of the ride');
+ }
+ const p=createBreakProfile('desert-point',1),at=(height:number,q:number)=>localWaveSettings({...ridingDefaults,height,profile:p} as WaveSettings,breakPosition(p,q)).height;
+ for(const height of [4,5,6])for(let q=0;q<=1.0001;q+=.05)assert.ok(at(height,q)<=8+1e-9,`${height} m session at ${q.toFixed(2)}: ${at(height,q).toFixed(2)} m`);
+ assert.ok(at(6,.8)>7.9,'a big swell grows right up to the cap');
+ assert.ok(at(2,.8)>3.9&&at(2,.8)<4.4,'a 2 m wave still doubles, well under the cap');
+ assert.ok(at(2,.99)>at(2,.85)*1.08,'the closeout wall stands taller than the Grower before it');
 });

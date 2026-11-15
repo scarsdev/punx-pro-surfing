@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BREAK_IDS,TOUR_BREAK_IDS,BREAK_CONFIG,createBreakProfile,breakPosition,breakPeelTime,sampleBreak,type BreakId} from './break-profile';
 import {ridingDefaults,peelPosition,waveLifecycle,type WaveSettings} from './wave';
+import {SNAPPER_SUPERBANK} from './break-pacing';
 
 // The 21 Sep 30% extension applied to the six tour breaks; the 27 Sep ten-breaks
 // additions were authored at their final lengths and have no 'previous' length.
@@ -11,8 +12,12 @@ const previousMax:Record<TourBreak,number>={cloudbreak:550,jbay:550,snapper:700,
 const near=(actual:number,expected:number,tolerance=1e-7)=>assert.ok(Math.abs(actual-expected)<tolerance,`${actual} != ${expected}`);
 const sectionTime=(s:WaveSettings,q:number)=>40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile!,breakPosition(s.profile!,q),s.speed);
 
+// (Teahupoʻo's ride is since its real one, 200 m, with its own sections: teahupoo-geography.test.ts, new-break-profile.test.ts.
+// Snapper's runs on past its point, the extended 546 m, down the Superbank to Kirra: snapper-superbank.test.ts.)
+const extended=TOUR_BREAK_IDS.filter(id=>id!=='teahupoo'&&id!=='snapper');
+test('Snapper\'s point is its ride as extended, the Superbank on past it',()=>assert.equal(SNAPPER_SUPERBANK.point,previousLengths.snapper*1.3));
 test('every location has 30% more ride distance with the same section sequence and start',()=>{
- for(const id of TOUR_BREAK_IDS)for(const seed of [1,2,7]){
+ for(const id of extended)for(const seed of [1,2,7]){
   const before=createBreakProfile(id,seed,previousLengths[id]);
   const after=createBreakProfile(id,seed);
   near(breakPosition(after,1)-breakPosition(after,0),(breakPosition(before,1)-breakPosition(before,0))*1.3);
@@ -46,7 +51,7 @@ test('all locations peel more slowly while the wave surface travels shoreward fa
 });
 
 test('longer rides keep their finish at 100% and give more time to reach it',()=>{
- for(const id of TOUR_BREAK_IDS){
+ for(const id of extended){
   const after:WaveSettings={...ridingDefaults,profile:createBreakProfile(id,2)};
   const before:WaveSettings={...after,speed:10.5,waveSpeed:18,profile:createBreakProfile(id,2,previousLengths[id])};
   const duration=(s:WaveSettings)=>sectionTime(s,1)-sectionTime(s,0);

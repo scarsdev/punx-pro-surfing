@@ -159,10 +159,14 @@ test('a CT stop\'s event places move its podium and win; its records need the CT
  assert.ok(slab.completed.some(g=>g.id==='ct-teahupoo-five'));
 });
 
-test('Pipe and Backdoor collect across waves; the Eddie counts only on a day it goes',()=>{
+test('the Pipe double-up wants a barrel on it past the split; the Eddie counts only on a day it goes',()=>{
  const l=newLadder('kelly-slater');l.won=['grom','ripper','qs'];
- const pipe=recordLadderRide(l,'pipeline',ride({breakId:'pipeline',fork:'outside'}),'ct').ladder;
- assert.ok(recordLadderRide(pipe,'pipeline',ride({breakId:'pipeline',fork:'inside'}),'ct').completed.some(g=>g.id==='ct-pipe-both'));
+ const tube={time:1.6,depth:.5,stall:.4,pumps:0,backdoor:false};
+ const sections=[{index:0,label:'Pipeline',flags:[],moves:0,tubed:true,wiped:false},{index:1,label:'Second barrel',flags:['fork' as const],moves:0,tubed:true,wiped:false}];
+ const doubleUp=(o:Partial<RideSummary>)=>recordLadderRide(l,'pipeline',ride({breakId:'pipeline',fork:'inside',sections,...o}),'ct').completed.some(g=>g.id==='ct-pipe-double-up');
+ assert.ok(doubleUp({tubes:[{...tube,section:1}]}),'barrelled on the double-up and out');
+ assert.ok(!doubleUp({tubes:[{...tube,section:0}]}),'a barrel before the split is not on it');
+ assert.ok(!doubleUp({tubes:[]}),'riding it is not enough');
  assert.equal(recordLadderRide(l,'waimea',ride({breakId:'waimea',score:7})).ladder.goals['waimea-eddie'],undefined);
  assert.ok(recordLadderRide(l,'waimea',ride({breakId:'waimea',score:7,eddie:true})).completed.some(g=>g.id==='waimea-eddie'));
  const days=Array.from({length:600},(_,i)=>eddieDay(Date.UTC(2026,0,1)+i*86400000)).filter(Boolean).length;

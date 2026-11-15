@@ -48,14 +48,17 @@ test('unbroken lead-in has feathered aerosol but no round particle emission',()=
 });
 test('V5 shoulder keeps 20–50% activity beyond 4m and 30m wherever the wall stays steep',()=>{
  const t=26,p=peelPosition(waveLifecycle(t,defaults).peelTime,defaults);
- for(const ahead of [4,10,20,30,50,80,100]){
+ for(const ahead of [4,10,20,30,40]){
   const a=leadingLipActivity(p+ahead,t,defaults);
   assert.ok(a>=.2&&a<=.5,`${ahead}m: ${a} activity`);
  }
+ // Further down the line the shoulder fills out (wave.ts SHOULDER_FULL) and stops feathering as its wall rounds off.
+ assert.ok(leadingLipActivity(p+120,t,defaults)<leadingLipActivity(p+30,t,defaults),'a full shoulder feathers less');
  assert.equal(leadingLipActivity(p,0,defaults),0);
  const gentle={...defaults,incomingSteepness:.25},steep={...defaults,incomingSteepness:1};
  assert.equal(leadingLipActivity(p+100,t,gentle),0,'rounded wall stops emission');
- assert.ok(leadingLipActivity(p+200,t,steep)>=.2,'no fixed distance cutoff on a steep long wall');
+ // (Twice the old 30 m cutoff, still steep wall: past that the shoulder fills out and rounds off, SHOULDER_FULL.)
+ assert.ok(leadingLipActivity(p+60,t,steep)>=.2,'no fixed distance cutoff on a steep long wall');
  for(const i of [200,250]){
   const e=featherLife(i,t),m=featherSample(i,.5,e.birth+e.life*.4,defaults,undefined,true);
   assert.ok(m.x-peelPosition(waveLifecycle(e.birth,defaults).peelTime,defaults)>30);

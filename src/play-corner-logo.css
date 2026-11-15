@@ -4,3 +4,59 @@
 .play-corner-logo{position:fixed;left:26px;top:22px;z-index:34;height:20px;width:auto;pointer-events:none;opacity:.9}
 body:has(#heat-clock:not([hidden])) .play-corner-logo,body:has(#previous-wave:not([hidden])) .play-corner-logo,body.ride-finale .play-corner-logo{display:none}
 @media(max-width:700px){.play-corner-logo{left:16px;top:16px;height:16px}}
+
+/* The location under it (play-corner-logo.ts): a black plate with the name cut out of it, Days Gone's tag. On every
+   screen at the location; when the logo steps aside the tag takes its place, and it goes with the cutscenes (the
+   finish, a super air's replay). */
+.play-location-tag{--tag-size:17;position:fixed;left:26px;top:50px;z-index:34;display:block;pointer-events:none;overflow:visible;
+ animation:play-location-in .45s .5s cubic-bezier(.2,.9,.3,1) both}
+.play-location-tag .plate{fill:#000;fill-opacity:.88}
+.play-location-tag text{font:600 17px/1 "Avenir Next Condensed","Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;
+ letter-spacing:.09em;dominant-baseline:central}
+.play-location-tag .probe{visibility:hidden}
+body:has(#heat-clock:not([hidden])) .play-location-tag,body:has(#previous-wave:not([hidden])) .play-location-tag{top:22px}
+body.ride-finale .play-location-tag,body.super-air-replaying .play-location-tag{display:none}
+@keyframes play-location-in{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+:where(html.motion-reduced) .play-location-tag{animation:none}
+/* The follower gain floats up under the tag; when the tag has the logo's place (a board is up, and with it the goal
+   banners below), beside it, clear of the banners. --location-tag-width is the tag's, set as it's sized. */
+body:has(.play-location-tag) #social-gain{top:calc(92px + var(--location-detail-height,0px))}
+body:has(.play-location-tag):has(#heat-clock:not([hidden])) #social-gain,body:has(.play-location-tag):has(#previous-wave:not([hidden])) #social-gain{
+ top:22px;left:calc(26px + var(--location-tag-width,0px) + 16px)}
+@media(max-width:700px){
+ .play-location-tag{--tag-size:13;left:16px;top:40px}
+ .play-location-tag text{font-size:13px}
+ body:has(#heat-clock:not([hidden])) .play-location-tag,body:has(#previous-wave:not([hidden])) .play-location-tag{top:16px}
+ body:has(.play-location-tag) #social-gain{top:calc(70px + var(--location-detail-height,0px))}
+ body:has(.play-location-tag):has(#heat-clock:not([hidden])) #social-gain,body:has(.play-location-tag):has(#previous-wave:not([hidden])) #social-gain{
+  top:16px;left:calc(16px + var(--location-tag-width,0px) + 12px)}
+}
+
+/* Under the tag (play-corner-logo.ts locationDetail): the session's report and the Wave of the Day's best, small black
+   plates in the tag's type, cream on black, one a line. They follow the tag up when it takes the logo's place. */
+.play-location-detail{position:fixed;left:26px;top:84px;z-index:34;display:grid;justify-items:start;gap:3px;pointer-events:none}
+.play-location-detail:empty{display:none}
+.play-location-group{display:grid;justify-items:start;gap:3px;animation:play-location-in .45s .2s cubic-bezier(.2,.9,.3,1) both;transition:opacity .6s ease}
+.play-location-group.leaving{opacity:0}
+.play-location-group+.play-location-group{margin-top:3px}
+.play-location-group span{background:rgba(0,0,0,.78);color:#f4ecd8;padding:3px 8px 2px;
+ font:600 11px/1.25 "Avenir Next Condensed","Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;letter-spacing:.12em;white-space:nowrap}
+.play-location-group[data-group=day] span{color:#ffd54a}
+body:has(#heat-clock:not([hidden])) .play-location-detail,body:has(#previous-wave:not([hidden])) .play-location-detail{top:56px}
+body.ride-finale .play-location-detail,body.super-air-replaying .play-location-detail{display:none}
+:where(html.motion-reduced) .play-location-group{animation:none}
+/* The surf's conditions (play-corner-logo.ts setConditions): the same plates, bigger, bottom centre as the first wave
+   rolls in, for a few seconds; clear of the takeoff prompt (right of centre, higher up). */
+.play-conditions{position:fixed;left:50%;bottom:max(34px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:34;display:grid;justify-items:center;gap:4px;pointer-events:none}
+.play-conditions:empty{display:none}
+.play-conditions .play-location-group{justify-items:center;gap:4px;animation-name:play-conditions-in}
+.play-conditions .play-location-group span{font-size:14px;padding:4px 11px 3px}
+body.ride-finale .play-conditions,body.super-air-replaying .play-conditions{display:none}
+@keyframes play-conditions-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(max-width:700px){
+ .play-conditions{bottom:max(20px,env(safe-area-inset-bottom))}
+ .play-conditions .play-location-group span{font-size:11px;padding:3px 8px 2px}
+ .play-location-detail{left:16px;top:66px}
+ .play-location-group span{font-size:9.5px;padding:2px 6px}
+ body:has(#heat-clock:not([hidden])) .play-location-detail,body:has(#previous-wave:not([hidden])) .play-location-detail{top:42px}
+}

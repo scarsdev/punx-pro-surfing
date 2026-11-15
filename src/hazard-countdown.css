@@ -1,0 +1,21 @@
+/* Hazard countdown (hazard-countdown.ts): the nearest hurdle or shark ahead, metres to go. Shadowed text on the scene
+   in the HUD style (hud-modern.css), under the last-waves strip and clear of the ride calls (top 30%). */
+#hazard-countdown{position:fixed;z-index:11;top:max(86px,calc(env(safe-area-inset-top) + 64px));left:50%;display:flex;flex-direction:column;align-items:center;gap:4px;
+ --hc-tone:#ffb347;pointer-events:none;color:#fff;text-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009);white-space:nowrap;
+ transform:translateX(-50%) perspective(900px) rotateX(10deg);transform-origin:50% 0}
+#hazard-countdown[hidden]{display:none}
+#hazard-countdown[data-tone=hazard]{--hc-tone:#ff5d6c}
+#hazard-countdown small{display:flex;align-items:baseline;gap:8px;font:800 12px/1 system-ui,sans-serif;letter-spacing:.14em}
+#hazard-countdown small i{font-style:normal;color:var(--hc-tone)}
+#hazard-countdown .hc-name{color:var(--hc-tone);font:italic 900 16px/1 system-ui,sans-serif;letter-spacing:.06em}
+#hazard-countdown .hc-lane{font-style:normal;color:#ffffffd9}
+#hazard-countdown strong{display:flex;align-items:baseline;gap:4px;font:italic 900 46px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#hazard-countdown strong b{font:italic 900 18px/1 system-ui,sans-serif;color:var(--hc-tone)}
+#hazard-countdown .hc-bar{display:block;width:180px;height:6px;background:#ffffff40;transform:skewX(-20deg);overflow:hidden}
+#hazard-countdown .hc-bar>span{display:block;height:100%;background:var(--hc-tone);transform-origin:0 50%}
+#hazard-countdown .hc-beat{font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em;color:#ffffffd9}
+/* Close: the number turns the hazard's colour and pulses. */
+#hazard-countdown[data-urgent=true] strong{color:var(--hc-tone);animation:hazard-countdown-pulse .45s ease-in-out infinite alternate}
+@keyframes hazard-countdown-pulse{from{transform:scale(1)}to{transform:scale(1.12)}}
+:where(html.motion-reduced) #hazard-countdown[data-urgent=true] strong{animation:none}
+@media (max-width:650px){#hazard-countdown{top:max(70px,calc(env(safe-area-inset-top) + 52px))}#hazard-countdown strong{font-size:34px}#hazard-countdown .hc-bar{width:140px}}

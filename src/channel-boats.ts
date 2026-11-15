@@ -41,30 +41,39 @@ export const CHANNEL_BOATS:Readonly<Partial<Record<BreakId,readonly Boat[]>>>={
 export function createChannelBoats(parent:T.Object3D){
  const group=new T.Group();group.name='Boats in the channel';parent.add(group);
  let shown='',ticket=0,boats:{object:T.Object3D;phase:number;float:number;heading:number}[]=[];
+ /** The break being surfed (none: the pool): its boats, built when it changes. */
+ function sync(profile:BreakProfile|undefined){
+  const key=profile?`${profile.id}:${profile.length}`:'';if(key===shown)return;shown=key;
+  group.clear();boats=[];const mine=++ticket;
+  const list=profile?CHANNEL_BOATS[profile.id]:undefined;if(!profile||!list)return;
+  const end=breakPosition(profile,1);
+  list.forEach((b,i)=>{
+   void loadPropModel(b.file,{length:b.length,forward:b.forward,yaw:b.yaw}).then(model=>{
+    if(!model||mine!==ticket)return;
+    const object=propInstance(model,`Channel boat ${i+1}`),x=end+b.dx;
+    object.position.set(x,0,reefLine(profile.id,x)+b.v);group.add(object);
+    boats.push({object,phase:i*1.37,float:-model.bottom-b.draft*model.size.y,heading:b.heading});
+   });
+  });
+ }
+ function update(time:number){
+  for(const b of boats){
+   b.object.position.y=b.float+.12*Math.sin(time*.6+b.phase);
+   b.object.rotation.set(.02*Math.sin(time*.5+b.phase),b.heading+.08*Math.sin(time*.05+b.phase),.025*Math.sin(time*.45+b.phase*1.3));
+  }
+ }
  return {
   group,
   /** The boats out now (prop-audio.ts hears their engines): the group's own children. */
   get boats():readonly T.Object3D[]{return group.children;},
-  /** The break being surfed (none: the pool): its boats, built when it changes. */
-  sync(profile:BreakProfile|undefined){
-   const key=profile?`${profile.id}:${profile.length}`:'';if(key===shown)return;shown=key;
-   group.clear();boats=[];const mine=++ticket;
-   const list=profile?CHANNEL_BOATS[profile.id]:undefined;if(!profile||!list)return;
-   const end=breakPosition(profile,1);
-   list.forEach((b,i)=>{
-    void loadPropModel(b.file,{length:b.length,forward:b.forward,yaw:b.yaw}).then(model=>{
-     if(!model||mine!==ticket)return;
-     const object=propInstance(model,`Channel boat ${i+1}`),x=end+b.dx;
-     object.position.set(x,0,reefLine(profile.id,x)+b.v);group.add(object);
-     boats.push({object,phase:i*1.37,float:-model.bottom-b.draft*model.size.y,heading:b.heading});
-    });
-   });
-  },
-  update(time:number){
-   for(const b of boats){
-    b.object.position.y=b.float+.12*Math.sin(time*.6+b.phase);
-    b.object.rotation.set(.02*Math.sin(time*.5+b.phase),b.heading+.08*Math.sin(time*.05+b.phase),.025*Math.sin(time*.45+b.phase*1.3));
-   }
+  sync,update,
+  /** The break whose boats are out, for the replay studio to draw them again (prop-replay.ts; none: no boats). */
+  frame():string|undefined{return boats.length?shown:undefined;},
+  /** A replay's boats (boats of their own, never the live ones): out when its frame had them, the replayed ride's
+   * break's (`profile`), at anchor on the replay's clock. */
+  replay(key:string|undefined,profile:BreakProfile|undefined,time:number){
+   group.visible=!!key;if(!key)return;
+   sync(profile);update(time);
   },
   dispose(){group.removeFromParent();},
  };

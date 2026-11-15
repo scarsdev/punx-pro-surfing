@@ -6,5 +6,7 @@
  "orca":{"file":"orca.glb","forward":"-x"},
  "jetski":{"file":"../props/jet-ski-b.glb","forward":"+x"},
  "kayak":{"file":"../props/kayak.glb","forward":"+x","yaw":56},
- "dinghy":{"file":"../props/inflatable-boat.glb","forward":"-z"}
+ "dinghy":[{"file":"../props/inflatable-boat-crew.glb","forward":"-z","draft":0.132},{"file":"../props/dinghy-lounge.glb","calls":"sfx:bikini-girl-call","forward":"-z","draft":0.127},{"file":"../props/dinghy-kneel.glb","calls":"sfx:bikini-girl-call","forward":"-z","draft":0.109}],
+ "loneski":[{"file":"../props/jet-ski-girls.glb","calls":"sfx:bikini-girl-call","forward":"-x","draft":0.12},{"file":"../props/jet-ski-girl.glb","calls":"sfx:bikini-girl-call","forward":"-x","draft":0.12},{"file":"../props/jet-ski-rescue.glb","forward":"-x","draft":0.143,"weight":0.2}],
+ "kook":[{"file":"../props/kook-foam.glb","forward":"+x","yaw":88,"height":1.72},{"file":"../props/kook-shorts.glb","forward":"+x","yaw":-123,"height":1.75},{"file":"../props/kook-crouch.glb","forward":"+x","yaw":59,"height":1.45}]
 }

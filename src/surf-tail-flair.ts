@@ -1,4 +1,6 @@
 import {faceContact,FACE_MAX} from './surf-contact';
+import {stepFaceTrick,type FaceTrickId} from './surf-face-trick';
+import {stepArcMove,type ArcMoveId} from './surf-arc-moves';
 import {sampleTravellingWave,type WaveSettings} from './wave';
 import {BOARD} from './surf-board';
 import {resetLipCarve} from './surf-lip-carve';
@@ -36,7 +38,12 @@ export interface TailFlairState {
   * slide the ride along the roof, reentry the way down with the lip and the absorb.
   * 'closeout': the closeout turn off a section's lip as it pitches (surf-closeout-turn.ts): pivot is the hit, slide
   * the projection off the lip toward the beach, reentry the landing. */
- mode?:'flair'|'blast'|'snap'|'carve360'|'reo'|'release'|'cutback'|'floater'|'closeout';yawDir?:number;heading?:number;travel?:number;
+ mode?:'flair'|'blast'|'snap'|'carve360'|'reo'|'release'|'cutback'|'floater'|'face'|'arc'|'closeout';
+ /** 'arc': a □ + △ turn move (surf-arc-moves.ts): which one, the leg under way, when it began (s into the move), and
+  * the heading, speed and bank it began from. */
+ arcMove?:ArcMoveId;arcLeg?:number;arcLegAt?:number;arcFrom?:number;arcFromSpeed?:number;arcFromBank?:number;
+ /** 'face': a face trick held while trimming (surf-face-trick.ts): which one. */
+ faceTrick?:FaceTrickId;yawDir?:number;heading?:number;travel?:number;
  /** Reo: radians pushed past 180 deg into the tailslide; 0-1 how vertical the
   * hit was; the hit's whole swing (rad, entry to straight down the face). */
  extra?:number;quality?:number;sweep?:number;
@@ -58,14 +65,22 @@ export interface TailFlairState {
   * and how fast it is dropping (m/s); where it landed against the ride's own place (m, wave space), eased out
   * over the absorb. */
  out?:number;fallY?:number;fallV?:number;landing?:[number,number,number];
- /** Closeout turn: the water it is coming down to (m). */
+ /** Floater: how long it had ridden the top (s) as the stretch it is on came to the open face (unbroken). */
+ openAt?:number;
+ /** Floater, closeout turn: where it is coming down to (m: the floater's touchdown, the closeout turn's water). */
  fallTo?:number;
+ /** Closeout turn: how fast (m/s) it goes out toward the beach off the apex (closeoutProjection). */
+ projection?:number;
  /** Cutback: how far (m) the curl is ahead, which the drive back toward it
   * cannot run past (into the barrel); ridden backside (toes on the rail)
   * rather than frontside. */
  driveLeft?:number;backside?:boolean;
  /** Cutback: the arc's planned length (s) and carve speed (m/s), sized so its low point lands where planned. */
  arcTime?:number;arcSpeed?:number;
+ /** Cutback: how drawn out (over 1) or tightened its whole turn is for the wave's size (surf-arc-scale.ts), set at
+  * the start: the arc, its swing back down the face, the drive and the hold gauge's windows all take this times
+  * as long. */
+ arcScale?:number;
  /** Frontside lip hit: the tail let loose (the snap to tail release, Triangle)
   * rather than straight back down the face (the frontside re-entry). */
  release?:boolean;
@@ -94,7 +109,9 @@ export interface TailFlairState {
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,
  * the snap, the carving 360, the backside reo and the frontside snap to tail release. */
-export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo'||mode==='release'||mode==='cutback'||mode==='floater'||mode==='closeout';
+/** A face trick (surf-face-trick.ts): an active move with no balance game, no fins-out board frame and no lip spray. */
+export const isFaceTrickMove=(mode:TailFlairState['mode'])=>mode==='face';
+export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo'||mode==='release'||mode==='cutback'||mode==='floater'||mode==='arc'||mode==='closeout';
 /** The moves with their own board frame, key-pose clip and spray (the reo,
  * the frontside snap to tail release and the cutbacks). */
 export const isShapedLipMove=(mode:TailFlairState['mode'])=>mode==='reo'||mode==='release'||mode==='cutback';
@@ -132,6 +149,8 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  if(f.mode==='cutback')return stepCutback(m,f,rail,dt,time,s);
  if(f.mode==='floater')return stepFloater(m,f,rail,dt,time,s);
  if(f.mode==='closeout')return stepCloseoutTurn(m,f,rail,dt,time,s);
+ if(f.mode==='face')return stepFaceTrick(m,f,m.faceTrickRequest??null);
+ if(f.mode==='arc')return stepArcMove(m,f,rail,dt,time,s);
  if(isLipBlast(f.mode))return stepTailBlast(m,f,rail,dt,time,s);
  const held=control?.held&&control.eligible;
  const beginReturn=()=>{f.phase='reentry';f.time=0;f.entryHeading=m.heading;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;f.releaseBalance=f.balance;};
@@ -233,17 +252,26 @@ export function startBacksideReo(m:DynamicRide){
  if(tailFlairActive(f)||f.phase==='failed'||m.aerial.phase!=='grounded')return false;
  // The whole swing, the top-turn way round, from the entry heading to straight down the face.
  let sweep=angle(m.heading+Math.PI/2-REO.hitShort);if(sweep<=0)sweep+=Math.PI*2;
+ // (The tailslide's Triangle hold starts afresh: no hold, let-go or grade carried over from the last move.)
  Object.assign(f,createTailFlair(),{phase:'pivot',mode:'reo',yawDir:-1,id:f.id+1,entryHeading:m.heading,entryU:Math.min(m.u,REO.peakU),entrySpeed:m.speed,
-  exitHeading:-Math.PI/2+REO.exitLine,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:reoVerticality(m.course),sweep,carry:Math.max(0,m.velocityAlong)});
+  exitHeading:-Math.PI/2+REO.exitLine,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:reoVerticality(m.course),sweep,carry:Math.max(0,m.velocityAlong),
+  held:0,letGo:false,timing:undefined,stopAt:undefined,overHeld:0});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
+/** A backside roundhouse (DynamicRide.roundhouse): carved round until the nose points back at the curl within
+ * acos(`round`) (~37 deg) of straight back along the line; it lasts until the rider heads down the line again (cos of
+ * the heading over `clear`). */
+export const ROUNDHOUSE={round:.8,clear:.2} as const;
 /** The rebound out of a roundhouse cutback: a backside rider carved round and
  * climbing back into the lip pointing at the curl (past vertical, as far as
  * the carving 360's) faces the wave. Their hit off it is frontside, heels and
  * chest to the lip, turning the other way round from a backside hit, never a
- * backside re-entry or fin blast (the player, Oct 2026: the figure 8). */
-export const backsideRebound=(m:Pick<DynamicRide,'backside'|'heading'>)=>!!m.backside&&Math.cos(m.heading)<-Math.sin(CARVE_360_PAST);
+ * backside re-entry or fin blast (the player, Oct 2026: the figure 8).
+ * Only out of a roundhouse: a backside rider climbing into the lip past 12 o'clock is still on their backside, and
+ * their snap or re-entry stays a (very high risk) backside one (user, Oct 2026: "it shouldnt be converted into a
+ * frontside turn if the surfer is on their backside ever"). */
+export const backsideRebound=(m:Pick<DynamicRide,'backside'|'heading'|'roundhouse'>)=>!!m.backside&&!!m.roundhouse&&Math.cos(m.heading)<-Math.sin(CARVE_360_PAST);
 /** Frontside at the lip, arriving near vertical: with Triangle the snap to
  * tail release, else (steering into the top turn) the frontside re-entry
  * (surf-frontside-snap.ts). A backside rider's rebound (backsideRebound) gets

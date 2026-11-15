@@ -1,5 +1,5 @@
 import {PACING_EVENTS} from './break-pacing';
-import {BREAK_CONFIG,CLOSEOUTS,breakPacingLayout,breakPosition,breakVariant,closeoutSections,waveMoods,type BreakProfile} from './break-profile';
+import {BREAK_CONFIG,CLOSEOUTS,breakPacingLayout,breakPosition,breakVariant,breakWaveQuality,closeoutSections,waveMoods,type BreakProfile} from './break-profile';
 import type {SectionCall} from './section-call-events';
 import type {DynamicRide} from './surf-dynamics';
 import {waveLineSections,type WaveSettings} from './wave';
@@ -17,15 +17,19 @@ export interface CalledSection {kind:SectionCall;start:number;end:number}
  * peak. */
 export function randomSections(p:BreakProfile,s?:WaveSettings):CalledSection[]{
  const out:CalledSection[]=[],at=(q:number)=>breakPosition(p,q),layout=breakPacingLayout(p),length=BREAK_CONFIG[p.id].length;
+ // (A wave that won't barrel, wave-quality.ts, calls none of its barrels: their sections are open walls on it.)
+ const quality=breakWaveQuality(p),tubes=quality!=='noBarrel';
  if(layout){
-  for(const e of layout.events){const door=((PACING_EVENTS[e.kind] as {door?:{length:number}}).door?.length??0)/length;out.push({kind:e.kind,start:at(e.centre-e.half-door),end:at(e.centre+e.half)});}
+  for(const e of layout.events){if(!tubes&&(PACING_EVENTS[e.kind] as {cue?:string}).cue==='barrel')continue;const door=((PACING_EVENTS[e.kind] as {door?:{length:number}}).door?.length??0)/length;out.push({kind:e.kind,start:at(e.centre-e.half-door),end:at(e.centre+e.half)});}
   for(const c of layout.crumbles)out.push({kind:'crumble',start:at(c.centre-c.half),end:at(c.centre+c.half)});
-  for(const o of layout.pulses)out.push({kind:o.shape?'reform':o.stretch.pulses?.call??'barrel',start:at(o.centre-o.half),end:at(o.centre+o.half)});
+  if(tubes)for(const o of layout.pulses)out.push({kind:o.shape?'reform':o.stretch.pulses?.call??'barrel',start:at(o.centre-o.half),end:at(o.centre+o.half)});
  }
  // (A shorebreak's dump ends every wave there: it isn't rolled.)
- if(CLOSEOUTS.breaks.includes(p.id))for(const c of closeoutSections(p))out.push({kind:'closeout',start:at(c.start),end:at(c.end)});
- for(const m of waveMoods(p))out.push({kind:m.kind,start:at(m.start),end:at(m.end)});
- if(s?.profile===p&&!s.secret)for(const o of waveLineSections(s))out.push({kind:o.kind==='backdoor'?'backdoorSection':'fastSection',start:o.peak-20,end:Math.max(o.peak-19,shoalExtent(o.shoal)[1])});
+ // (And a close-outish wave's, wave-quality.ts.)
+ if(CLOSEOUTS.breaks.includes(p.id)||quality==='closeout')for(const c of closeoutSections(p))out.push({kind:'closeout',start:at(c.start),end:at(c.end)});
+ // (A beach park's deep gutter is called as a mushy section, its fast hollow bank as a speed section: beach-park.ts.)
+ for(const m of waveMoods(p))if(tubes||m.kind!=='hollow')out.push({kind:m.kind==='gutter'?'mush':m.kind==='hollow'?'speed':m.kind,start:at(m.start),end:at(m.end)});
+ if(s?.profile===p&&!s.secret)for(const o of waveLineSections(s))out.push({kind:o.kind==='backdoor'?'backdoorSection':o.kind==='wedge'?'wedge':o.kind==='ramp'?'ramp':'fastSection',start:o.peak-20,end:Math.max(o.peak-19,shoalExtent(o.shoal)[1])});
  return out.sort((a,b)=>a.start-b.start);
 }
 type Rider=Pick<DynamicRide,'x'|'velocityAlong'|'reason'>;

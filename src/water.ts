@@ -7,7 +7,7 @@ import {barrelOpticsBounds,barrelOpticsGLSL} from './barrel-optics';
 import {defaults} from './wave';
 import {addClearwaterOptics} from './clearwater-shader';
 import {clearwaterSkyGLSL} from './clearwater-sky';
-import {UNDERSIDE_GLSL,underwaterUniforms} from './underwater';
+import {UNDER_WAVE_GLSL,UNDERSIDE_GLSL,underwaterUniforms} from './underwater';
 import {weatherSkyGLSL} from './weather-sky';
 import {CLOUD_SHADOW_UNIFORMS,cloudShadowGLSL} from './cloud-shadow';
 import type {ClearwaterUniforms} from './clearwater-detail';
@@ -18,6 +18,8 @@ import type {WebOceanUniforms} from './web-ocean';
 import {webOceanSkyGLSL,type WebOceanSkyUniforms} from './web-ocean-sky';
 import {sceneColor} from './screen-refraction';
 import {effectLight} from './effect-light';
+import {addRoundTube,roundTubeMaterials,roundTubeRequested} from './round-tube';
+import {addFoamAudit,foamAuditOn,trackFoamAudit} from './wave-body-foam';
 // disc: angular radius (rad), glow, moon (0|1), horizon band. radius 0 keeps the
 // original pin-point sun. followWave mirrors the sun with the wave so a low sun
 // or moon sits in the ride camera's view out to sea. night dims fill, fog and scenery.
@@ -32,13 +34,30 @@ export const lightingPresets={
  // lights golden coloured but not so little light yet"). The sky is gold at the horizon and a soft cyan-blue overhead
  // (blending through a neutral, not lavender): the water's colour comes from its light, so a deep orange sky would
  // turn the faces grey.
- golden:{effect:[.92,.76,.56],sun:[.62,.14,-.77],top:[.14,.32,.6],horizon:[1,.76,.44],cloud:[1,.78,.48],warmth:.55,key:0xffb455,intensity:2.6,fill:0xb4c8da,exposure:1.15,disc:[.016,.9,0,.5],discColor:[1,.76,.4],night:0,followWave:true,sunPath:[1,.72,.38,.8],seabedLift:[4,.55],grade:[1.22,1.04,.68]},
+ // (Oct 22, the user at Desert Point with a photo of a tropical point in deep amber light: "golden hour no clouds feels
+ // overcast and not golden". The cyan-blue top under the warm grade read as flat beige; now an amber sky deepening
+ // overhead, a warm fill instead of a sky-blue one, a stronger gold path, less seabed glow, a little less exposure.)
+ // (Oct 26, the user with photos of golden light on palms, cliffs and cumulus over a deep blue sea: "fix the golden hour so
+ // that the lighting is golden but the water still stays rich blues", then "raw golden red sun intensity whilst keeping
+ // the deep rich ocean blues". The amber sky lit the sea olive-black: the water's colour is its sky light. Now the sky is
+ // blue overhead and away from the sun (the dusk band, a clear mid blue), gold-red along the horizon toward the sun and
+ // round it (`glow`, water.ts sunGlow); the gold is in the light: a hot golden-red key on the land, rider and lip, golden
+ // cumulus, gold-lit whitewater, a red-gold sun path, a cool sky fill in the shade; the sea keeps all its sky reflection
+ // and only a touch of warm white balance.)
+ golden:{effect:[1,.76,.48],sun:[.62,.14,-.77],top:[.02,.1,.38],horizon:[1,.45,.1],dusk:[.1,.25,.56,1],glow:[1,.4,.07,1],cloud:[1,.55,.22],warmth:.9,key:0xff6a20,intensity:4.2,fill:0x7fa8dc,foam:0xffc080,exposure:1,disc:[.018,.3,0,1.2],discColor:[1,.4,.08],night:0,followWave:true,sunPath:[1,.45,.12,1.5],seabedLift:[1.2,1],grade:[1.05,1,.93]},
  // Sunset (user, Oct 2026: "Can we improve the sunset lighting more than where its at now?"): a deep blue sky overhead,
  // a pink-mauve band (dusk) between it and the gold-orange glow toward the sun, the horizon away from the sun pink (the
  // Belt of Venus), so the water's sky light is mauve, not the dark maroon that turned the green sea olive-brown and the
  // foam khaki; the whitewater peach.
  afternoon:{effect:[.68,.52,.55],sun:[.62,.03,-.78],top:[.05,.085,.25],horizon:[1,.36,.07],dusk:[.66,.3,.42,1],cloud:[1,.45,.14],warmth:.9,key:0xff7a3d,foam:0xffb69c,intensity:1.7,fill:0x9a86b8,exposure:.95,disc:[.02,1,0,.7],discColor:[1,.26,.02],night:0,followWave:true,sunPath:[1,.5,.14,.9],seabedLift:[1,.6]},
- moonlight:{effect:[.16,.18,.25],sun:[.5,.075,-.86],top:[.008,.01,.028],horizon:[.045,.04,.05],cloud:[.6,.43,.22],warmth:0,key:0xb8c4e0,intensity:.55,fill:0x2a3550,exposure:.7,disc:[.055,.14,1,.06],discColor:[.8,.5,.23],night:1,followWave:true},
+ // Moonlight (user, Oct 2026, with two clips of a starlit tropical beach: "make the sky and lighting and water and
+ // overall graphic look replicate these clips ... water should all be neon blues ... lit up water all over ... that
+ // perfect bora bora neon aqua"): a deep navy sky thick with stars, the Milky Way and a shooting star now and then, and
+ // bioluminescent water (`bio`, water.ts BIOLUMINESCENCE) glowing neon aqua all over, its foam brightest. The glowing
+ // sea lights the rider from below (`glowFill`: the fill's ground colour, and the sea in the reflections), under a
+ // brighter, whiter moon that rims his outline (`rim`, rider-moon-rim.ts; the user: "the surfer is pitch black ...
+ // render him to have some fullmoon reflection").
+ moonlight:{effect:[.08,.32,.9],sun:[.5,.075,-.86],top:[.01,.01,.014],horizon:[.012,.02,.065],cloud:[.1,.12,.24],warmth:0,key:0xb4c6ff,intensity:.9,fill:0x1a2a5c,foam:0x6fe8ff,exposure:.9,disc:[.03,.05,1,0],discColor:[.75,.8,.95],night:1,followWave:true,bio:1,glowFill:{sky:0x2a3a6a,ground:0x1f5fe0,intensity:1.9,environment:1,sea:[.01,.1,.4],rim:[.28,.38,.78]}},
 };
 export type LightingPreset=keyof typeof lightingPresets;
 /** Broad glittering sun path on the water (rgb colour, strength); only presets that set it. */
@@ -61,9 +80,11 @@ export function createLightingUniforms(){return {
  lightningFlash:{value:new THREE.Vector4()},lightningDir:{value:new THREE.Vector3(0,.3,-1)},
  /** The clouds' shadows (cloud-shadow.ts): the same objects everywhere, so one bake reaches every material. */
  ...CLOUD_SHADOW_UNIFORMS,
- skySun:{value:new THREE.Vector3()},skyDusk:{value:new THREE.Vector4()},skyDisc:{value:new THREE.Vector4()},skyDiscColor:{value:new THREE.Vector3()},skyTop:{value:new THREE.Vector3()},skyHorizon:{value:new THREE.Vector3()},skyCloud:{value:new THREE.Vector3()},skyWarmth:{value:0},sunPath:{value:new THREE.Vector4()},seabedLift:{value:new THREE.Vector2(0,1)},foamTint:{value:new THREE.Color(0xffffff)},
+ skySun:{value:new THREE.Vector3()},skyDusk:{value:new THREE.Vector4()},skyGlow:{value:new THREE.Vector4()},skyDisc:{value:new THREE.Vector4()},skyDiscColor:{value:new THREE.Vector3()},skyTop:{value:new THREE.Vector3()},skyHorizon:{value:new THREE.Vector3()},skyCloud:{value:new THREE.Vector3()},skyWarmth:{value:0},sunPath:{value:new THREE.Vector4()},seabedLift:{value:new THREE.Vector2(0,1)},foamTint:{value:new THREE.Color(0xffffff)},
  /** 1 with the realistic coast: photographic sea colour and whitewater (water.ts). */
  realSea:{value:0},
+ /** Bioluminescent water at night (the preset's `bio`: moonlight's): 0 by day. */
+ bioGlow:{value:0},
 };}
 /** `sun`: where the sun (or moon) really stands at the break (sun-position.ts, world x, y, z); without one (the lab, the
  * pool), the preset's own, a low sun or moon out to sea behind the wave. */
@@ -71,25 +92,35 @@ export function setSkyLighting(uniforms:ReturnType<typeof createLightingUniforms
  const p=lightingPresets[name];
  if(sun)uniforms.skySun.value.fromArray(sun);else{uniforms.skySun.value.fromArray(p.sun);if(p.followWave)uniforms.skySun.value.x*=handedness;}
  uniforms.skySun.value.normalize();
- uniforms.skyDisc.value.fromArray(p.disc);uniforms.skyDiscColor.value.fromArray(p.discColor);
- uniforms.foamTint.value.setHex(foamOf(name));uniforms.skyDusk.value.fromArray((p as {dusk?:number[]}).dusk??[0,0,0,0]);
+ uniforms.skyDisc.value.fromArray(p.disc);uniforms.skyDiscColor.value.fromArray(p.discColor);uniforms.bioGlow.value=(p as {bio?:number}).bio??0;
+ uniforms.foamTint.value.setHex(foamOf(name));uniforms.skyDusk.value.fromArray((p as {dusk?:number[]}).dusk??[0,0,0,0]);uniforms.skyGlow.value.fromArray((p as {glow?:number[]}).glow??[0,0,0,0]);
  uniforms.skyTop.value.fromArray(p.top);uniforms.skyHorizon.value.fromArray(p.horizon);uniforms.skyCloud.value.fromArray(p.cloud);uniforms.skyWarmth.value=p.warmth;uniforms.sunPath.value.fromArray(sunPathOf(name));uniforms.seabedLift.value.fromArray(seabedLiftOf(name));
 }
 const noise=`
 uniform vec3 skySun,skyTop,skyHorizon,skyCloud;
-uniform float skyWarmth;
+uniform float skyWarmth,bioGlow;
 uniform vec4 skyDusk; // a sunset's dusk colour (the band between the glow and the blue, the horizon away from the sun), amount
+uniform vec4 skyGlow; // golden hour's sky round the sun (colour, amount): none for the other times of day
+// The sky round the sun turned to the glow's colour, gone by ~30 deg (faster above the sun than along the horizon), a
+// short hand-over so it stays gold, not a long mauve blend into the blue. (The user, Oct 2026: golden hour "lacking that
+// raw golden red sun intensity whilst keeping the deep rich ocean blues". The sun 8 deg up stands above the warm horizon
+// band, in the blue; a halo added on blue tone-mapped to white.)
+vec3 sunGlow(vec3 d,vec3 c){
+ if(skyGlow.w<=0.)return c;
+ float a=(acos(clamp(dot(d,skySun),-1.,1.))+max(d.y-skySun.y,0.)*.8)/.3;
+ return mix(c,skyGlow.rgb,skyGlow.w*exp(-a*a));
+}
 // The clear sky from horizon to zenith up d (t = elevation^k). With a dusk (sunset), three stops: the horizon glow toward
 // the sun (pink away from it), the dusk band, the zenith, so it passes through pink and mauve, not muddy brown.
 vec3 skyGradient(vec3 d,vec3 horizon,vec3 zenith,float k){
  float t=pow(clamp(d.y,0.,1.),k);vec3 plain=mix(horizon,zenith,t);
- if(skyDusk.w<=0.)return plain;
+ if(skyDusk.w<=0.)return sunGlow(d,plain);
  vec3 flatD=normalize(vec3(d.x,0.,d.z)+vec3(1e-5,0.,0.)),flatS=normalize(vec3(skySun.x,0.,skySun.z)+vec3(1e-5,0.,0.));
  // (Clamped: straight away from the sun the dot rounds just past -1, and pow of a negative is NaN, which the glare and
  // blur passes spread into black crosses.)
  vec3 low=mix(skyDusk.rgb,horizon,pow(clamp(dot(flatD,flatS)*.5+.5,0.,1.),1.6));
  vec3 c=t<.45?mix(low,skyDusk.rgb,t/.45):mix(skyDusk.rgb,zenith,(t-.45)/.55);
- return mix(plain,c,skyDusk.w);
+ return sunGlow(d,mix(plain,c,skyDusk.w));
 }
 // The sky's mean light from k (0 horizon .. 1 zenith), for the water's ambient sky terms.
 vec3 skyAmbient(float k){
@@ -103,7 +134,14 @@ uniform vec2 seabedLift;
 uniform vec4 skyDisc; // angular radius (rad), glow, moon, horizon band
 uniform vec3 skyDiscColor;
 ${weatherSkyGLSL}
+// (Hashed without sine since Nov 10 2026, as lvHash below: each sine-hashed noise cost the GPU 0.3-0.5 ms of a HIGH
+// frame and the water reads about 25 a pixel. The patterns are re-rolled, their look the same. ?waterNoise=sin
+// compiles the old hash to compare.)
+#ifdef WATER_SIN_HASH
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+#else
+float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+#endif
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.57+noise(p*2.03+13.)*.28+noise(p*4.09+37.)*.15;}
 // V4 · LV curtain's noise (water.ts realSea): hashed without sine (fract(sin) falls apart on the GPU at the large
@@ -166,8 +204,27 @@ vec3 celestialRadiance(vec3 d){
   c=mix(c,face,disc);
  }
  if(skyDisc.z>.5){
-  vec2 cell=floor(d.xz/(d.y+.35)*170.);float s=hash(cell);
-  c+=vec3(.8,.86,1.)*step(.9965,s)*smoothstep(.02,.22,d.y)*(.55+.45*sin(weatherTime*2.3+s*91.));
+  // The night sky of the user's clips: dense stars (three layers: a fine haze of faint ones, many small, a few bright),
+  // the Milky Way across it and, every few seconds, a shooting star.
+  vec2 sp=d.xz/(d.y+.35);float up=smoothstep(.0,.2,d.y);
+  vec3 mwN=normalize(vec3(.45,.42,.79));float mwD=dot(d,mwN),mw=exp(-mwD*mwD/.022);
+  float dust=fbm(sp*2.6+vec2(4.1,1.7)),lanes=1.-.6*smoothstep(.52,.68,fbm(sp*5.3+vec2(9.2,2.4)));
+  c+=vec3(.1,.15,.34)*mw*smoothstep(.4,.85,dust)*lanes*up*.45;
+  // Dense only in the Milky Way and a few drifting star clouds beside it; elsewhere a sparser field (the user, Oct 2026:
+  // "its ok to be dense like the milky way but only in areas not everywhere").
+  float crowd=clamp(mw*lanes*1.15+.45*smoothstep(.55,.8,fbm(sp*.7+vec2(2.3,7.1)))*(1.-mw),0.,1.);
+  for(int i=0;i<3;i++){
+   float sc=i==0?640.:i==1?270.:100.,th=(i==0?.93:i==1?.955:.982)-(i==0?.3:i==1?.13:.025)*crowd,br=i==0?.42:i==1?1.:2.3;
+   vec2 g=sp*sc,cl=floor(g),f=fract(g);float h=hash(cl+float(i)*17.3);
+   if(h>th){vec2 o=vec2(hash(cl+3.7),hash(cl+9.1))*.6+.2;float tw=.62+.38*sin(weatherTime*(1.3+h*3.1)+h*71.);
+    c+=mix(vec3(.72,.82,1.),vec3(1.,.93,.82),hash(cl+5.3))*br*tw*smoothstep(.3,0.,length(f-o))*(.35+.65*(h-th)/(1.-th));}
+  }
+  float shot=weatherTime/7.,k=floor(shot),ph=fract(shot)/.14;
+  if(ph<1.){
+   vec2 s0=vec2(hash(vec2(k,1.))*1.8-.9,hash(vec2(k,2.))*1.2-.6),dir=normalize(vec2(hash(vec2(k,3.))-.5,-.3-hash(vec2(k,4.))*.5));
+   vec2 head=s0+dir*ph*.9,tail=head-dir*.42;vec2 pa=sp-tail,ba=head-tail;float hh=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);
+   float ds=length(pa-ba*hh);c+=vec3(.6,.75,1.)*3.*smoothstep(.006,0.,ds)*hh*hh*sin(3.14159*ph)*up;
+  }
  }
  return c*smoothstep(-.003,.004,d.y);
 }
@@ -265,12 +322,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  const waveClarity={value:.8};
  const surfaceWind={value:new THREE.Vector2()}; // World-space metres/second; visual only.
  const lipState={value:new THREE.Vector2()}; // peel position, breaking activation
- // Sections down the line (line-sections.ts, at most 3): each column breaks `lead` metres early over a shoal.
- // Per section: (kind 0 peak / 1 bank, x, reach x lead per metre out, width), (edge, lip x lead per metre, ramp, fall).
- const lineShoals={value:Array.from({length:6},()=>new THREE.Vector4())},lineShoalCount={value:0};
- // Racing sections ahead (wave-local x start, end, glisten 0-1, unused): the
- // lip glistens there before the peel reaches it, so the rider can set a line.
- const raceSections={value:[new THREE.Vector4(),new THREE.Vector4(),new THREE.Vector4()]};
+ // (Sections down the line, line-sections.ts: the metres early each column breaks come per vertex, surfaceLead, the
+ // wave's own lead from its sheet's columns. A uniform fit of up to three shoals ran up to 24 m ahead of the wave at
+ // Skeleton Bay, so a section's whitewater tore white patches across a face that hadn't broken yet, from a straight
+ // line, and missed a fourth and fifth section. The user, Oct 2026: "this annoying white foam that appears sometimes on
+ // the lip ... it appears starting from a straight line ... and then disappears also". Surfaces without it: none.)
  // Waimea's Super Wedge speed pad (super-wedge.ts): its box (wave-local x from, to; u from, to), and (shown 0-1,
  // seconds since it was ridden over or -1). Off unless the game sets it.
  const superWedgePad={value:new THREE.Vector4()},superWedgeFx={value:new THREE.Vector2(0,-1)};
@@ -300,8 +356,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.surfaceStyle=surfaceStyle;
   shader.uniforms.waveClarity=waveClarity;
   shader.uniforms.surfaceWind=surfaceWind;
-  shader.uniforms.lipState=lipState;shader.uniforms.lineShoals=lineShoals;shader.uniforms.lineShoalCount=lineShoalCount;
-  shader.uniforms.raceSection=raceSections;
+  shader.uniforms.lipState=lipState;
   shader.uniforms.superWedgePad=superWedgePad;shader.uniforms.superWedgeFx=superWedgeFx;shader.uniforms.shoreSand=shoreSand;
   shader.uniforms.barrelBounds=barrelBounds;shader.uniforms.tubeView=tubeView;
   Object.assign(shader.uniforms,lighting,reef);
@@ -309,8 +364,13 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   // sunset and by night it no longer kept its midday colour.)
   shader.uniforms.waterLight=effectLight;
   shader.uniforms.uwOn=underwaterUniforms.uwOn;shader.uniforms.uwColor=underwaterUniforms.uwColor;
-  shader.vertexShader=SCREEN_TRANSMISSION+'attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader=cloudShadowGLSL+SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 shoreSand;uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform vec3 waterLight;\nuniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+UNDERSIDE_GLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  if(distant){
+   // The sea, from under the water: none of it over the wave's body (underwater.ts UNDER_WAVE).
+   shader.uniforms.uwWave=underwaterUniforms.uwWave;shader.uniforms.uwWaveSpan=underwaterUniforms.uwWaveSpan;
+   shader.fragmentShader=UNDER_WAVE_GLSL+shader.fragmentShader.replace('void main() {','void main() {\n if(uwOn>.5&&uwOverWave(waterWorld))discard;');
+  }
+  shader.vertexShader=SCREEN_TRANSMISSION+'attribute float foamWeight;attribute vec3 surfaceFlow;attribute float surfaceLead;varying vec3 vFlow; varying float vFoam; varying float vLead; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;vLead=surfaceLead;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
+  shader.fragmentShader=cloudShadowGLSL+SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 shoreSand;varying float vLead;\nuniform vec3 waterLight;\nuniform float realSea;uniform float tubeView;uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+UNDERSIDE_GLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
   // a strongly curved, see-through lip.
   shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replace('transmittedLight = getTransmissionSample( refractionCoords, roughness, ior );',SEE_THROUGH_DEPTH_CHECK).replace('log2( transmissionSamplerSize.x )','log2( CW_SEE_SIZE.x )').replace('textureBicubic( transmissionSamplerMap,','textureBicubic( CW_SEE_MAP,').replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
@@ -338,7 +398,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    // Break up only the feathered boundary; never punch dark holes in the
    // fully aerated landing edge beneath the airborne foam.
    float coverage=clamp(vFoam,0.,1.);
-   vec2 barrelZones=barrelOptics(lipState.x-vFlow.x+lineLead(vFlow.x),vFlow.y,barrelBounds)*lipState.y*vFlow.z;
+   vec2 barrelZones=barrelOptics(lipState.x-vFlow.x+vLead,vFlow.y,barrelBounds)*lipState.y*vFlow.z;
    if(surfaceStyle>2.5){
     // Leave a fine aerated free edge, not a white coat over the viewing window.
     coverage*=1.-barrelZones.x*.92;
@@ -369,7 +429,10 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    // LV-inspired attached aeration: the cap is physically narrow although
    // it occupies a full parameter segment. Ragged fingers trail onto both
    // sides of the sheet, never across the untouched incoming shoulder.
-   float lipActive=smoothstep(-9.,0.,lipState.x-vFlow.x+lineLead(vFlow.x))*lipState.y;
+   // Only the curl's own lip: with a section's lead (vLead) a whole section down the line lit up at once as it
+   // pitched, its thrown lip covered in lace blotches from a straight edge where the section starts (the user's
+   // "annoying white foam" on the lip that came and went, Oct 2026). A section's lip whitens as it lands (its billows).
+   float lipActive=smoothstep(-9.,0.,lipState.x-vFlow.x)*lipState.y;
    float attached=0.;
    if(art!=0.){
     float edgeDistance=max(max(3./7.-vFlow.y,vFlow.y-4./7.),0.);
@@ -388,7 +451,19 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     // smooth white sheet, never speckle.
     vec2 rsQ=(vFlow.z>.5?vec2(vFlow.x,vFlow.y*60.):waterWorld.xz)+vec2(waveTime*.06,-waveTime*.04);
     float rsPx=length(fwidth(waterWorld));
-    float rsBig=fbm(rsQ*.12),rsMid=fbm(rsQ*.5+7.3),rsFine=noise(rsQ*2.4+3.1);
+    // (The broad and fine patterns only tear foam that is there: with no aeration here or at the next pixels, whose
+    // patterns the softening below reads, rsFoam is 0 whatever they are. Nov 10 2026: skipped there, ~10% of the frame.)
+    // (The billows too, off the wave: they only shade foam, and the open sea's only foam is its aeration; the
+    // original ripples' shore wash reads them as well.)
+    float rsBig=.5,rsMid=.5,rsFine=.5;
+    #ifdef CW_NO_SKIPS
+    const bool rsAll=true;
+    #else
+    const bool rsAll=false;
+    #endif
+    bool rsAerated=coverage>0.||fwidth(coverage)>0.;
+    if(rsAll||rsAerated||vFlow.z>0.||cwEnabled<.5)rsMid=fbm(rsQ*.5+7.3);
+    if(rsAll||rsAerated){rsBig=fbm(rsQ*.12);rsFine=noise(rsQ*2.4+3.1);}
     float rsBody=rsBig*.6+mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx))*.3+mix(.5,rsFine,1.-smoothstep(.05,.25,rsPx))*.1;
     // V4 · LV curtain (water-v5.ts reefLipStreaks; the user, Oct 2026, of Louis Vuitton's SS27 wave: "the barrel lip
     // now looks too clear and perfect"): a barrel's thrown curtain is white water falling down it. Fine strands, a few
@@ -399,9 +474,13 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     // (Down the face too: once the lip lands, the whitewater's face is the low part of the sheet, from 1/7; not the
     // flats in front of it, where its threads lay down as long streaks.)
     float rsLip=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.12,.15,vFlow.y)*(1.-smoothstep(.73,.8,vFlow.y))
-     *smoothstep(-16.,-6.,lipState.x-vFlow.x+lineLead(vFlow.x));
+     *smoothstep(-16.,-6.,lipState.x-vFlow.x+vLead);
     float rsSoft=clamp(fwidth(rsBody)*1.5,.03,.14);
-    float rsFoam=smoothstep(1.-coverage-rsSoft,1.-coverage+rsSoft,rsBody*.9+.06);
+    // (Only where there is foam: seen at a grazing angle up a steep face the pattern races across each pixel, its
+    // softening hit .14, and the pattern's peaks crossed the threshold with no foam at all, tearing white patches
+    // into untouched water. The user, Oct 2026: "this annoying white foam that appears sometimes on the lip ... it
+    // appears starting from a straight line ... and then disappears also".)
+    float rsFoam=smoothstep(1.-coverage-rsSoft,1.-coverage+rsSoft,rsBody*.9+.06)*smoothstep(0.,max(rsSoft,.04),coverage);
     rsFoam=max(rsFoam,smoothstep(.8,.97,coverage)); // fully broken water: solid white
     float uPerMetre=fwidth(vFlow.y)/max(1e-4,rsPx); // (outside the branch below: derivatives need every pixel)
     if(rsLip>0.){
@@ -411,6 +490,34 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      // seen from the beach): fallen, 0 at the top, 1 at the lip line.
      // (Its streaks fall at a slant, down toward the curl, as in the user's frame: x leans with the fall.)
      float y=waterWorld.y,t=waveTime,x0=mod(vFlow.x,256.),x=x0+.3*y;
+     float lv;
+     if(surfaceStyle>2.5){
+      // V5 · Wind & light at the heavy reefs (water-v5.ts V5_CURTAIN; the user's photos, Oct 2026, side by side with
+      // ours, "doesnt look right yet"): a deep blue lip glittering all over with fine white drops, crowding toward its
+      // top, where it froths white in torn lace as the wind tears the spray off it (crest-mist.ts LIP_VEIL), and
+      // fraying into froth along its lip line; never a clean white line or hanging white teeth. Drops a few
+      // centimetres across, one to a 15 cm cell or none, falling down the sheet; far off, where a pixel spans many,
+      // they average into a sheen.
+      float behind=lipState.x-vFlow.x+vLead,streaming=1.-smoothstep(barrelBounds.x+8.,barrelBounds.x+22.,behind);
+      float landed=smoothstep(barrelBounds.x,barrelBounds.x+3.,behind),crestward=smoothstep(.58,.72,vFlow.y);
+      // (The lip line's froth: its width in metres through the sheet's own u per metre, as V4's line; ragged.)
+      float fray=lvNoise(vec2(x0*1.1,t*.6)),edgeM=abs(vFlow.y-.56)/max(uPerMetre,1e-4);
+      float edge=(1.-landed)*smoothstep(-6.,0.,behind)*(1.-smoothstep(.1,.25+.7*fray,edgeM));
+      float gusts=.45+.55*smoothstep(.25,.7,lvNoise(vec2(x0*.17,t*.35)));
+      // (On the lip, not the face under it: the user found glitter on the face too busy.)
+      float dens=clamp((.06+.4*crestward*gusts)*smoothstep(.5,.6,vFlow.y)+.45*edge,0.,.8);
+      vec2 dp=vec2(x0*6.5,vFlow.y*390.+mod(t,256.)*6.);
+      vec2 dc=floor(dp),df=fract(dp)-.5-.6*(vec2(lvHash(dc),lvHash(dc+17.3))-.5);
+      float drop=step(1.-dens,lvHash(dc+41.7))*(1.-smoothstep(.1,.28,length(df)));
+      float glitter=mix(dens*.35,drop,1.-smoothstep(.04,.12,rsPx));
+      // Froth: torn lace along the crest's top and the lip line, breaking up and re-forming.
+      float lace=smoothstep(.42,.72,.6*lvNoise(vec2(x0*2.6,y*3.+t*1.4))+.4*lvNoise(vec2(x0*7.,y*8.-t*2.)));
+      // (The top third of the curtain as it pitches: torn lace thickening to froth over the crest, where the spray leaves.)
+      float froth=max(smoothstep(.62,.74,vFlow.y)*gusts*mix(lace,1.,.25+.5*smoothstep(.69,.76,vFlow.y)),edge*lace);
+      // (Not from inside the tube, reefCurtainFroth: seen through it from in there its froth and drops read as
+      // cauliflower clumps, where the user's Teahupoʻo clip shows a clear curtain in fine mist, Nov 1 2026.)
+      lv=mix(rsFoam,max(glitter,.95*froth)*reefCurtainFroth,streaming);
+     }else{
      float fallen=1.-smoothstep(.57,.71,vFlow.y);
      float near=1.-smoothstep(.2,.6,rsPx*11.),finer=1.-smoothstep(.2,.6,rsPx*27.),speck=1.-smoothstep(.25,.7,rsPx*22.);
      float lane=x*11.+2.2*lvFalling(vec2(x*.9,y*.25),.15,t)+.8*lvNoise(vec2(x*2.3,y*.6));
@@ -430,14 +537,14 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      // faint, a little up top and more toward the lip line; and the whitewater the lip lands in, for its first
      // 15-20 m (then solid white). Columns and threads drawn as whiteness directly (a threshold over their sum turned
      // the whole curtain white), speckled, never a flat white plane or torn patches.
-     float behind=lipState.x-vFlow.x+lineLead(vFlow.x);
+     float behind=lipState.x-vFlow.x+vLead;
      float streaming=1.-smoothstep(barrelBounds.x+8.,barrelBounds.x+22.,behind);
      float density=max(coverage*.85,barrelZones.x*(.15+.6*fallen));
      float columns=smoothstep(.42,.72,bands),strands=smoothstep(.3,.75,threads);
      // (White or clear, not grey: a middling foam reads as milky water. Threads alone between the columns; in them,
      // granular white water, speckled and clumped.)
      float granular=columns*smoothstep(.45,.7,.6*speckle+.4*clumps);
-     float lv=density*max(.85*strands,.95*granular);
+     lv=density*max(.85*strands,.95*granular);
      lv=mix(rsFoam,lv,streaming);
      // The whitewater along its falling lip line (the user, Oct 2026: "as the curtain throws the whitewater thickens
      // across the falling lip line edge"): thin where the lip pitches, thickening as it falls to its landing, mostly
@@ -449,6 +556,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      float off=vFlow.y-.56;
      float lipLine=(1.-landed)*(1.-smoothstep(width*.5,width,off>0.?off:-off*2.2));
      lv=max(lv,barrelZones.x*lipLine*(.88+.12*smoothstep(.3,.7,speckle)));
+     }
      rsFoam=mix(rsFoam,clamp(lv,0.,1.),rsLip);
     }
     // V4's inner wall (the user, Oct 2026: "add the inner wall scales"; then "they fall down the face with gravity
@@ -459,9 +567,10 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     // stretch as they fall; none in the top 30%, crowding toward the bottom; gone where the lip lands
     // (whitewater). Far off, where a pixel spans a scale, they average into a faint sheen.
     // (The face only: u from 1/7, where the flats in front of it end.)
-    float rsWall=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.145,.16,vFlow.y)*(1.-smoothstep(.27,.31,vFlow.y));
+    // (Not on V5's water at the heavy reefs, water-v5.ts V5_CURTAIN: its own wind ripples texture the face.)
+    float rsWall=reefLipStreaks*(1.-step(2.5,surfaceStyle))*vFlow.z*lipState.y*smoothstep(.145,.16,vFlow.y)*(1.-smoothstep(.27,.31,vFlow.y));
     if(rsWall>0.){
-     float wallBehind=lipState.x-vFlow.x+lineLead(vFlow.x);
+     float wallBehind=lipState.x-vFlow.x+vLead;
      rsWall*=smoothstep(-60.,-35.,wallBehind)*(1.-smoothstep(barrelBounds.x-1.,barrelBounds.x+1.,wallBehind));
      float fell=max(0.,reefFaceTop-waterWorld.y),down=clamp(fell/reefFaceTop,0.,1.);
      // (Fewer under the lip: the barrel's inside is sheltered from the wind that ripples the open face. The user, Oct
@@ -486,14 +595,14 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      float scales=mix(fill*.028,max(.145*lvScales(wp,fill),max(.8*sheet,.09*grain*fill)),resolved);
      rsFoam=max(rsFoam,rsWall*scales*mix(.7,1.,down));
     }
-    foam=max(rsFoam,art*attached);
+    foam=max(rsFoam,art*attached*(surfaceStyle>2.5?1.-rsLip:1.)); // (V5's heavy-reef curtain frays its own lip line)
     cells=mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx)); // billows shade the foam, they do not hole it
    }
    if(reefCrumble>0.){
     // A crumbling crest (reefCrumble, wave.ts RAGGED_LIP: Beran's, the user's clips): along its top ahead of the
     // curl, until the lip throws, it breaks up into white lace, in torn pieces that keep breaking up and re-forming,
     // ragged along both sides. (Not on the thrown lip: whitening its front read soft; it stays blue water.)
-    float behind=lipState.x-vFlow.x+lineLead(vFlow.x);
+    float behind=lipState.x-vFlow.x+vLead;
     float pitching=reefCrumble*vFlow.z*lipState.y*smoothstep(-40.,-22.,behind)*(1.-smoothstep(-12.,-6.,behind));
     if(pitching>0.){
      float crumbleWidth=mix(.004,.03,noise(vec2(vFlow.x*1.7,waveTime*.8)));
@@ -505,7 +614,8 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     }
    }
    if(surfaceStyle>2.5){
-    foam*=1.-barrelZones.x*.92;
+    // (V5's clear viewing window, unless a heavy reef's curtain streams down it: water-v5.ts V5_CURTAIN.)
+    foam*=1.-barrelZones.x*.92*(1.-step(.001,reefLipStreaks));
     foam=max(foam,barrelZones.y*(.92+.08*cells));
    }
    vec3 depthColor=mix(vec3(.015,.15,.20),vec3(.025,.40,.40),smoothstep(0.,5.,waterWorld.y));
@@ -554,7 +664,8 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    // tinted by the water, until the camera moves into the tube.
    float lipCurtain=clamp(barrelZones.x,0.,1.)*(1.-foam);
    waveWindow*=mix(1.,.15,beachView*(1.-lipCurtain));
-   waveWindow=mix(waveWindow,min(waveWindow,.78),lipCurtain);
+   // (V5's heavy-reef curtain, water-v5.ts V5_CURTAIN, deeper blue: the user's photos.)
+   waveWindow=mix(waveWindow,min(waveWindow,surfaceStyle>2.5&&reefLipStreaks>0.?.5:.78),lipCurtain);
    material.diffuseContribution=mix(material.diffuseContribution,vec3(.76,.94,.96),waveWindow);
    roughnessFactor=mix(roughnessFactor,.045,waveWindow);
    material.roughness=mix(material.roughness,mix(.045,.07,lipCurtain),waveWindow);
@@ -755,31 +866,21 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float pathWide=pow(sunAlign,22.),pathCore=pow(sunAlign,60.);
     float chop=noise(waterWorld.xz*vec2(6.1,8.3)+vec2(waveTime*1.4,-waveTime*1.9))*noise(waterWorld.xz*vec2(13.7,10.9)-waveTime*1.6);
     float sparkle=smoothstep(.34,.6,chop);
-    // Only far out toward the sun: on the wave and the water near the camera the flecks made the wave busy.
-    sparkle*=min(mix(.12,1.,smoothstep(60.,220.,length(cameraPosition-waterWorld))),1.-.88*smoothstep(.3,.7,vFlow.z));
+    // Only far out toward the sun: on the wave and the water near the camera the flecks made the wave busy. None on the
+    // wave itself: kept at 12% there, a low sun still lit them up the face and the lip as crisp white blobs (the user,
+    // Oct 2026: "this annoying white foam that appears sometimes on the lip"; it came with looking toward the sun). The
+    // gold streak still climbs the face, smooth.
+    sparkle*=min(mix(.12,1.,smoothstep(60.,220.,length(cameraPosition-waterWorld))),1.-smoothstep(.3,.7,vFlow.z));
     // Artistic, as in Kelly's: the glitter column under the sun continues on
     // up the wave face toward the camera, whichever way the face is tilted.
     vec2 viewXZ=normalize(-toEye.xz+vec2(1e-5,0.)),sunXZ=normalize(skySun.xz+vec2(1e-5,0.));
     float column=pow(max(dot(viewXZ,sunXZ),0.),260.);
     opticalWater+=sunPath.rgb*sunPath.w*(weatherSun*cloudSun)*(pathWide*.08+pathCore*.3+pathWide*sparkle*1.2+column*(.03+sparkle*.45));
    }
-   {
-    // Racing section incoming: its still-unbroken lip glistens, a fast
-    // streaming sparkle along the crest, so the line can be redrawn early.
-    float glisten=0.;
-    for(int i=0;i<3;i++){
-     vec4 r=raceSection[i];
-     float inside=smoothstep(r.x-3.,r.x+3.,vFlow.x)*(1.-smoothstep(r.y-3.,r.y+3.,vFlow.x));
-     glisten=max(glisten,r.z*inside);
-    }
-    if(glisten>0.){
-     float unbroken=smoothstep(lipState.x+2.,lipState.x+8.,vFlow.x-lineLead(vFlow.x));
-     float lipBand=smoothstep(.34,.42,vFlow.y)*(1.-smoothstep(.62,.74,vFlow.y));
-     float streak=noise(vec2(vFlow.x*1.7-waveTime*16.,vFlow.y*46.))*noise(vec2(vFlow.x*4.3-waveTime*23.,vFlow.y*90.+7.));
-     float spark=smoothstep(.3,.55,streak);
-     opticalWater+=vec3(1.,.96,.86)*glisten*unbroken*lipBand*(.1+spark*2.2)*(.35+.65*(weatherSun*cloudSun));
-    }
-   }
+   // (No glisten over a racing section ahead: the streaming sparkle laid bright white blotches over the lip's top and back,
+   // from a straight line at the section's start until the peel ran through it. It was the recurring "white foam on the
+   // lip" (the user, Oct 21 2026, "it appears starting from a straight line ... and then disappears also"; Nov 5,
+   // at Teahupoo: "we still are plagued by this white foam in the lip ... can we fix it once and for all").)
    if(superWedgeFx.x>0.){
     // The Super Wedge's speed pad: a Mario Kart dash panel on the face, glowing chevrons racing down the line
     // to the launch ramp under a sweeping light. Ridden over, it flashes white and is gone. Drawn only where the
@@ -789,7 +890,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float edge=min(min(along,len-along)/1.2,min(across,1.-across)*9.);
     float hitAge=superWedgeFx.y,gone=hitAge>=0.?1.-smoothstep(.25,1.3,hitAge):1.;
     float panel=smoothstep(0.,1.,edge)*superWedgeFx.x*gone*smoothstep(.5,.9,vFlow.z)
-     *smoothstep(lipState.x+2.,lipState.x+8.,vFlow.x-lineLead(vFlow.x));
+     *smoothstep(lipState.x+2.,lipState.x+8.,vFlow.x-vLead);
     if(panel>.001){
      float b=abs(across-.5)*2.;
      // One chevron every 4 m, arms swept 2.2 m back from the tip: a '>' pointing down the line, scrolling on.
@@ -808,9 +909,57 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
    // Realistic: bubbles scatter the whole sky and sun, a soft white; thin foam lets the water through.
    if(realSea>.5)whitewater=vec3(.92,.95,.96)*(.62+.3*max(dot(worldNormal,skySun),0.)*(weatherSun*cloudSun)+.16*cells)*mix(vec3(1.),foamTint,.12);
-   // Seen from under the water (underwater.ts): Snell's window, and total internal reflection past its edge.
-   if(uwOn>.5&&toEye.y<0.)opticalWater=cwUnderside(worldNormal,toEye);
+   // Seen from under the water (underwater.ts): Snell's window, and total internal reflection past its edge. Seen from
+   // its water side, that is (the sheet's and the sea's front faces are their air side), not from below the eye: in the
+   // wave's body or its lip, its face below eye level is seen from the water too (by eye height, a hard teal band cut
+   // across the barrel at eye level: the user, Nov 2 2026, Fly Around at Snapper).
+   if(uwOn>.5&&!gl_FrontFacing)opticalWater=cwUnderside(worldNormal,toEye);
    outgoingLight=mix(opticalWater,whitewater,foam);
+   if(bioGlow>.001){
+    // Bioluminescent water by night (moonlight; the user's clip "moonlit stage 2": "neon blues ... lit up water all over",
+    // "that perfect bora bora neon aqua"; then "more like a magic mushroom trip than the reference"): matched to the
+    // clip's own levels. The whole body of water glows an even electric blue (the clip's water ~(16,70,150)/255, a
+    // little grey in it: no pure-blue neon), deep water a step darker, the shallows brightest, with thin caustic
+    // filaments in them only; the wave face a step darker again, turned to the camera brighter so its shape reads,
+    // brighter through its thin lip; the whitewater glows brightest of all, leftover foam only faintly (no leopard
+    // spots on the flat water).
+    // Depth from the seabed map (reefMap), as the realistic sea reads it.
+    vec2 bUV=reefUV(vec2(waterWorld.x*reefShape.z,waterWorld.z));
+    float bIn=reefInside(bUV)*reefShape.x;
+    float bDepth=max(0.,waterWorld.y-mix(-40.,texture2D(reefMap,clamp(bUV,0.,1.)).a*56.-40.,bIn));
+    float onFace=vFlow.z*smoothstep(.1,.2,vFlow.y)*(1.-smoothstep(.55,.7,vFlow.y));
+    float thinLip=smoothstep(.27,.34,vFlow.y)*(1.-smoothstep(.64,.73,vFlow.y))*vFlow.z;
+    float shallow=(1.-smoothstep(.8,9.,bDepth))*(1.-onFace*.6);
+    vec2 bq=vec2(waterWorld.x,waterWorld.z-waterWorld.y*1.2);
+    // (Footstep-sized cells, as the clip's; faded out where a pixel grows past a tenth of one, before they alias
+    // into the big glowing swirls that read as a trip. Derivatives outside the branch.)
+    float bPx=length(fwidth(bq)),shimmerLines=0.;
+    if(shallow>.02){
+     for(int layer=0;layer<2;layer++){
+      float bf=layer==0?1.8:3.6;
+      vec2 cp=mod(bq*bf+vec2(float(layer)*41.,-float(layer)*17.),6.28318)-250.;vec2 ci=cp;float cc=1.,ct=waveTime*(layer==0?.3:.42);
+      for(int n=0;n<4;n++){
+       float tn=ct*(1.-3.5/float(n+1));
+       ci=cp+vec2(cos(tn-ci.x)+sin(tn+ci.y),sin(tn-ci.y)+cos(tn+ci.x));
+       cc+=1./length(vec2(cp.x/(sin(ci.x+tn)/.0055),cp.y/(cos(ci.y+tn)/.0055)));
+      }
+      cc/=4.;cc=1.17-pow(cc,1.4);shimmerLines+=min(pow(abs(cc),11.),1.2)*(layer==0?1.:.4)*(1.-smoothstep(.04,.11,bPx*bf/1.8));
+     }
+    }
+    float uneven=.85+.3*fbm(bq*.12+vec2(waveTime*.04,-waveTime*.03));
+    vec3 deepGlow=vec3(.006,.06,.26),shallowGlow=vec3(.014,.16,.62),faceGlow=vec3(.005,.045,.19),lipGlow=vec3(.02,.14,.4);
+    vec3 glow=mix(deepGlow,shallowGlow,shallow);
+    glow=mix(glow,faceGlow*(.55+.6*facing),onFace);glow+=lipGlow*thinLip*lipActive;
+    glow*=uneven*(1.-fresnel*.55);
+    glow+=vec3(.2,.5,.8)*shimmerLines*shallow*(1.-onFace)*(1.-fresnel*.7)*.8; // (caustics lie on the bed: none up the face)
+    vec3 night=opticalWater*.5+glow+vec3(.01,.004,.004); // (the water under its foam: half the day's white foam read as grey spots)
+    // Its whitewater glows a bright electric blue, the brightest thing on the water; thin leftover foam settles
+    // into the glow.
+    // (Fresh whitewater keeps its pattern; as it thins, its torn patches settle into a soft faint glow, never hard spots.)
+    float glowFoam=max(max(foam*smoothstep(.35,.8,coverage),smoothstep(.05,.7,coverage)*.3),art*attached);
+    vec3 foamGlow=vec3(.14,.48,1.)*(.85+.2*cells)*.9;
+    outgoingLight=mix(outgoingLight,mix(night,foamGlow,smoothstep(.15,.85,glowFoam)),bioGlow);
+   }
    #include <opaque_fragment>
   `);
   if(experiment)addClearwaterOptics(shader,experiment);
@@ -818,8 +967,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   if(experiment&&distant&&!withNagi&&!withWeb)addOpenOcean(shader,distant);
   if(withNagi)addNagiOcean(shader,nagi.uniforms,!!distant);
   if(withWeb)addWebOcean(shader,nagi.web!.uniforms,!!distant);
+  if(roundTubeRequested())addRoundTube(shader);
+  if(foamAuditOn())addFoamAudit(shader);
  };
- material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v6':experiment?'water-clearwater-sediment-v10':'water-five-sediment-v7')+(experiment&&nagi?.web?.programs.on?'-webocean-v1':experiment&&nagi?.programs.on?'-nagi-v1':'');
+ material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v6':experiment?'water-clearwater-sediment-v10':'water-five-sediment-v7')+(experiment&&nagi?.web?.programs.on?'-webocean-v1':experiment&&nagi?.programs.on?'-nagi-v1':'')+(roundTubeRequested()?'-round-tube-v1':'')+(foamAuditOn()?'-foam-audit-'+foamAuditOn():'');
+ trackFoamAudit(material);roundTubeMaterials.add(material);material.addEventListener('dispose',()=>roundTubeMaterials.delete(material));
  if(experiment&&nagi){nagi.programs.add(material);nagi.web?.programs.add(material);}
- return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,superWedgePad,superWedgeFx,shoreSand,barrelBounds,tubeView,reef};
+ return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,superWedgePad,superWedgeFx,shoreSand,barrelBounds,tubeView,reef};
 }

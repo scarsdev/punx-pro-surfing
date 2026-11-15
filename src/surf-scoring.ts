@@ -1,4 +1,6 @@
 import {createFlowWindow,stepFlowWindow,flowSection} from './surf-flow';
+import {FACE_TRICKS} from './surf-face-trick';
+import type {ArcMoveId} from './surf-arc-moves';
 import {SCORE_DIFFICULTY as D,createScoreDiscipline,createRideScoreTelemetry,formulaPoints,type ScoreBasis,type ScoreFactors} from './surf-score-formula';
 import {scoreForPlaystyle,type SurfPlaystyle} from './surf-playstyle';
 import {barrelDisciplinePoints} from './surf-barrel';
@@ -13,7 +15,8 @@ import {AUTO_AIR,AIR_TRICKS,airMoveLabel,airTrickTargetTurns,airSequenceTiming,t
 import {createSurfCombo} from './surf-combo';
 import {squareArcMeterState,squareArcMultiplier,squareArcTiming,type SquareArcMeterState,type SquareArcTiming} from './surf-arc-meter';
 import {cutbackHoldMeter} from './surf-cutback';
-import {isFrontsideReentry,isFrontsideSnap,reentryHoldMeter,reentryPressMeter,snapHoldMeter} from './surf-frontside-snap';
+import {isFrontsideReentry,isFrontsideSnap,isGaugedReentry,reentryHoldMeter,reentryPressMeter,snapHoldMeter} from './surf-frontside-snap';
+import {tailslideHoldMeter} from './surf-backside-reo';
 import {HOLD_GAUGES,LAME} from './surf-hold-gauge';
 import type {Execution,ManeuverClass} from './surf-wave-judging';
 
@@ -28,6 +31,12 @@ export interface TrickScore {
  timing?:AirTrickTiming|SquareArcTiming|'spun';moves?:readonly AirMove[];
  /** A gauged move held past its last sloppy (surf-hold-gauge.ts): points taken off (`points` negative), the combo ended. */
  lame?:boolean;
+ /** A Lame's move, by its own name (the HUD shows which move was lame). */
+ lameOf?:string;
+ /** A plain bottom turn: the join between moves, not a move (the user, Oct 26 2026: "lets not note bottom turns as a
+  * move at all", after they were called perfect): no points, not counted or the last move, not in the combo, the HUD
+  * or the flow meter's heat; still the judges' and the ride log's. */
+ join?:boolean;
  basis?:ScoreBasis;factors?:ScoreFactors;airHeight?:number;barrelRiskBase?:number;
  /** For the judges (surf-wave-judging.ts): the kind of move, an authored execution (CPU rides), ride time when it banked,
   * the wave's height, a barrel's depth and time near its limit, and a Plan B move performed but lost to a wipeout. */
@@ -68,25 +77,41 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
 }
 
 
+/** How far round each □ + △ turn move carries the board (deg), for its card. */
+const ARC_ROTATION:Record<ArcMoveId,number>={gouge:125,'revert-cutback':360,rebound:360,'tail-chuck':160,'layback-slide':210};
 /** The kind of lip move a tail flair is, for the judges (surf-wave-judging.ts). */
 function flairManeuver(f:TailFlairState,name:string):ManeuverClass{
  // A snap the game calls a tail release (every frontside snap since its own hold gauge) is judged as one.
  if(f.mode==='release')return f.release===false||isFrontsideReentry(f)?'re-entry':/tail release/i.test(name)?'tail-release':'snap';
  const kinds:Partial<Record<NonNullable<TailFlairState['mode']>,ManeuverClass>>={carve360:'carving-360',reo:'tail-release',cutback:f.speedCarve?'speed-carve':'cutback',floater:'floater',closeout:'closeout-turn',snap:'snap',blast:'tail-blast'};
+ if(f.mode==='arc'&&f.arcMove)return f.arcMove;
+ if(f.mode==='face'&&f.faceTrick)return f.faceTrick==='chop-hop'?'chop-hop':FACE_TRICKS[f.faceTrick].where==='tube'?'tube-trick':'face-trick';
  return (f.mode&&kinds[f.mode])||'tail-flair';
 }
 export function scoreTailFlair(f:TailFlairState):TrickScore{const card=tailFlairCard(f);return {...card,maneuver:flairManeuver(f,card.name)};}
 function tailFlairCard(f:TailFlairState):TrickScore{
+ // A □ + △ turn move (surf-arc-moves.ts): graded by the speed he brought into it.
+ if(f.mode==='arc'&&f.arcMove){const t=FACE_TRICKS[f.arcMove],entry=f.startSpeed??f.entrySpeed,execution=entry>=10?'perfect':entry>=7.5?'clean':'sloppy';
+  return card({basis:{difficulty:D.tailFlair+t.difficulty,input:1,risk:.35,fullness:1,section:'wall'},kind:'turn',name:t.name,quality:execution==='perfect'?.95:execution==='clean'?.85:.6,execution,status:'building',duration:f.slideTime,held:f.slideTime,rotation:ARC_ROTATION[f.arcMove],landingAngle:null,
+   detail:`${Math.round(entry*3.6)} km/h in · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});}
+ if(f.mode==='face'&&f.faceTrick){const t=FACE_TRICKS[f.faceTrick];
+  return card({basis:{difficulty:D.tailFlair+t.difficulty,input:1,risk:.2,fullness:1,section:'wall'},kind:'turn',name:t.name,quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:0,landingAngle:null,
+   detail:`Held on the face · ${f.phase==='landed'?'Rode it out':'Hold it to bank'}`});}
  if(f.mode==='carve360')return card({basis:{difficulty:D.tailFlair+520,input:1,risk:.45,fullness:1,section:'wall'},kind:'turn',name:'Carving 360',quality:.9,status:'building',duration:f.slideTime,held:f.slideTime,rotation:360,landingAngle:null,
    detail:`Carried round by the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  // Named for the trick feed; values reuse the snap's until scoring is redesigned.
- if(f.mode==='reo')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:(f.extra??0)>.3?'Backside fin blast to tailslide':'Backside fin blast',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
-   detail:`${(f.extra??0)>.3?'Tail slid past 180':'Tail out the top'} · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
- // The frontside re-entry's Square hold (HOLD_GAUGES.reentry) boosts or costs it like the cutback's.
- if(f.mode==='release'&&isFrontsideReentry(f)){
+ // The backside tailslide's Triangle hold (HOLD_GAUGES.tailslide) boosts or costs it like the snap's.
+ if(f.mode==='reo'){
   const timing=f.timing==='lame'||f.timing==='spun'?undefined:f.timing;
-  return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Frontside re-entry',
-   quality:timing==='perfect'?.95:timing==='sloppy'?.6:.85,...(timing?{timing,multiplier:squareArcMultiplier(timing)}:{}),status:'building',duration:f.slideTime,held:f.slideTime,rotation:180,landingAngle:null,
+  return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:(f.extra??0)>.3?'Backside fin blast to tailslide':'Backside fin blast',
+   quality:timing==='perfect'?.95:timing==='sloppy'?.6:.85,...(timing?{timing,multiplier:squareArcMultiplier(timing)}:{}),status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
+   detail:`${timing==='perfect'?'Tail slid in the lip, timed':timing==='sloppy'?((f.held??0)<HOLD_GAUGES.tailslide.good?'Let go too soon · barely slid':'Held too long · stalled in the lip'):(f.extra??0)>.3?'Tail slid past 180':'Tail out the top'} · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
+ }
+ // The re-entry's Square hold (HOLD_GAUGES.reentry), either side, boosts or costs it like the cutback's.
+ if(isGaugedReentry(f)){
+  const timing=f.timing==='lame'||f.timing==='spun'?undefined:f.timing;
+  return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:`${f.backside?'Backside':'Frontside'} re-entry`,
+   quality:timing==='perfect'?.95:timing==='sloppy'?.6:.85,...(timing?{timing,multiplier:squareArcMultiplier(timing)}:{}),status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
    detail:`${timing==='perfect'?'Tail out the top, timed':timing==='sloppy'?((f.held??0)<.3?'Let go too soon · barely off the lip':'Held too long · over-cooked'):'Hit the lip, straight back down'} · ${f.phase==='landed'?'Fins back in':'Ride it out to bank'}`});
  }
  // The frontside snap's Triangle hold (HOLD_GAUGES.snap) boosts or costs it the same way.
@@ -101,7 +126,7 @@ function tailFlairCard(f:TailFlairState):TrickScore{
  // The cutback's hold gauge (surf-cutback.ts CUTBACK_HOLD) boosts or costs it like the Square carve's release.
  if(f.mode==='cutback')return card({basis:{difficulty:D.tailFlair+(f.speedCarve?150:300),input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:`${f.backside?'Backside':'Frontside'} ${f.speedCarve?'speed carve':'cutback'}`,
   quality:f.timing==='perfect'?.95:f.timing==='sloppy'?.6:f.timing==='spun'?.4:.85,...(f.timing?{timing:f.timing,multiplier:squareArcMultiplier(f.timing)}:{}),status:'building',duration:f.slideTime,held:f.slideTime,rotation:f.speedCarve?Math.round(Math.abs((f.entryHeading??0)-(f.exitFrom??0))*180/Math.PI):180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
-   detail:`${f.timing==='spun'?'Pushed too hard · spun out':f.timing==='sloppy'?'Let go too soon · a speed carve':'Carved back to the curl'} · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
+   detail:`${f.timing==='spun'?'Held too long · late release':f.timing==='sloppy'?'Let go too soon · a speed carve':'Carved back to the curl'} · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  if(f.mode==='floater')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:`${f.backside?'Backside':'Frontside'} floater`,quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:0,landingAngle:null,
    detail:`Over the section on its roof, down with the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  // The closeout turn (surf-closeout-turn.ts): graded on when it hit the section's lip, the apex newly pitched perfect.
@@ -124,7 +149,7 @@ function tailFlairCard(f:TailFlairState):TrickScore{
 }
 
 const grabBase:Record<AerialGrabId,number>={nose:320,mute:340,indy:300,stalefish:380,tail:320,judo:460,benihana:460,melon:340,method:420};
-export interface AirPerformance {/** Landed tail first off a held spin and slid round (surf-air-tricks AIR_REVERSE): the side it was ridden on. */reverse?:'Frontside'|'Backside';autoCatch?:boolean;duration:number;height:number;spin:number;holds:Partial<Record<AerialGrabId,number>>;landingAngle:number;impact:number;landed:boolean;superAir?:boolean;superAirMultiplier?:number;rideOut?:number;trick?:AirTrickId;trickCaught?:boolean;timing?:AirTrickTiming;turns?:1|2|3;moves?:AirMove[]}
+export interface AirPerformance {/** Landed tail first off a held spin and slid round (surf-air-tricks AIR_REVERSE): the side it was ridden on. */reverse?:'Frontside'|'Backside';autoCatch?:boolean;duration:number;height:number;spin:number;holds:Partial<Record<AerialGrabId,number>>;landingAngle:number;/** The impact as the plain arc would have hit (surf-aerial.ts). */judgedImpact?:number;impact:number;landed:boolean;superAir?:boolean;superAirMultiplier?:number;rideOut?:number;trick?:AirTrickId;trickCaught?:boolean;timing?:AirTrickTiming;turns?:1|2|3;moves?:AirMove[]}
 export function scoreAir(a:AirPerformance):TrickScore {
  const grabs=(Object.keys(a.holds) as AerialGrabId[]).filter(id=>(a.holds[id]??0)>=.10);
  const held=grabs.reduce((sum,id)=>sum+Math.min(2.5,a.holds[id]??0),0);
@@ -148,7 +173,8 @@ export function scoreAir(a:AirPerformance):TrickScore {
  const difficulty=D.air+bases+specialPoints+Math.min(3,held)*D.grabSecond+rotation/180*D.halfRotation+Math.min(6,a.height)*D.airMetre;
  const names=grabs.map(grabLabel).join(' + ')||'Straight air';
  const landingText=!a.landed?'Land to bank':degrees(a.landingAngle)<15?'Clean landing':degrees(a.landingAngle)<35?'Solid landing':'Sketchy landing';
- const multiplier=a.superAir&&(!a.landed||cleanSuperAirContact(a.landingAngle,a.impact))?(a.superAirMultiplier??SUPER_AIR.multiplier):1;
+ // (A clean contact as the plain arc would have hit: the shaped flight's slam into the face never costs the bonus.)
+ const multiplier=a.superAir&&(!a.landed||cleanSuperAirContact(a.landingAngle,a.judgedImpact??a.impact))?(a.superAirMultiplier??SUPER_AIR.multiplier):1;
  const baseName=hasSpecial?`${moves.map(airMoveLabel).join(' + ')}${rotation?` + ${rotation}°`:''}`:a.reverse&&a.landed?`${a.reverse} Air Reverse${grabs.length?` · ${names}`:''}`:rotation?`${rotation}° ${grabs.length?names:'Air'}`:names;
  const maneuver:ManeuverClass=hasSpecial?'special-air':rotation>=540?'air-540':a.reverse&&a.landed?'air-reverse':rotation>=360?'air-360':rotation>=180?'air-180':moves.length?'grab-air':'straight-air';
  const reward=a.superAir?multiplier>1?`×${multiplier} · ${a.landed?a.autoCatch?'banked':`${Math.min(SUPER_AIR.rideOut,a.rideOut??0).toFixed(2)}/${SUPER_AIR.rideOut} s ride-out`:'provisional'}`:'Bonus lost · imperfect contact':'';
@@ -265,6 +291,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
   if(!failed)value=scored({...value,status:'banked'},true);
   const result=card({...value,status:failed?'bailed':'banked',points:failed?0:value.points,quality:failed?0:value.quality,detail:detail??value.detail},++id);
   result.at=Math.max(0,age);result.waveHeight=waveHeight;judged.push(result);
+  if(!failed&&result.maneuver==='bottom-turn'){result.join=true;result.points=0;recent.unshift(result);if(recent.length>5)recent.pop();return result;}
   if(!failed&&style()&&style()!=='balanced'){result.rawPoints=result.points;result.points=scoreForPlaystyle(style(),result);}
   const flowX=failed?1:pointsMultiplier();
   if(flowX!==1&&Number.isFinite(flowX)&&flowX>0){result.points=Math.round(result.points*flowX);result.flowMultiplier=flowX;result.detail+=` · Flow ×${flowX}`;}
@@ -279,7 +306,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
   * nothing) and the combo run ends (updateCombo). */
  function lame(value:TrickScore,what:string){
   const penalty=Math.min(LAME.penalty,Math.max(0,total));total-=penalty;
-  const result:TrickScore={...card({...value,name:'Lame',status:'bailed',quality:0,points:0,detail:`${what} · -${penalty} pts · combo over`},++id),points:-penalty,lame:true};
+  const result:TrickScore={...card({...value,name:'Lame',status:'bailed',quality:0,points:0,detail:`${what} · -${penalty} pts · combo over`},++id),points:-penalty,lame:true,lameOf:value.name};
   result.at=Math.max(0,age);judged.push(result);
   last=result;recent.unshift(result);if(recent.length>5)recent.pop();return result;
  }
@@ -325,7 +352,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
   awardMermaidKiss(moveId:number){const move=recent.find(m=>m.id===moveId);if(!move||!qualifiesForMermaidKiss(move))return null;if(flowMode())return null;move.mermaidBonus=MERMAID_KISS_POINTS;total+=MERMAID_KISS_POINTS;byKind[move.kind]+=MERMAID_KISS_POINTS;return move;},
   /** The judges' view of the ride: banked moves plus bails, Lames and the wipeout (judgeSurfWave). */
   get judged(){return judged as readonly TrickScore[];},
-  get awaitingRideOut(){return !!(air?.superAir||air?.trick);},get total(){return total;},get count(){return count;},get active(){if(active!==activeSource){activeSource=active;activeResult=active?scored(active):null;}return activeResult;},get last(){return last;},get arcMeter(){return arcMeter;},get balanceMeter(){return balanceMeter;},get recent(){return recent as readonly TrickScore[];},get completed(){return completed as readonly TrickScore[];},get byKind(){return byKind as Readonly<typeof byKind>;},
+  get awaitingRideOut(){return !!(air?.superAir||air?.trick);},get total(){return total;},get count(){return count;},get active(){if(active!==activeSource){activeSource=active;activeResult=active?scored(active):null;}return activeResult?.maneuver==='bottom-turn'?null:activeResult;},get last(){return last;},get arcMeter(){return arcMeter;},get balanceMeter(){return balanceMeter;},get recent(){return recent as readonly TrickScore[];},get completed(){return completed as readonly TrickScore[];},get byKind(){return byKind as Readonly<typeof byKind>;},
   step(m:SurfMotion,dt:number,bonus=1,input?:SurfScoringInput):TrickScore[]{
    if(dt<=0||!Number.isFinite(dt)||!Number.isFinite(m.age))return [];
    if(m.age<age-1e-6)reset();
@@ -374,27 +401,30 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
      return updateCombo(events,elapsed,true);
     }
     if(flair.phase==='landed'){
-     // Held past the gauge's last sloppy (the cutback's Circle, the frontside re-entry's Square): a Lame.
-     if(flair.timing==='lame'){add(lame(scoreTailFlair(flair),flair.mode==='cutback'?'Held the cutback too long':isFrontsideSnap(flair)?'Held the snap too long':'Held the re-entry too long'));flairPending=false;return updateCombo(events,elapsed);}
+     // Held past the gauge's last sloppy (the cutback's Circle, the re-entry's Square, the snap's or tailslide's Triangle): a Lame.
+     if(flair.timing==='lame'){add(lame(scoreTailFlair(flair),flair.mode==='cutback'?'Held the cutback too long':isFrontsideSnap(flair)?'Held the snap too long':flair.mode==='reo'?'Held the tailslide too long':'Held the re-entry too long'));flairPending=false;return updateCombo(events,elapsed);}
      if(isLipBlast(flair.mode)||flair.slideTime>=.12)add(settle(hiddenPathScore(scoreTailFlair(flair),bonus)));
      flairPending=false;return updateCombo(events,elapsed);
     }
     if(tailFlairActive(flair)){
-     balanceMeter=isLipBlast(flair.mode)?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
+     balanceMeter=isLipBlast(flair.mode)||flair.mode==='face'?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
      // Their hold gauges (surf-hold-gauge.ts) on the HUD.
      if(flair.mode==='cutback')arcMeter=cutbackHoldMeter(flair);
-     else if(flair.mode==='release'&&isFrontsideReentry(flair))arcMeter=reentryHoldMeter(flair);
+     else if(isGaugedReentry(flair))arcMeter=reentryHoldMeter(flair);
+     else if(flair.mode==='reo')arcMeter=tailslideHoldMeter(flair);
      else if(isFrontsideSnap(flair))arcMeter=snapHoldMeter(flair);
      return updateCombo(events,elapsed);
     }
    }
 
    if(m.reason||a?.phase==='wipeout'){
-    add(finishTurn(true));
-    if(air){add(settle(hiddenPathScore(scoreAir(air),air.bonus),true,'Missed landing · air not banked'));air=undefined;}
+    // An exit ends the ride on purpose: the air banks, the combo is kept.
+    const exit=!!a?.exitMove;
+    add(finishTurn(!exit));
+    if(air){add(settle(hiddenPathScore(scoreAir(air),air.bonus),!exit,exit?`${a!.failure} · into the water on purpose`:'Missed landing · air not banked'));air=undefined;}
     if(tube){add(settle(scoreTube(tube),true,'Wipeout · barrel not banked'));tube=undefined;}
-    wipeout(events,m.reason);
-    return updateCombo(events,elapsed,true);
+    if(!exit)wipeout(events,m.reason);
+    return updateCombo(events,elapsed,!exit);
    }
    const flying=a?.phase==='launch'||a?.phase==='flight';
    if(flying&&a){
@@ -410,7 +440,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
     }
     air.lastGrab=a.grab.id;air.lastHold=a.grab.heldTime;active=hiddenPathScore(scoreAir(air),air.bonus);
    }else if(air&&a&&(a.phase==='landing'||air.landed&&a.phase==='grounded')){
-    air.spin=a.scoringSpin;air.landingAngle=a.landingAngle;air.impact=a.impact;air.landed=true;air.trickCaught=a.trick.phase==='caught';air.reverse=a.airReverse;
+    air.spin=a.scoringSpin;air.landingAngle=a.landingAngle;air.impact=a.impact;air.judgedImpact=a.judgedImpact;air.landed=true;air.trickCaught=a.trick.phase==='caught';air.reverse=a.airReverse;
     air.moves=a.moves;air.turns=airTrickTargetTurns(a.trick);air.timing=airSequenceTiming(a.moves,a.trick.timing);
     if(air.trick&&!air.trickCaught){add(settle(hiddenPathScore(scoreAir(air),air.bonus),true,'Board not caught · trick not banked'));air=undefined;}
     else if(air.autoCatch){

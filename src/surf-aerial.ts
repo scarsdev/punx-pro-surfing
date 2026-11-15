@@ -1,20 +1,21 @@
-import {PLAIN_AIR,airProfile,airTimeToDrop,profiledLaunchSpeed,stepAirVertical,type AirProfile} from './air-gravity';
+import {PLAIN_AIR,airProfile,airTimeToDrop,profiledLandingSpeed,profiledLaunchSpeed,stepAirVertical,type AirProfile} from './air-gravity';
 import {resolveSessionWaveSettings} from './wave';
-import {riderHandling,landingLimitDeg,hardLandingLimit} from './rider-upgrades';
+import {riderHandling,landingLimitDeg,hardLandingLimit,airTimeScale,airFloat} from './rider-upgrades';
 import {createAirWindup,stepAirWindup,launchAirWindup,resetAirWindup,preparedAirSpinRate,type AirWindup} from './surf-air-windup';
 import {createAirCarry,beginAirCarry,airCarryVelocity,SECTION_LANDING,type AirCarryState} from './surf-air-carry';
-import {shoalExtent} from './line-sections';
+import {lineSectionKind,shoalExtent} from './line-sections';
+import {poolWedgeRamp} from './wave-pool-wedge';
 import {teahupooAirSection,perfectFinishCatch} from './surf-teahupoo-finish';
 import {authoredRideOrientation} from './surf-authored-frame';
 import {Vector3,Quaternion,Matrix4,Euler,MathUtils} from 'three';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {sweptBarrelLipContact,sweptBoardLipCrossing} from './surf-water-contact';
 import {checkBarrelLipCollision} from './surf-barrel';
-import {sampleTravellingWave,barrelDimensions,breakDistance,breakFrontAt,sectionAhead,sectionFrontX,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
-import {createAerialGrab,stepAerialGrab,grabLabel,type AerialGrabState,type AerialGrabId} from './surf-aerial-grabs';
+import {crestStretchAt,sampleTravellingWave,barrelDimensions,breakDistance,breakFrontAt,peelPosition,sectionAhead,sectionFrontX,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
+import {AERIAL_GRAB_TIMING,createAerialGrab,stepAerialGrab,grabLabel,type AerialGrabState,type AerialGrabId} from './surf-aerial-grabs';
 import type {DynamicRide} from './surf-dynamics';
-import {superAirAtLaunch,flowSuperAirReward,superAirLaunchLift,superAirAirtimeScale,superAirPointMultiplier,type SuperAirReward} from './surf-super-air';
-import {bufferAirTrick,createAirTrick,stepAirTrick,airTrickReady,airMoveLabel,airTrickLandingAlignment,type AirMove,type AirTrickState,type AirTrickInput,type AirCatchMode,airReverseLanding,airReverseLandingAngle,AIR_REVERSE} from './surf-air-tricks';
+import {superAirAtLaunch,flowSuperAirReward,superAirGradeLift,superAirAirtimeScale,superAirPointMultiplier,type SuperAirReward} from './surf-super-air';
+import {AIR_TRICKS,isExitAir,type AirTrickId,bufferAirTrick,createAirTrick,stepAirTrick,airTrickReady,airMoveLabel,airTrickLandingAlignment,type AirMove,type AirTrickState,type AirTrickInput,type AirCatchMode,airReverseLanding,airReverseLandingAngle,AIR_REVERSE} from './surf-air-tricks';
 import {airTrickRotation,airTrickPivotOffset,airTrickExitYaw} from './surf-air-trick-transform';
 import {airTrickPace} from './air-trick-pace';
 import {superWedgeArmed,superWedgeFlight,sampleSuperWedgeFlight,SUPER_WEDGE,type SuperWedgeFlight} from './super-wedge';
@@ -35,13 +36,19 @@ export interface AerialState {
  returnArc?:{points:[Vec,Vec,Vec,Vec];duration:number;catch?:{start:number;points:[Vec,Vec,Vec,Vec]}};
  transferDrift?:{points:[number,number,number,number];duration:number;startTime:number};
  phase:'grounded'|'launch'|'flight'|'landing'|'wipeout';grab:AerialGrabState;landingAssist:number;groundGrabBlocked:boolean;time:number;flightTime:number;
- charge:number;armed:boolean;wasHeld:boolean;releaseBuffer:number;releaseCharge:number;progress:number;spin:number;yaw:number;yawRate:number;launchYaw:number;launchVy:number;
+ /** How much harder a section down the line or the pool's wedge launched this air (line-sections.ts `launch`,
+  * wave-pool-wedge.ts; 1 off the lip): it flies that much longer before it counts as having missed the face. */
+ launchLift?:number;
+ charge:number;armed:boolean;wasHeld:boolean;releaseBuffer:number;releaseCharge:number;progress:number;spin:number;yaw:number;yawRate:number;launchYaw:number;launchVy:number;/** How much faster than the plain arc the shaped air left the lip, and comes down (its heavier fall): air-gravity.ts. */launchShape?:number;landShape?:number;/** The touchdown's impact as the plain arc would have hit (what landings are judged on). */judgedImpact?:number;
  position:Vec;velocity:Vec;orientation:Quat;launchOrientation:Quat;
- impact:number;height:number;lipU:number|null;lipOffsetZ:number;landings:number;lastResult:string;failure:string;
+ impact:number;height:number;lipU:number|null;
+ /** The air's offset from its lip line across the crest, in the wave's own metres: in z it is this × the crest's
+  * stretch where the board is (wave.ts crestStretchAt; 1 but where the crest bends round). */
+ lipOffsetZ:number;landings:number;lastResult:string;failure:string;
  /** Scoring telemetry only: manual/coasting spin excludes automatic catch yaw. */
  scoringSpin:number;landingAngle:number;reverseLanding?:boolean;tailFirst?:boolean;/** An air reverse landed (airReverseLanding): which side he rode it on. */airReverse?:'Frontside'|'Backside';catchOrientation?:Quat;
  nextSuperAir:number;superAirReady:boolean;superAir:SuperAirReward|null;spentSuperWedges:string[];trick:AirTrickState;trickPivotOffset?:Vec;
- moves:AirMove[];remainingTime?:number;perfectLandingRequired?:boolean;finishAirLanded?:boolean;carryAssisted?:boolean;/** Rocket/hang/fall gravity for this lip air (air-gravity.ts). */airProfile?:AirProfile;lipCrossing?:{position:Vec;normal:Vec;u:number;flightTime:number;touchdownTime?:number};pierceLip?:boolean;pierceTime?:number;pierceContact?:boolean;
+ moves:AirMove[];remainingTime?:number;perfectLandingRequired?:boolean;finishAirLanded?:boolean;/** The exit he bailed with, ending the ride on purpose. */exitMove?:AirTrickId;carryAssisted?:boolean;/** Rocket/hang/fall gravity for this lip air (air-gravity.ts). */airProfile?:AirProfile;lipCrossing?:{position:Vec;normal:Vec;u:number;flightTime:number;touchdownTime?:number};pierceLip?:boolean;pierceTime?:number;pierceContact?:boolean;
  /** The last grounded launch check: the board's u then and the time its step ends, so a climb that overshoots the lip window within one step (held, or released on that step) still launches. */
  lipCheck?:{u:number;end:number};
 }
@@ -68,7 +75,9 @@ export function aerialSurface(x:number,z:number,time:number,s:WaveSettings){
   const hi=FACE_MAX*i/24,next=sampleTravellingWave(x,hi,time,s);
   if((p[2]-z)*(next[2]-z)<=0){
    let a=lo,b=hi,za=p[2]-z;
-   for(let j=0;j<16;j++){const mid=(a+b)/2,zm=sampleTravellingWave(x,mid,time,s)[2]-z;if(za*zm<=0)b=mid;else{a=mid;za=zm;}}
+   // (20 halvings: a full shoulder's broad, rounded top spreads a cell over metres (SHOULDER_FULL), and 16 left it
+   // ~0.015 mm off the root.)
+   for(let j=0;j<20;j++){const mid=(a+b)/2,zm=sampleTravellingWave(x,mid,time,s)[2]-z;if(za*zm<=0)b=mid;else{a=mid;za=zm;}}
    const c=faceContact(x,(a+b)/2,time,s);
    if(c.normal.y>.08&&(!found||c.position.y>found.position.y))found=c;
   }
@@ -165,8 +174,11 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // Compare with the normal timed-release height for this same approach/load.
  // Ballistic rise is v² / (2g), so half height needs sqrt(0.5) launch speed.
  const launchCharge=heldLaunch?a.charge:a.releaseCharge;
- // A section pitching as you hit it projects you: the wedge pros look for to boost a transition air.
- const section=!s.secret&&distance>-8&&distance<shape.contact?sectionAhead(m.x,wave.peelTime,s,8,1.5):undefined,wedge=section?SECTION_AIR.lift:1;
+ // A section pitching as you hit it projects you: the wedge pros look for to boost a transition air (a beach park's
+ // wedges and backwash ramps, their own lift: line-sections.ts `launch`).
+ const section=!s.secret&&distance>-8&&distance<shape.contact?sectionAhead(m.x,wave.peelTime,s,8,1.5):undefined;
+ // The wave pool's wedge (wave-pool-wedge.ts): its side wave running up onto the face is a ramp, launching harder still.
+ const ramp=section?undefined:poolWedgeRamp(m.x,wave.peelTime,s),wedge=section?lineSectionKind(section.kind).launch??SECTION_AIR.lift:ramp?ramp.launch:1;
  const timedLift=clamp((7.4+Math.max(0,tangent.y)*.30+launchCharge*1.5)*wedge,8.2,10.6*wedge);
  // Upgrade only after the normal launch gate succeeds. Failed attempts keep
  // the earned charge; no ramp, extra hold or special release timing is needed.
@@ -177,11 +189,15 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  if(a.superAir){a.superAir.waveOrdinal=a.nextSuperAir;a.superAir.multiplier=superAirPointMultiplier(a.nextSuperAir);a.superAirReady=false;a.spentSuperWedges.push(a.superAir.wedge);}
  a.perfectLandingRequired=a.trick.catchMode==='manual'&&teahupooAirSection(s.profile,m.x);
  const baseLift=heldLaunch&&!a.superAir?timedLift*Math.SQRT1_2:timedLift;
- const lift=(a.superAir?superAirLaunchLift(baseLift,m.speed,a.releaseCharge):baseLift)*riderHandling(s.equipment,s.height).airLift;
+ // (A super air flies its level's height: surf-super-air.ts SUPER_AIR_GRADES.)
+ const lift=(a.superAir?superAirGradeLift(baseLift,carry.y,m.speed,a.releaseCharge):baseLift)*riderHandling(s.equipment,s.height).airLift;
  const ahead=sampleTravellingWave(m.x+tangent.x*.002,m.u,time+.002,s);
  const behind=sampleTravellingWave(m.x-tangent.x*.002,m.u,time-.002,s);
  // Same apex and airtime as the plain arc, launched faster for the rocket/hang/fall profile.
- a.airProfile=airProfile(carry.y+lift);
+ // (The rider's Air rating sets how floaty: a learner's soft apex here, a pro's firmer one and quicker flight below.)
+ a.airProfile=airProfile(carry.y+lift,airFloat());
+ a.judgedImpact=undefined;a.launchShape=carry.y+lift>0?profiledLaunchSpeed(carry.y+lift,a.airProfile)/(carry.y+lift):1;
+ a.landShape=carry.y+lift>0?profiledLandingSpeed(carry.y+lift,a.airProfile)/(carry.y+lift):1;
  const velocity=new Vector3(tangent.x,profiledLaunchSpeed(carry.y+lift,a.airProfile,superAirAirtimeScale(a.superAir)),(ahead[2]-behind[2])/.004);
  // Off a section, its throw carries you down the line toward the open face past its whitewater.
  if(section){
@@ -189,8 +205,11 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
   const target=Math.min(sectionFrontX(section,t,s),shoalExtent(section.shoal)[1])+SECTION_LANDING;
   velocity.x=Math.max(velocity.x,Math.min((target-m.x)/flight,velocity.x+SECTION_AIR.forward));
  }
- launchAirWindup(a.windup);
- a.lipU=m.u;beginAirCarry(a.carry,m.x,time,s);a.carryAssisted=false;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;a.lipCrossing=undefined;
+ // Off the wedge's ramp it comes down on the open face past the curl's lip (its flight is long: the curl runs on under it).
+ if(ramp){const flight=Math.max(.5,2*(carry.y+lift)/9.81),target=peelPosition(waveLifecycle(time+flight,s).peelTime,s)+ramp.landAhead;
+  velocity.x=Math.max(velocity.x,Math.min((target-m.x)/flight,velocity.x+SECTION_AIR.forward));}
+ launchAirWindup(a.windup);a.launchLift=wedge;
+ a.lipU=m.u;beginAirCarry(a.carry,m.x,time,s);if(ramp)a.carry.landAhead=ramp.landAhead;a.carryAssisted=false;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;a.lipCrossing=undefined;
  const forward=c.along.clone().multiplyScalar(Math.cos(m.heading)).addScaledVector(c.across,Math.sin(m.heading)).normalize();
  const side=new Vector3().crossVectors(forward,c.normal).normalize();
  const rotation=tilt?authoredRideOrientation(forward,c.normal,q(tilt))
@@ -212,7 +231,7 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  const projection=angle(yawAt(m.heading+.001)-yawAt(m.heading-.001))/.002;
  a.yawRate=clamp((Number.isFinite(m.yawRate)?m.yawRate:0)*projection,-4.3,4.3);
  a.position=c.position.clone().addScaledVector(c.normal,clearance).toArray() as Vec;a.velocity=velocity.toArray() as Vec;
- a.lipOffsetZ=a.position[2]-sampleTravellingWave(a.position[0],a.lipU,time,s)[2];
+ a.lipOffsetZ=(a.position[2]-sampleTravellingWave(a.position[0],a.lipU,time,s)[2])/crestStretchAt(a.position[0],s);
  a.orientation=rotation.toArray() as Quat;a.launchOrientation=[...a.orientation];a.lastResult=a.superAir?(a.trick.catchMode==='auto'?`Super air · land to bank ×${a.superAir.multiplier}`:`Super air · ×${a.superAir.multiplier} pending clean ride-out`):heldLaunch?'Basic air · 50% height · time X release for full pop':'Lip launch';
  // The Super Wedge: fired across the bay from this lip, over the Rock, to splash down beyond it.
  const flight=wedgeArmed?superWedgeFlight(a.position,s):undefined;
@@ -228,6 +247,13 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
 /** Returns true when free flight owns integration, false for normal face riding.
  * Gravity uses an exact constant-acceleration step; impact uses swept crossing
  * against the moving surface, not a timer or a teleport at the end of a clip. */
+/** The flight's velocity with its drop as the plain arc would bring it: what he rides out of a landing with and lines his
+ * nose up to. The shaped fall (air-gravity.ts) slams in several times faster; that is the impact, not board speed. */
+function rideOutVelocity(velocity:Vector3,a:AerialState,profile:AirProfile|undefined){
+ const out=velocity.clone();if(profile&&out.y<0)out.y/=Math.max(1,a.landShape??1);return out;
+}
+/** Seconds before touchdown a let-go grab is fully open by. */
+const GRAB_OPEN_MARGIN=.06;
 export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:WaveSettings,requestedGrab:AerialGrabId|null=null,trickInput?:AirTrickInput){
  s=resolveSessionWaveSettings(s);
  const a=m.aerial;if(dt<=0||!Number.isFinite(dt))return isAirborne(a);
@@ -237,7 +263,7 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  if(a.phase==='landing'){resetAirWindup(a.windup);a.carry.active=false;stepAerialGrab(a.grab,null,false,dt);a.time+=dt;if(a.pierceLip)a.pierceTime=(a.pierceTime??0)+dt;const recoveryTime=a.pierceLip?.9:a.trick.catchMode==='auto'?.25:.75;if(a.time>=recoveryTime){a.phase='grounded';a.time=0;a.charge=0;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;}return false;}
  // Sustained lift extends the repeat arc by 30% instead of adding a stronger
  // launch impulse. Keep trick timing real-time and the physical face catch.
- const scale=a.phase!=='wipeout'&&!a.transfer?superAirAirtimeScale(a.superAir):1,gravity=AIR_GRAVITY/scale;
+ const scale=a.phase!=='wipeout'&&!a.transfer?superAirAirtimeScale(a.superAir)*airTimeScale():1,gravity=AIR_GRAVITY/scale;
  // Lip airs: rocket out, hang at the top, accelerate down (air-gravity.ts).
  // Transfers keep the exact ballistic arcs they were solved with; wipeouts fall plainly.
  const profile=a.phase!=='wipeout'&&!a.transfer&&a.lipU!==null?a.airProfile??PLAIN_AIR:undefined;
@@ -273,7 +299,9 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  // Keep the board over its launch line as the crest peels/travels. Spin changes
  // orientation only; it must never steer the trajectory out toward the beach.
  if(a.phase!=='wipeout'&&a.lipU!==null){
-  next.z=sampleTravellingWave(next.x,a.lipU,time+dt,s)[2]+a.lipOffsetZ;
+  // (Across the crest in the wave's own metres: where it bends round, a fixed offset in z would close on the lip as
+  // its cross-sections stretch, and a super air flown through the bend came down on it.)
+  next.z=sampleTravellingWave(next.x,a.lipU,time+dt,s)[2]+a.lipOffsetZ*crestStretchAt(next.x,s);
   velocity.z=(next.z-old.z)/dt;
  }
  a.flightTime+=dt;a.time+=dt;m.age+=dt;m.distance+=Math.hypot(velocity.x,velocity.z-s.waveSpeed/3.6)*dt;
@@ -321,7 +349,7 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  // A completed half-turn is trick history, not a command to catch backwards.
  // Align to the same moving-face tangent used by touchdown, starting while
  // there is still time to turn. A held spin remains fully player-controlled.
- const catchTravel=surface?velocity.clone().sub(surfaceVelocity!):relative.clone();
+ const catchTravel=surface?rideOutVelocity(velocity,a,profile).sub(surfaceVelocity!):relative.clone();
  if(surface)catchTravel.addScaledVector(surface.normal,-catchTravel.dot(surface.normal));
  const settleYaw=Math.atan2(-catchTravel.z,catchTravel.x);
  const aligning=airTrickReady(a.trick)&&surface&&(a.lipU!==null||a.transfer!==undefined)&&!steering
@@ -374,7 +402,9 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  a.progress=Math.max(a.progress,clamp(poseProgress,0,1));
  // Open the hands and restore both feet before the catch, even if Circle stays held.
  const allowGrab=a.trick.catchMode==='auto'?!a.trick.queuedTrick&&(a.trick.phase==='idle'||a.trick.phase==='caught'):!a.trick.id||!!a.superAir&&a.trick.phase==='caught';
- stepAerialGrab(a.grab,allowGrab?requestedGrab:null,allowGrab&&a.flightTime>.22&&(velocity.y>=0||a.height>2.2),dt);
+ // (And let go in time to be open at touchdown, however quick the fall: air-gravity.ts slams him into the face.)
+ const openBy=AERIAL_GRAB_TIMING.release*airTrickPace()+GRAB_OPEN_MARGIN;
+ stepAerialGrab(a.grab,allowGrab?requestedGrab:null,allowGrab&&a.flightTime>.22&&(velocity.y>=0||a.height>2.2)&&!((a.remainingTime??Infinity)<openBy),dt);
  if(a.grab.id&&a.grab.performed.includes(a.grab.id)&&!a.moves.some(move=>move.kind==='grab'&&move.id===a.grab.id))a.moves.push({kind:'grab',id:a.grab.id});
  if(surface&&velocity.y<0&&a.flightTime>.25){
   const prior=aerialLipSurface(old.x,old.z,time,s,a.lipU);
@@ -384,7 +414,8 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
    for(let i=0;i<12;i++){const f=(lo+hi)/2,p=old.clone().lerp(next,f),c=aerialLipSurface(p.x,p.z,time+dt*f,s,a.lipU);if(c&&p.y-c.position.y<=.04*c.normal.y)hi=f;else lo=f;}
    const p=old.clone().lerp(next,hi),hit=aerialLipSurface(p.x,p.z,time+dt*hi,s,a.lipU)!;
    const water=wavePointVelocity(p.x,hit.u,time+dt*hi,s),rel=velocity.clone().sub(water),normalSpeed=rel.dot(hit.normal);
-   const travel=rel.clone().addScaledVector(hit.normal,-normalSpeed),nose=new Vector3(1,0,0).applyQuaternion(rotation);
+   const rideOut=rideOutVelocity(velocity,a,profile).sub(water),rideOutNormal=rideOut.dot(hit.normal);
+   const travel=rideOut.clone().addScaledVector(hit.normal,-rideOutNormal),nose=new Vector3(1,0,0).applyQuaternion(rotation);
    const tangentNose=nose.clone().addScaledVector(hit.normal,-nose.dot(hit.normal)).normalize();
    const rawAngle=Math.acos(clamp(tangentNose.dot(travel.clone().normalize()),-1,1));
    // An air reverse: a plain spin held round and coming in backwards lands tail first (airReverseLanding).
@@ -394,10 +425,15 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
    // Control's pips (rider-upgrades.ts) let him stand up from a landing further off the face, and a harder one.
    const aligned=a.landingAngle<landingLimitDeg()*Math.PI/180,upright=new Vector3(0,1,0).applyQuaternion(rotation).dot(hit.normal)>.08;
    a.impact=Math.abs(normalSpeed);
-   // The rocket/hang/fall profile comes down faster by design; judge the
-   // landing (hard-landing limit, speed kept) as the plain arc would have hit.
-   const judged=a.impact/Math.sqrt((profile??PLAIN_AIR).strong/AIR_GRAVITY);
+   // The shaped flight (air-gravity.ts) comes down faster by design: judge the landing (hard-landing limit, speed
+   // kept) as the plain arc would have hit, by how much faster than it the air comes down.
+   const judged=a.impact/(profile?a.landShape??a.launchShape??1:1);a.judgedImpact=judged;
    const perfectCatch=!a.perfectLandingRequired||perfectFinishCatch(a.trick,a.moves);
+   // An exit: into the water on purpose. The ride ends as an exit, not a missed landing.
+   if(isExitAir(a.trick.id)&&a.trick.phase==='executing'){
+    a.exitMove=a.trick.id!;a.phase='wipeout';a.time=0;a.failure=`Exit · ${AIR_TRICKS[a.trick.id!].name}`;a.lastResult='Exit';
+    a.position=p.toArray() as Vec;a.velocity=velocity.toArray() as Vec;m.x=p.x;return true;
+   }
    if(airTrickReady(a.trick)&&perfectCatch&&aligned&&upright&&judged<hardLandingLimit()){
     // Reject a board catch that would put the rider's head/torso in the lip
     // before incrementing landings or allowing Auto catch to bank the air.
@@ -432,7 +468,9 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
    a.phase='wipeout';a.time=0;a.failure=!perfectCatch?'Teahupoʻo finale — PERFECT trick catch required. Clean, sloppy or no catch wipes out.':!airTrickReady(a.trick)?`${a.trick.message||'Trick not caught'} — release in the catch window before touchdown.`:aligned?'Hard landing — restart to try a softer re-entry.':'Sideways landing — release rotation earlier to line up with your travel.';a.lastResult='Aerial wipeout';
   }
  }
- if(a.phase!=='wipeout'&&(next.y<-.3||a.flightTime>(a.returnArc?a.returnArc.duration+.5:a.superAir?5*superAirAirtimeScale(a.superAir):3.2))){a.phase='wipeout';a.time=0;a.failure='Missed the landing face — aim the air back toward the wave.';a.lastResult='Missed face';}
+ // (Off a section or the pool's wedge its launch flies that much longer, line-sections.ts `launch`, wave-pool-wedge.ts: a
+ // backwash ramp's or the wedge's biggest airs came down after the plain 3.2 s and were called a miss.)
+ if(a.phase!=='wipeout'&&(next.y<-.3||a.flightTime>(a.returnArc?a.returnArc.duration+.5:(a.superAir?5*superAirAirtimeScale(a.superAir):3.2*Math.max(1,a.launchLift??1))*airTimeScale()))){a.phase='wipeout';a.time=0;a.failure='Missed the landing face — aim the air back toward the wave.';a.lastResult='Missed face';}
  a.position=next.toArray() as Vec;a.velocity=velocity.toArray() as Vec;
  return true;
 }

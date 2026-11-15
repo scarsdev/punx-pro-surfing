@@ -1,5 +1,6 @@
 import type {HighlightKind,SessionReplayFrame} from './session-replay';
 import {replayFrameBytes} from './session-replay';
+import {isClipSound,type ClipSound} from './tape-sound';
 export type ReplayCameraMode='drone'|'water'|'jetski'|'free'|'fly';
 /** The fly camera's shot (the player, Oct 2026: fly around in the replays for promo angles): where it stands and
  * looks (world x, y, z, yaw, pitch), the move recorded as it flew (flat keys of clip time, x, y, z, yaw, pitch),
@@ -7,9 +8,11 @@ export type ReplayCameraMode='drone'|'water'|'jetski'|'free'|'fly';
 export interface ReplayFlyCamera {pose:[number,number,number,number,number];path?:number[];track:boolean}
 export interface ReplayCameraOptions {mode:ReplayCameraMode;fov:number;shake:number;yaw:number;pitch:number;distance:number;pan:[number,number,number];fly?:ReplayFlyCamera}
 export const DEFAULT_REPLAY_CAMERA:ReplayCameraOptions={mode:'jetski',fov:48,shake:0,yaw:.55,pitch:.25,distance:10,pan:[0,0,0]};
-export interface StoredClip {id:string;created:number;label:string;kind:HighlightKind;frames:SessionReplayFrame[];in:number;out:number;thumbnail?:string;bytes:number}
+/** `sound`: the game sound heard under the clip (game-audio-tape.ts); clips saved before it was recorded have none. */
+export interface StoredClip {id:string;created:number;label:string;kind:HighlightKind;frames:SessionReplayFrame[];in:number;out:number;thumbnail?:string;sound?:ClipSound;bytes:number}
 export interface EditShot {id:string;clipId:string;in:number;out:number;speed:number;camera:ReplayCameraOptions}
-export interface EditProject {id:string;name:string;created:number;updated:number;shots:EditShot[];music?:Blob;musicName?:string;musicOffset:number;musicVolume:number}
+/** `soundVolume`: the level of the clips' own game sound under the soundtrack (0-1; edits from before it: 1). */
+export interface EditProject {id:string;name:string;created:number;updated:number;shots:EditShot[];music?:Blob;musicName?:string;musicOffset:number;musicVolume:number;soundVolume?:number}
 export interface ClipLibrary {clips:StoredClip[];projects:EditProject[]}
 export const CLIP_LIMIT=30,PROJECT_LIMIT=12,LIBRARY_BYTE_LIMIT=180*1024*1024;
 export function replayId(){return globalThis.crypto?.randomUUID?.()??`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;}
@@ -34,15 +37,15 @@ export function resolveProjectTime(project:EditProject,clips:readonly StoredClip
   offset+=duration;
  }
 }
-export function createEditProject(name='My surf edit'):EditProject {const now=Date.now();return {id:replayId(),name,created:now,updated:now,shots:[],musicOffset:0,musicVolume:.7};}
+export function createEditProject(name='My surf edit'):EditProject {const now=Date.now();return {id:replayId(),name,created:now,updated:now,shots:[],musicOffset:0,musicVolume:.7,soundVolume:1};}
 export function clipReferenced(library:ClipLibrary,id:string){return library.projects.some(p=>p.shots.some(s=>s.clipId===id));}
 export function libraryBytes(library:ClipLibrary){return library.clips.reduce((n,c)=>n+c.bytes,0)+library.projects.reduce((n,p)=>n+(p.music?.size??0),0);}
 export function prepareLibrary(library:ClipLibrary):ClipLibrary {
- const clips=library.clips.filter(c=>c.frames.length>1&&c.frames.every(f=>Number.isFinite(f.time)&&f.pose instanceof Float32Array));
+ const clips=library.clips.filter(c=>c.frames.length>1&&c.frames.every(f=>Number.isFinite(f.time)&&f.pose instanceof Float32Array)).map(c=>c.sound===undefined||isClipSound(c.sound)?c:{...c,sound:undefined});
  const projects=library.projects.map(p=>({...p,shots:p.shots.flatMap(s=>{const clip=clips.find(c=>c.id===s.clipId);return clip?[normalizeShot(s,clip)]:[];})}));
  return {clips,projects};
 }
-export function makeStoredClip(frames:SessionReplayFrame[],label:string,kind:HighlightKind,thumbnail?:string):StoredClip {return {id:replayId(),created:Date.now(),label:label.slice(0,80),kind,frames,in:frames[0].time,out:frames[frames.length-1].time,thumbnail,bytes:frames.reduce((n,f)=>n+replayFrameBytes(f),0)+(thumbnail?.length??0)};}
+export function makeStoredClip(frames:SessionReplayFrame[],label:string,kind:HighlightKind,thumbnail?:string,sound?:ClipSound):StoredClip {return {id:replayId(),created:Date.now(),label:label.slice(0,80),kind,frames,in:frames[0].time,out:frames[frames.length-1].time,thumbnail,...(sound?{sound}:{}),bytes:frames.reduce((n,f)=>n+replayFrameBytes(f),0)+(thumbnail?.length??0)+(sound?.pcm.size??0)};}
 export function addStoredClip(library:ClipLibrary,clip:StoredClip):ClipLibrary {
  if(library.clips.length>=CLIP_LIMIT)throw new Error(`Clip library is full (${CLIP_LIMIT}). Delete an unused clip to save another.`);
  if(libraryBytes(library)+clip.bytes>LIBRARY_BYTE_LIMIT)throw new Error('Clip library reached 180 MB. Delete unused clips or project music to make room.');

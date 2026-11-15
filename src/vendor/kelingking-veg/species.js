@@ -367,17 +367,20 @@ export function palm(seed, o = {}) {
 // ---------------------------------------------------------------- pandanus
 // Screw pine: a trunk on stilt roots, forking into a few crooked branches, each ending in a
 // spiral tuft of long, keeled strap leaves that arch and droop.
+// (o.mature, STAB: an old one, as Angourie's, wider than it is tall: a thick trunk on a skirt of stilt roots
+// forking again and again into a dozen or more heads. The young one's random draws are unchanged.)
 export function pandanus(seed, o = {}) {
   const rand = rng(seed * 53 + 11);
-  const H = o.height ?? rand.range(3, 5);
+  const M = !!o.mature;
+  const H = o.height ?? (M ? rand.range(4.5, 7) : rand.range(3, 5));
   const b = new PlantBuilder({ lod: o.lod ?? 0 });
   const bark = lin(146, 134, 112);
   // Stilt roots.
-  const nRoots = Math.round(rand.range(4, 7));
+  const nRoots = Math.round(M ? rand.range(8, 12) : rand.range(4, 7)), rk = M ? 1.6 : 1;
   for (let i = 0; i < nRoots; i++) {
-    const a = rand() * Math.PI * 2, r = rand.range(0.35, 0.6), top = rand.range(0.5, 0.9);
+    const a = rand() * Math.PI * 2, r = rand.range(0.35, 0.6) * rk, top = rand.range(0.5, 0.9) * rk;
     const pts = [[Math.cos(a) * r, -0.05, Math.sin(a) * r], [Math.cos(a) * r * 0.45, top * 0.6, Math.sin(a) * r * 0.45], [0, top, 0]];
-    b.tube(pts, [0.035, 0.04, 0.05], { color: [...bark, 0.1], sides: 5, wind: pts.map(() => [0, 0]), shade: pts.map(() => 0.6) });
+    b.tube(pts, [0.035, 0.04, 0.05].map((v) => v * rk), { color: [...bark, 0.1], sides: 5, wind: pts.map(() => [0, 0]), shade: pts.map(() => 0.6) });
   }
   // Trunk and forks.
   const ends = [];
@@ -390,14 +393,14 @@ export function pandanus(seed, o = {}) {
       pts.push(q); rs.push(r * (1 - 0.25 * i / segs));
     }
     b.tube(pts, rs, { color: [...bark, 0.1], sides: 6, wind: pts.map((_, i) => [0.15 * depth + 0.1 * i / segs, 0.4 + depth * 0.1]), shade: pts.map(() => 0.75) });
-    if (depth >= 3 || (depth >= 1 && rand() < 0.25)) { ends.push({ p: q, dir, depth }); return; }
-    const k = rand() < 0.5 ? 2 : 3;
+    if (depth >= 3 || (depth >= (M ? 2 : 1) && rand() < (M ? 0.2 : 0.25))) { ends.push({ p: q, dir, depth }); return; }
+    const k = rand() < (M ? 0.3 : 0.5) ? 2 : 3;
     for (let i = 0; i < k; i++) {
-      const a = rand() * Math.PI * 2, spread = rand.range(0.45, 0.8);
-      grow(q, norm([Math.cos(a) * spread, 1, Math.sin(a) * spread]), L * rand.range(0.55, 0.8), r * 0.72, depth + 1);
+      const a = rand() * Math.PI * 2, spread = M ? rand.range(1.0, 1.9) : rand.range(0.45, 0.8);
+      grow(q, norm([Math.cos(a) * spread, 1, Math.sin(a) * spread]), L * (M ? rand.range(0.85, 1.1) : rand.range(0.55, 0.8)), r * 0.72, depth + 1);
     }
   };
-  grow([0, 0.8, 0], [rand.gauss() * 0.1, 1, rand.gauss() * 0.1], H * 0.3, 0.1, 0);
+  grow([0, 0.8 * rk, 0], [rand.gauss() * 0.1, 1, rand.gauss() * 0.1], H * (M ? 0.24 : 0.3), M ? 0.17 : 0.1, 0);
   const green = lin(66, 90, 46), dark = lin(48, 70, 38), dry = lin(140, 118, 80);
   let area = 0;
   for (const e of ends) {
@@ -407,7 +410,7 @@ export function pandanus(seed, o = {}) {
       const u = k / (nL - 1);                           // 0 youngest (upright) .. 1 oldest (hanging)
       const az = k * (2 * Math.PI / 3 + 0.08);         // three-ranked spiral, the "screw"
       const out = [Math.cos(az), 0, Math.sin(az)];
-      const L = rand.range(0.9, 1.4) * (H / 4) * (0.8 + 0.3 * u);
+      const L = rand.range(0.9, 1.4) * (H / 4) * (0.8 + 0.3 * u) * (M ? 0.75 : 1);
       const el0 = (78 - 80 * u + rand.range(-8, 8)) * Math.PI / 180;
       const droop = rand.range(0.5, 1.0) * (0.4 + 1.1 * u);
       const pts = [];
@@ -430,9 +433,9 @@ export function pandanus(seed, o = {}) {
       area += L * w * 0.6;
     }
   }
-  const crownC = [0, H * 0.72, 0], crownR = [H * 0.5, H * 0.3, H * 0.5];
+  const crownC = [0, H * 0.72, 0], crownR = [H * (M ? 0.75 : 0.5), H * 0.3, H * (M ? 0.75 : 0.5)];
   return {
-    builder: b, height: H, radius: H * 0.6, crownC, crownR, density: 0.6, leafArea: area, trans: 0.3, gloss: 0.4,
+    builder: b, height: H, radius: H * (M ? 0.85 : 0.6), crownC, crownR, density: 0.6, leafArea: area, trans: 0.3, gloss: 0.4,
     wind: { freq: 1.1, stiff: 0.03, branchAmp: 0.12, branchFreq: 2.0, leafAmp: 0.03, leafFreq: 6 },
   };
 }
@@ -550,4 +553,4 @@ export function faceScrub(seed, o = {}) {
   };
 }
 
-export const GROWERS = { scaevola, grass, tree, palm, pandanus, creeper, faceScrub };
+export const GROWERS = { scaevola, grass, tree, palm, pandanus, oldPandanus: (seed, o = {}) => pandanus(seed, { ...o, mature: true }), creeper, faceScrub };

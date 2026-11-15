@@ -19,16 +19,21 @@ const POSES:Record<AirGrabPoseId,Pose>={
  // Let the legs extend while the rear shoulder reaches the toe rail. Merely
  // lifting the pelvis with the old torso makes reach fitting squash it again.
  indy:{footYaw:[.65,0],hand:'r',x:railX(.40),rail:1,hip:V(-.30,.85,-.50),hips:e(2.00,-.12,-.10),chest:e(2.10,-.12,-.65),free:V(.39,.18,-.07),tweak:e(-.90,0,-.18),knees:[V(.25,.08,1),V(-.15,.25,1)]},
- stalefish:{footYaw:[.45,.55],hand:'r',x:railX(.25),rail:-1,hip:V(-.28,.50,-.45),hips:e(.65,-.18,.20),chest:e(1.05,-.35,.48),free:V(.40,.12,.06),tweak:e(-.72,0,-.18),knees:[V(.25,.08,1),V(.30,.1,1)]},
- tail:{hand:'r',x:BOARD.tail+.025,rail:0,hip:V(-.40,.52,-.18),hips:e(.10,-.10,.46),chest:e(.25,-.18,1.12),free:V(.43,.06,-.08),tweak:e(0,0,-.52),knees:[V(.45,.2,1),V(-.3,.6,.8)]},
- judo:{hand:'l',x:railX(.75),rail:-1,hip:V(-.15,.50,-.43),hips:e(.60,.12,-.20),chest:e(.90,.20,-.65),free:V(-.40,.13,.02),tweak:e(-.55,0,.08),knees:[V(.15,.05,1),V(-.12,.05,1)]},
+ stalefish:{footYaw:[.45,.55],hand:'r',x:railX(.25),rail:-1,hip:V(-.28,.50,-.45),hips:e(.65,-.18,.20),chest:e(1.05,-.35,.48),free:V(.42,-.10,-.15),tweak:e(-.72,0,-.18),knees:[V(.25,.08,1),V(.30,.1,1)]},
+ tail:{hand:'r',x:BOARD.tail+.025,rail:0,hip:V(-.40,.52,-.08),hips:e(.10,-.10,.46),chest:e(.25,-.18,1.12),free:V(.43,.06,-.08),tweak:e(0,0,-.52),knees:[V(.3,.1,1),V(-.5,.4,.75)]},
+ judo:{hand:'l',x:railX(.75),rail:-1,hip:V(-.15,.50,-.43),hips:e(.60,.12,-.20),chest:e(.90,.20,-.65),free:V(-.30,-.30,-.14),tweak:e(-.55,0,.08),knees:[V(.15,.05,1),V(-.12,.05,1)],kickDirection:V(.6,-.15,1)},
  melon:{footYaw:[.85,0],hand:'l',x:railX(.60),rail:-1,hip:V(-.52,.40,-.43),hips:e(.85,.12,-.20),chest:e(1.10,.20,-.65),free:V(-.40,.16,.02),tweak:e(-.55,0,.12),knees:[V(.28,.05,1),V(.10,.1,1)]},
- method:{hand:'l',x:railX(.60),rail:-1,hip:V(-.16,.40,.17),hips:e(-.90,.12,-.10),chest:e(-1.30,.22,-.25),free:V(-.32,.06,.31),tweak:e(1.25,-.08,.12),knees:[V(.10,.1,1),V(-.10,.1,1)]},
- benihana:{hand:'r',x:BOARD.tail+.08,rail:1,hip:V(-.35,.58,-.21),hips:e(.55,-.18,.38),chest:e(.85,-.35,.80),free:V(.43,.12,.10),tweak:e(-.30,0,-.24),knees:[V(.4,.2,1),V(-.3,.6,.8)],kick:'r',kickDirection:V(-.7,.05,.6)},
- madonna:{hand:'l',x:railX(.64),rail:-1,hip:V(-.18,.50,-.36),hips:e(.60,.18,-.25),chest:e(.92,.30,-.65),free:V(-.45,.18,.03),tweak:e(-.45,0,.22),knees:[V(.2,.1,1),V(-.1,.1,1)],kick:'l',kickDirection:V(.55,.05,-1)},
+ // Method (user, Oct 2026: "can we improve method air"): the board kicked tail-up behind him as well as rolled up into
+ // the front hand, the chest held a little short of the roll so the back arches over it, the free arm out for balance
+ // rather than resting against his head. (The knees stay where they were: drawn higher they rise into the armpit.)
+ method:{hand:'l',x:railX(.60),rail:-1,hip:V(-.16,.36,.17),hips:e(-.80,.12,-.10),chest:e(-1.02,.22,-.25),free:V(-.42,.16,.10),tweak:e(1.25,-.08,-.30),knees:[V(.10,.1,1),V(-.10,.1,1)]},
+ benihana:{hand:'r',x:BOARD.tail+.08,rail:1,hip:V(-.35,.58,-.21),hips:e(.55,-.18,.38),chest:e(.85,-.35,.80),free:V(.47,-.10,-.22),tweak:e(-.30,0,-.24),knees:[V(.4,.2,1),V(-.3,.6,.8)],kick:'r',kickDirection:V(-.45,-.85,-.25)},
+ madonna:{hand:'l',x:railX(.64),rail:-1,hip:V(-.18,.50,-.36),hips:e(.60,.18,-.25),chest:e(.92,.30,-.65),free:V(-.45,.18,.03),tweak:e(-.45,0,.22),knees:[V(.2,.1,1),V(-.1,.1,1)],kick:'l',kickDirection:V(.45,-.6,-.75)},
  'sean-penn':{hand:'l',x:railX(.58),rail:-1,hip:V(-.2,.53,-.35),hips:e(.8,-.18,0),chest:e(1.05,-.35,-.3),free:V(-.38,.25,.10),tweak:e(-.40,0,-.16),knees:[V(.2,.1,1),V(-.1,.1,1)],kick:'l',kickDirection:V(-.60,.10,-1)},
- andrecht:{hand:'r',x:railX(.3),rail:-1,hip:V(-.25,.42,.12),hips:e(-.8,-.2,.18),chest:e(-1.15,-.45,.3),free:V(.10,.45,-.1),tweak:e(0),knees:[V(.15,.2,1),V(-.15,.3,1)]},
- cannonball:{hand:'l',x:BOARD.nose-.40,rail:1,hip:V(-.12,.35,-.12),hips:e(1.2,.03,0),chest:e(1.45,.05,-.3),free:V(),tweak:e(0,0,.2),knees:[V(.2,.7,.6),V(-.2,.7,.6)],double:true,secondX:BOARD.tail+.40,secondRail:1},
+ andrecht:{hand:'r',x:railX(.3),rail:-1,hip:V(-.25,.42,-.08),hips:e(-.95,-.2,.18),chest:e(-1.35,-.4,.3),free:V(.45,.10,.20),tweak:e(0),knees:[V(.05,.2,1),V(-.05,.25,1)]},
+ // (The back hand behind the back foot, toward the tail, not between the feet; a ball, not a beetle: the back rounded
+ // over knees drawn up under the chest, where a flat back pitched over spread knees read as a beetle. QA, Oct 2026.)
+ cannonball:{hand:'l',x:BOARD.nose-.68,rail:1,hip:V(-.2,.28,-.1),hips:e(.85,.03,0),chest:e(1.65,.05,-.3),free:V(),tweak:e(0,0,.2),knees:[V(-.05,.55,.85),V(.05,.55,.85)],double:true,secondX:BOARD.tail+.14,secondRail:1},
  truckdriver:{hand:'r',x:railX(.52),rail:1,hip:V(-.25,.56,-.40),hips:e(1.05,0,-.12),chest:e(1.35,0,-.25),free:V(),tweak:e(-.35),knees:[V(.25,.3,1),V(-.15,.3,1)],double:true,secondX:railX(.52),secondRail:-1},
  // The air reverse (the user's references, Oct 2026: Dane Reynolds, John John Florence, Filipe Toledo): tucked deep,
  // the rear hand on the toe rail between the feet as in an indy, the front arm up and out ahead, leading the spin
@@ -206,7 +211,7 @@ export function createV4AirGrab(rig:ReturnType<typeof createHumanoidPopup>,board
    const freeReach=p.free.clone().applyQuaternion(chest);
    // The free elbow stays outward and slightly forward in the chest frame,
    // never folding behind the head when the trunk tilts toward nose or tail.
-   if(doubleRail)arm(free,secondWrist,V(.60,.15,-.4),secondQ);
+   if(doubleRail)arm(free,secondWrist,V(.25,.1,-.7),secondQ);
    else arm(free,shoulder.clone().add(freeReach),V(free==='l'?1:-1,-.55,.45).applyQuaternion(chest));
    for(const gripping of doubleRail?[s,free]:[s])for(const finger of ['index','middle','ring','pinky'])for(let i=1;i<=3;i++){
     const n=`${finger}_0${i}_${gripping}`,r=rest.get(n);if(!r)continue;
@@ -239,7 +244,7 @@ export function createV4AirGrab(rig:ReturnType<typeof createHumanoidPopup>,board
     leg(side,footTargets[side],footQ[side],kneePoles[side].lerp(posePole,weight),weight);
    }
    if(weight>.999){
-    arm(s,wrist,pole,gripQ);if(doubleRail)arm(free,secondWrist,V(.60,.15,-.4),secondQ);
+    arm(s,wrist,pole,gripQ);if(doubleRail)arm(free,secondWrist,V(.25,.1,-.7),secondQ);
     refresh();palmError=point(bone(`hand_${s}`)).lerp(point(bone(`middle_01_${s}`)),.55).distanceTo(target)*Math.abs(model.scale.x);
     if(doubleRail)palmError=Math.max(palmError,point(bone(`hand_${free}`)).lerp(point(bone(`middle_01_${free}`)),.55).distanceTo(secondTarget)*Math.abs(model.scale.x));
    }

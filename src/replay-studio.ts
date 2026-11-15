@@ -1,9 +1,11 @@
 import './replay-studio.css';
 import {createSessionReplay,sampleSessionReplay,type SessionReplayFrame,type SessionReplaySample,type ReplayHighlight,type ReplayCapture} from './session-replay';
 import {createClipStore,makeStoredClip,addStoredClip,createEditProject,normalizeShot,projectDuration,resolveProjectTime,shotDuration,clipReferenced,replayId,libraryBytes,LIBRARY_BYTE_LIMIT,PROJECT_LIMIT,DEFAULT_REPLAY_CAMERA,type ClipLibrary,type StoredClip,type EditProject,type EditShot,type ReplayCameraOptions} from './clip-store';
-import {exportReplayFilm,replayExportSupport} from './replay-studio-export';
+import {exportReplayFilm,replayExportExtension,replayExportSupport} from './replay-studio-export';
+import {gameSoundFor,markGameSound} from './game-audio-tape';
+import {clipSoundSegment,createReplaySoundPlayer,projectSoundSegments} from './replay-sound';
 import {PerspectiveCamera,Vector3} from 'three';
-import {createFlyControls,type FlyPose} from './fly-camera';
+import {createFlyControls,stick,type FlyPose} from './fly-camera';
 import {applyStudioCamera,flyPoseAt,flyPoseOf,studioFocus} from './replay-studio-camera';
 export type {SessionReplayFrame,SessionReplaySample,ReplayHighlight} from './session-replay';
 export type {ReplayCameraOptions} from './clip-store';
@@ -31,12 +33,14 @@ export function createReplayStudio(options:ReplayStudioOptions){
  let selectedClip='',selectedShot='',projectId='',previousFocus:HTMLElement|null=null,openRequest=0;
  let camera:ReplayCameraOptions=structuredClone(DEFAULT_REPLAY_CAMERA),exportAbort:AbortController|undefined;
  let music:HTMLAudioElement|undefined,musicUrl:string|undefined,musicProject='',musicActive=false,lastFilmUrl:string|undefined;
+ // The clips' own game sound (game-audio-tape.ts records it with the tape): played with the preview, mixed into the film.
+ const sound=createReplaySoundPlayer();
  const root=document.createElement('section');root.id='replay-studio';root.hidden=true;root.tabIndex=-1;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Surf edit studio');
  root.innerHTML=`<header class="studio-header"><div><span class="studio-kicker">STAB / THE CUTTING ROOM</span><h1>YOUR SURF EDIT.</h1></div><div class="studio-header-actions"><button data-action="save-recent">Save last 12s <kbd>C</kbd></button><button data-action="save-part">Save last 30s</button><button data-action="close">Back to wave <span>↗</span></button></div></header>
  <div class="studio-workspace"><aside class="studio-library"><div class="studio-section-heading"><h2>CLIP ROLL</h2><output data-role="storage"></output></div><p class="studio-library-help">Tube PBs, big airs, combos and wipeouts save automatically.</p><div data-role="clips"></div><p data-role="empty">Catch a wave first. Press C while surfing to keep the last 12 seconds.</p></aside>
  <div class="studio-view" data-role="viewport" aria-label="Replay camera. Drag to orbit; shift-drag to pan; scroll to move closer." tabindex="0"><div class="studio-view-label"><span data-role="view-label">NO CLIP SELECTED</span><span data-role="view-speed">1×</span></div><p class="studio-camera-tip" data-role="camera-tip">DRAG TO ORBIT · SHIFT + DRAG TO PAN · SCROLL TO DOLLY</p><p class="studio-clean-hint" data-role="clean-hint" hidden>PANELS HIDDEN · H / ○ OR ESC TO BRING THEM BACK</p><div class="studio-crosshair" aria-hidden="true"></div></div>
  <aside class="studio-inspector"><span class="studio-kicker">SHOT DIRECTION</span><label>Clip name<input data-field="clip-name" maxlength="80"></label><label>Camera<select data-field="camera"><option value="jetski">Jetski tracking</option><option value="drone">Drone follow</option><option value="water">Water-level POV</option><option value="free">Free camera</option><option value="fly">Fly camera</option></select></label><div class="studio-fly" data-role="fly" hidden><label class="studio-check"><input type="checkbox" data-field="track">Track the rider <kbd>T</kbd></label><button data-action="record-fly" class="studio-record">● Record move <kbd>R</kbd></button><button data-action="clear-fly" class="studio-subtle">Clear recorded move</button><button data-action="clean-view" class="studio-subtle">Hide panels <kbd>H</kbd></button><p data-role="fly-status" aria-live="polite"></p></div><label>Lens <output data-role="lens">48°</output><input data-field="lens" aria-label="Lens angle" type="range" min="22" max="95" value="48"></label><label>Camera shake<input data-field="shake" type="range" min="0" max="1" value="0" step=".05"></label><label>Shot speed<select data-field="speed"><option value="0.25">¼ speed</option><option value="0.5">½ speed</option><option value="1" selected>Normal speed</option><option value="2">2× speed</option></select></label><div class="studio-trim"><label>In / seconds<input data-field="in" type="number" step=".1" min="0"></label><label>Out / seconds<input data-field="out" type="number" step=".1" min=".1"></label></div><button data-action="add-shot" class="studio-primary">＋ Add to edit</button><button data-action="delete-clip" class="studio-subtle">Delete clip</button></aside></div>
- <footer class="studio-editor"><div class="studio-transport"><button data-action="play" aria-label="Play replay">▶</button><input data-role="scrub" aria-label="Replay timeline" type="range" min="0" max="1" value="0" step=".01"><output data-role="time">0:00.0 / 0:00.0</output><button data-action="play-edit">Play edit</button></div><div class="studio-project-bar"><label class="studio-project-picker">EDIT PROJECT<select data-field="project" aria-label="Edit project"></select></label><input data-field="project-name" aria-label="Project name" maxlength="80" placeholder="Name your surf edit"><button data-action="new-project">New edit</button><button data-action="save-project">Save</button><button data-action="delete-project" class="studio-subtle">Delete edit</button><button data-action="export" class="studio-primary">Export film ↗</button></div><div class="studio-timeline" data-role="shots"></div><div class="studio-soundtrack"><label class="studio-file">＋ Soundtrack<input data-field="music-file" type="file" accept="audio/*"></label><span data-role="music-name">No soundtrack</span><label>Start <input data-field="music-offset" type="number" min="0" max="3600" step=".1" value="0">s</label><label>Level<input data-field="music-volume" type="range" min="0" max="1" step=".05" value=".7"></label><button data-action="remove-music" class="studio-subtle">Remove music</button></div><div class="studio-status-row"><output data-role="status" role="status">Loading saved clips…</output><a data-role="download" hidden>DOWNLOAD WEBM ↗</a><button data-action="cancel-export" hidden>Cancel export</button></div></footer>`;
+ <footer class="studio-editor"><div class="studio-transport"><button data-action="play" aria-label="Play replay">▶</button><input data-role="scrub" aria-label="Replay timeline" type="range" min="0" max="1" value="0" step=".01"><output data-role="time">0:00.0 / 0:00.0</output><button data-action="play-edit">Play edit</button></div><div class="studio-project-bar"><label class="studio-project-picker">EDIT PROJECT<select data-field="project" aria-label="Edit project"></select></label><input data-field="project-name" aria-label="Project name" maxlength="80" placeholder="Name your surf edit"><button data-action="new-project">New edit</button><button data-action="save-project">Save</button><button data-action="delete-project" class="studio-subtle">Delete edit</button><button data-action="export" class="studio-primary">Export film ↗</button></div><div class="studio-timeline" data-role="shots"></div><div class="studio-soundtrack"><label class="studio-file">＋ Soundtrack<input data-field="music-file" type="file" accept="audio/*"></label><span data-role="music-name">No soundtrack</span><label>Start <input data-field="music-offset" type="number" min="0" max="3600" step=".1" value="0">s</label><label>Level<input data-field="music-volume" type="range" min="0" max="1" step=".05" value=".7"></label><button data-action="remove-music" class="studio-subtle">Remove music</button><label title="The waves, spray, crowd and calls recorded with each clip">Game sound<input data-field="sound-volume" aria-label="Game sound level" type="range" min="0" max="1" step=".05" value="1"></label></div><div class="studio-status-row"><output data-role="status" role="status">Loading saved clips…</output><a data-role="download" hidden>DOWNLOAD FILM ↗</a><button data-action="cancel-export" hidden>Cancel export</button></div></footer>`;
  document.body.append(root);
  const field=<T extends HTMLElement=HTMLInputElement>(name:string)=>root.querySelector<T>(`[data-field="${name}"]`)!;
  const role=<T extends HTMLElement=HTMLElement>(name:string)=>root.querySelector<T>(`[data-role="${name}"]`)!;
@@ -56,18 +60,26 @@ export function createReplayStudio(options:ReplayStudioOptions){
  const ready=store.load().then(saved=>{library=saved;loaded=true;projectId=library.projects[0]?.id??'';selectedClip=library.clips[0]?.id??'';notice('Choose a clip or start a new edit.');}).catch(error=>{loaded=true;storageError=String(error);notice('Saved storage is unavailable. Clips can be previewed this session; export before leaving.',true);});
  function thumbnail(){try{options.beforeThumbnail?.();const c=document.createElement('canvas');c.width=320;c.height=Math.round(320*options.canvas.height/options.canvas.width);c.getContext('2d')!.drawImage(options.canvas,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.65);}catch{return undefined;}}
  async function saveCapture(capture:ReplayCapture){
-  const thumb=thumbnail();await ready;if(disposed)return;
-  try{library=addStoredClip(library,makeStoredClip(capture.frames,capture.label,capture.kind,thumb));selectedClip||=library.clips[0].id;persist(`${capture.label} saved to your clip roll.`);if(active)renderLists();options.onNotice?.(`${capture.label} captured.`);}catch(error){notice(error instanceof Error?error.message:String(error),true);}
+  const thumb=thumbnail();
+  // (Its sound: the last of it is still on its way from the audio thread, so a beat first; cut off the main thread.)
+  await new Promise(resolve=>setTimeout(resolve,SOUND_SETTLE_MS));
+  const clipSound=await gameSoundFor(capture.frames[0].time,capture.frames[capture.frames.length-1].time).catch(()=>undefined);
+  await ready;if(disposed)return;
+  try{const stored=makeStoredClip(capture.frames,capture.label,capture.kind,thumb,clipSound);library=addStoredClip(library,stored);selectedClip||=library.clips[0].id;persist(`${capture.label} saved to your clip roll.`);if(active)renderLists();options.onNotice?.(`${capture.label} captured.`);return stored.id;}catch(error){notice(error instanceof Error?error.message:String(error),true);return undefined;}
  }
- const tape=createSessionReplay({onCapture:capture=>void saveCapture(capture)});
+ const SOUND_SETTLE_MS=250;
+ /** The latest capture's save: its clip's id once it is on the roll (none: it couldn't be saved). */
+ let saving:Promise<string|undefined>=Promise.resolve(undefined);
+ // (Recorded at 60 a second like the live game, the byte cap doubled so it still holds the same 45 s.)
+ const tape=createSessionReplay({fps:60,maxBytes:64*1024*1024,onCapture:capture=>{saving=saveCapture(capture);}});
  function renderLists(){
   role('storage').textContent=`${library.clips.length}/30 · ${Math.round(libraryBytes(library)/1024/1024)} MB`;
   role('empty').hidden=library.clips.length>0;
-  role('clips').innerHTML=library.clips.map(c=>`<button class="studio-clip ${selectedClip===c.id?'selected':''}" data-clip="${c.id}" aria-pressed="${selectedClip===c.id}">${c.thumbnail?`<img src="${c.thumbnail}" alt="" loading="lazy">`:'<span class="studio-no-thumb">≈</span>'}<span class="studio-clip-caption"><b>${esc(c.label)}</b><span>${esc(c.kind.replaceAll('-',' '))} <em>${seconds(c.out-c.in)}</em></span></span></button>`).join('');
+  role('clips').innerHTML=library.clips.map(c=>`<button class="studio-clip ${selectedClip===c.id?'selected':''}" data-clip="${c.id}" aria-pressed="${selectedClip===c.id}">${c.thumbnail?`<img src="${c.thumbnail}" alt="" loading="lazy">`:'<span class="studio-no-thumb">≈</span>'}<span class="studio-clip-caption"><b>${esc(c.label)}</b><span>${esc(c.kind.replaceAll('-',' '))}${c.sound?' · <em title="Game sound recorded">♪</em>':''} <em>${seconds(c.out-c.in)}</em></span></span></button>`).join('');
   field<HTMLSelectElement>('project').innerHTML=library.projects.length?library.projects.map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${esc(p.name)}</option>`).join(''):'<option value="">No saved edits</option>';
   const p=project();field('project-name').value=p?.name??'';
   role('shots').innerHTML=p?.shots.length?p.shots.map((s,i)=>`<div class="studio-shot ${selectedShot===s.id?'selected':''}"><button data-shot="${s.id}"><span>0${i+1} / ${esc(s.camera.mode)}</span><b>${esc(library.clips.find(c=>c.id===s.clipId)?.label??'Missing clip')}</b><small>${seconds(shotDuration(s))} · ${s.speed}×</small></button><div><button data-move="${s.id}" data-direction="-1" aria-label="Move shot ${i+1} earlier" ${i===0?'disabled':''}>←</button><button data-move="${s.id}" data-direction="1" aria-label="Move shot ${i+1} later" ${i===p.shots.length-1?'disabled':''}>→</button><button data-remove="${s.id}" aria-label="Remove shot ${i+1}">×</button></div></div>`).join(''):'<p class="studio-timeline-empty">BUILD YOUR SPONSOR-ME TAPE. Add a clip, trim the moment, choose your angle.</p>';
-  role('music-name').textContent=p?.musicName??'No soundtrack';field('music-offset').value=String(p?.musicOffset??0);field('music-volume').value=String(p?.musicVolume??.7);
+  role('music-name').textContent=p?.musicName??'No soundtrack';field('music-offset').value=String(p?.musicOffset??0);field('music-volume').value=String(p?.musicVolume??.7);field('sound-volume').value=String(p?.soundVolume??1);
   button('export').disabled=!p?.shots.length||exporting;button('play-edit').disabled=!p?.shots.length;button('delete-project').disabled=!p;button('save-project').disabled=!p;
   syncInspector();
  }
@@ -98,7 +110,18 @@ export function createReplayStudio(options:ReplayStudioOptions){
  }
  function setMusicActive(value:boolean){if(musicActive!==value){musicActive=value;options.onMusicActive?.(value);}}
  function clearMusic(){music?.pause();if(music){music.removeAttribute('src');music.load();}music=undefined;if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=undefined;musicProject='';setMusicActive(false);}
+ const soundLevel=()=>mode==='edit'?project()?.soundVolume??1:1;
+ function soundSegments(){
+  if(mode==='edit'){const p=project();return p?projectSoundSegments(p,library.clips):[];}
+  const c=clip(),segment=c&&clipSoundSegment(c,c.in,c.out,clipSpeed);return segment?[segment]:[];
+ }
+ /** The clips' game sound follows the playhead: started from it on play or a seek, stopped with the picture. */
+ function syncSound(seek:boolean){
+  if(!active||!playing||exporting||document.hidden){sound.stop();return;}
+  if(seek||!sound.active)sound.play(soundSegments(),library.clips,()=>position,soundLevel());
+ }
  function syncMusic(seek=false){
+  syncSound(seek);
   const p=mode==='edit'?project():undefined;
   if(!active||!playing||!p?.music||exporting||document.hidden){music?.pause();setMusicActive(false);return;}
   const key=`${p.id}:${p.musicName}:${p.music.size}`;
@@ -115,7 +138,7 @@ export function createReplayStudio(options:ReplayStudioOptions){
  const flyControls=createFlyControls(),flyPose:FlyPose={position:new Vector3(),velocity:new Vector3(),yaw:0,pitch:0},scratch=new PerspectiveCamera(),aim=new Vector3();
  let recording=false,recordKeys:number[]=[],following=false,flyIdle=0,flyDirty=false;
  const FLY_TIP='W A S D / L-STICK FLY · DRAG / R-STICK LOOK · E Q / R2 L2 UP DOWN · SHIFT / R1 FAST · T / △ TRACK · R / □ RECORD · SPACE / ✕ PLAY · H / ○ PANELS';
- const ORBIT_TIP='DRAG TO ORBIT · SHIFT + DRAG TO PAN · SCROLL TO DOLLY · H HIDES THE PANELS';
+ const ORBIT_TIP='DRAG / R-STICK ORBIT · SHIFT + DRAG PAN · SCROLL / L2 R2 DOLLY · ← → / D-PAD REWIND · ↑ ↓ / D-PAD CAMERA · SPACE / ✕ PLAY · H / ○ PANELS';
  const gamepad=()=>typeof navigator!=='undefined'&&navigator.getGamepads?Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')??undefined:undefined;
  /** Starts the fly camera where the shot's camera stands now, looking where it looks. */
  function beginFly(from:ReplayCameraOptions){
@@ -174,8 +197,36 @@ export function createReplayStudio(options:ReplayStudioOptions){
   role('fly-status').textContent=recording?`● RECORDING · ${seconds(recordKeys.length?recordKeys[recordKeys.length-6]-recordKeys[0]:0)}`
    :`${f.path?`Recorded move · ${seconds(f.path[f.path.length-6]-f.path[0])}${following?'':' · flying live'}`:'Live: fly to frame the shot'} · ${Math.round(flown.speed)} m/s · ${Math.round(flyPose.position.y)} m up`;
  }
+ const CAMERAS:readonly ReplayCameraOptions['mode'][]=['jetski','drone','water','free','fly'];
+ /** The shot's camera changed to `mode` (the list, the D-pad, the arrow keys): flying starts where the last one stood. */
+ function setCameraMode(mode:ReplayCameraOptions['mode']){
+  const before=structuredClone(camera);stopRecording();camera.mode=mode;field<HTMLSelectElement>('camera').value=mode;
+  // Flying starts where the last camera stood; the keys then fly it, not the list.
+  if(camera.mode==='fly'){beginFly(before);role('viewport').focus({preventScroll:true});}setShotCamera();
+ }
+ const cycleCamera=(step:number)=>setCameraMode(CAMERAS[(CAMERAS.indexOf(camera.mode)+step+CAMERAS.length)%CAMERAS.length]);
+ /** Run the playhead by `seconds` (back: negative), paused: the D-pad's and the arrow keys' rewind. */
+ function nudge(seconds:number){if(!duration())return;stopRecording();playing=false;position=clamp(position+seconds,0,duration());if(camera.fly?.path)syncFlyPose();syncMusic(true);renderFrame();}
+ /** The pad for every camera (the fly camera's sticks and buttons are its own, flyStep): ✕ plays and pauses, the
+  * D-pad's ← → rewind and run on through the replay while held, its ↑ ↓ change the camera, the right stick orbits it
+  * and L2 / R2 pull it back and in, ○ the panels, OPTIONS back to the wave. */
+ function padStep(dt:number){
+  const pad=gamepad();if(!pad)return;
+  if(flyControls.pressed(pad,9)){close();return;}
+  const flying=camera.mode==='fly'&&!!camera.fly;
+  if(!flying){if(flyControls.pressed(pad,0))actions.play();if(flyControls.pressed(pad,1))setClean(root.dataset.clean!=='true');}
+  if(flyControls.pressed(pad,12))cycleCamera(-1);else if(flyControls.pressed(pad,13))cycleCamera(1);
+  const run=(pad.buttons[15]?.pressed?1:0)-(pad.buttons[14]?.pressed?1:0);if(run)nudge(run*dt);
+  if(camera.mode==='fly')return;
+  const x=stick(pad.axes[2]??0),y=stick(pad.axes[3]??0),zoom=(pad.buttons[6]?.value??0)-(pad.buttons[7]?.value??0);
+  if(!x&&!y&&Math.abs(zoom)<.05)return;
+  cameraAtPlayhead();camera.mode='free';field<HTMLSelectElement>('camera').value='free';
+  camera.yaw-=x*dt*2.2;camera.pitch=clamp(camera.pitch+y*dt*1.6,-1.2,1.35);camera.distance=clamp(camera.distance*Math.exp(zoom*dt*1.4),2,65);
+  const s=shot();if(s){s.camera=structuredClone(camera);clearTimeout(cameraSaveTimer);cameraSaveTimer=setTimeout(()=>changeProject(),250);}else syncInspector();
+  renderFrame();
+ }
  function tick(now:number){if(!active||disposed)return;const dt=Math.min(.1,Math.max(0,(now-lastNow)/1000));lastNow=now;
-  if(!exporting&&!document.hidden){if(playing){position=Math.min(duration(),position+dt);if(position>=duration()){playing=false;stopRecording();syncMusic();}}flyStep(dt);try{renderFrame();}catch(error){notice(`Replay could not render: ${String(error)}`,true);close();return;}}
+  if(!exporting&&!document.hidden){padStep(dt);if(!active)return;if(playing){position=Math.min(duration(),sound.position()??position+dt);if(position>=duration()){playing=false;stopRecording();syncMusic();}}else if(sound.active)sound.stop();flyStep(dt);try{renderFrame();}catch(error){notice(`Replay could not render: ${String(error)}`,true);close();return;}}
   raf=requestAnimationFrame(tick);
  }
  function ensureProject(){let p=project();if(!p){if(library.projects.length>=PROJECT_LIMIT)throw new Error('Delete an old edit before creating another.');p=createEditProject();library.projects.unshift(p);projectId=p.id;}return p;}
@@ -191,15 +242,16 @@ export function createReplayStudio(options:ReplayStudioOptions){
  function addShot(){commitInspector();const c=clip();if(!c)return;const source=shot();const p=ensureProject();if(p.shots.length>=30){notice('An edit can contain up to 30 shots.');return;}const s=normalizeShot({id:replayId(),clipId:c.id,in:source?.in??c.in,out:source?.out??c.out,speed:source?.speed??clipSpeed,camera:structuredClone(camera)},c);p.shots.push(s);selectedShot=s.id;changeProject();selectShot(s.id);}
  function setShotCamera(){const s=shot();if(s){s.camera=structuredClone(camera);changeProject();}else syncInspector();renderFrame();}
  async function open(){const request=++openRequest;tape.flush();await ready;if(disposed||active||request!==openRequest)return;previousFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  options.beginPreview();active=true;root.hidden=false;document.body.classList.add('replay-studio-active');options.onScreenActive?.(true);selectedClip||=library.clips[0]?.id??'';position=0;playing=false;renderLists();root.focus({preventScroll:true});lastNow=performance.now();raf=requestAnimationFrame(tick);
+  options.beginPreview();active=true;flyControls.hold(gamepad());root.hidden=false;document.body.classList.add('replay-studio-active');options.onScreenActive?.(true);selectedClip||=library.clips[0]?.id??'';position=0;playing=false;renderLists();root.focus({preventScroll:true});lastNow=performance.now();raf=requestAnimationFrame(tick);
   if(storageError)notice('Saved storage is unavailable. Export clips before leaving this session.');
  }
- function close(){openRequest++;if(!active)return;stopRecording();setClean(false);flyControls.clear();exportAbort?.abort();playing=false;cancelAnimationFrame(raf);clearMusic();active=false;root.hidden=true;document.body.classList.remove('replay-studio-active');options.endPreview();options.onScreenActive?.(false);if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});}
- async function exportFilm(){stopRecording();setClean(false);commitInspector();const p=project();if(!p?.shots.length||exporting)return;const supported=replayExportSupport();if(!supported){notice('WebM export needs a browser with canvas recording, such as Chrome or Edge. Your edit is saved.');return;}
+ function close(){openRequest++;if(!active)return;stopRecording();setClean(false);flyControls.clear();exportAbort?.abort();playing=false;cancelAnimationFrame(raf);clearMusic();sound.stop();active=false;root.hidden=true;document.body.classList.remove('replay-studio-active');options.endPreview();options.onScreenActive?.(false);if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});}
+ async function exportFilm(){stopRecording();setClean(false);commitInspector();const p=project();if(!p?.shots.length||exporting)return;const supported=replayExportSupport();if(!supported){notice('Film export needs a browser with canvas recording, such as Chrome or Edge. Your edit is saved.');return;}
   await persist();mode='edit';position=0;playing=false;clearMusic();exporting=true;root.dataset.exporting='true';button('cancel-export').hidden=false;exportAbort=new AbortController();setMusicActive(true);
   for(const control of Array.from(root.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement>('input,select,button')))if(control!==button('cancel-export')&&control!==button('close'))control.disabled=true;
-  try{const blob=await exportReplayFilm({canvas:options.canvas,duration:projectDuration(p),render:t=>{position=t;renderFrame(t);},music:p.music,musicOffset:p.musicOffset,musicVolume:p.musicVolume,signal:exportAbort.signal,progress:t=>notice(`Recording ${seconds(t)} / ${seconds(projectDuration(p))} · keep this tab visible.`)});
-   if(lastFilmUrl)URL.revokeObjectURL(lastFilmUrl);lastFilmUrl=URL.createObjectURL(blob);const link=role<HTMLAnchorElement>('download');link.href=lastFilmUrl;link.download=`${p.name.replace(/[^a-z0-9 _-]/gi,'').trim()||'STAB World Tour edit'}.webm`;link.hidden=false;root.dataset.exportBytes=String(blob.size);notice('Film ready. Download your WebM; the saved edit remains editable.');
+  try{const segments=await sound.resolve(projectSoundSegments(p,library.clips),library.clips);
+   const blob=await exportReplayFilm({canvas:options.canvas,duration:projectDuration(p),render:t=>{position=t;renderFrame(t);},music:p.music,musicOffset:p.musicOffset,musicVolume:p.musicVolume,sound:segments.length?{segments,volume:p.soundVolume??1}:undefined,signal:exportAbort.signal,progress:t=>notice(`Recording ${seconds(t)} / ${seconds(projectDuration(p))} · keep this tab visible.`)});
+   if(lastFilmUrl)URL.revokeObjectURL(lastFilmUrl);lastFilmUrl=URL.createObjectURL(blob);const link=role<HTMLAnchorElement>('download');link.href=lastFilmUrl;const ext=replayExportExtension(blob.type||supported);link.download=`${p.name.replace(/[^a-z0-9 _-]/gi,'').trim()||'STAB World Tour edit'}.${ext}`;link.textContent=`DOWNLOAD ${ext.toUpperCase()} ↗`;link.hidden=false;root.dataset.exportBytes=String(blob.size);root.dataset.exportType=blob.type;notice(`Film ready. Download your ${ext.toUpperCase()}; the saved edit remains editable.`);
   }catch(error){notice(error instanceof DOMException&&error.name==='AbortError'?'Export cancelled. Your saved edit is unchanged.':`Export failed: ${error instanceof Error?error.message:String(error)}`,true);close();}
   finally{exporting=false;exportAbort=undefined;root.dataset.exporting='false';setMusicActive(false);button('cancel-export').hidden=true;for(const control of Array.from(root.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement>('input,select,button')))control.disabled=false;renderLists();}
  }
@@ -215,7 +267,7 @@ export function createReplayStudio(options:ReplayStudioOptions){
   'new-project':()=>{if(library.projects.length>=PROJECT_LIMIT){notice('You have 12 saved edits. Delete an old edit to create another.');return;}const p=createEditProject(`Surf edit ${library.projects.length+1}`);library.projects.unshift(p);projectId=p.id;selectedShot='';mode='clip';position=0;playing=false;clearMusic();changeProject();},
   'save-project':()=>{commitInspector();persist();renderLists();},'delete-project':()=>{const p=project();if(!p)return;if(!window.confirm(`Delete “${p.name}”? Your original clips will remain.`))return;library.projects=library.projects.filter(v=>v.id!==p.id);projectId=library.projects[0]?.id??'';selectedShot='';playing=false;mode='clip';position=0;clearMusic();persist('Edit deleted. Original clips kept.');renderLists();},
   'save-part':()=>{tape.captureRecent('Session take',30);},
-  'delete-clip':()=>{const c=clip();if(!c)return;if(clipReferenced(library,c.id)){notice('This clip is used in an edit. Remove its shots from your edits before deleting the original.');return;}if(!window.confirm(`Delete “${c.label}” from this device?`))return;library.clips=library.clips.filter(v=>v.id!==c.id);selectedClip=library.clips[0]?.id??'';selectedShot='';position=0;playing=false;persist('Clip deleted.');renderLists();},
+  'delete-clip':()=>{const c=clip();if(!c)return;if(clipReferenced(library,c.id)){notice('This clip is used in an edit. Remove its shots from your edits before deleting the original.');return;}if(!window.confirm(`Delete “${c.label}” from this device?`))return;library.clips=library.clips.filter(v=>v.id!==c.id);sound.forget(c.id);selectedClip=library.clips[0]?.id??'';selectedShot='';position=0;playing=false;persist('Clip deleted.');renderLists();},
   'remove-music':()=>{const p=project();if(p){p.music=undefined;p.musicName=undefined;clearMusic();changeProject();}}, export:exportFilm,'cancel-export':()=>exportAbort?.abort(),
  };
  root.addEventListener('click',event=>{const target=event.target instanceof Element?event.target.closest<HTMLElement>('button'):null;if(!target)return;
@@ -227,9 +279,7 @@ export function createReplayStudio(options:ReplayStudioOptions){
  field('clip-name').addEventListener('change',()=>{const c=clip();if(c){c.label=field('clip-name').value.trim()||'Untitled clip';persist();renderLists();}});
  field('project-name').addEventListener('change',()=>{const p=project();if(p){p.name=field('project-name').value.trim()||'Untitled edit';changeProject();}});
  field('project').addEventListener('change',()=>{projectId=field<HTMLSelectElement>('project').value;selectedShot='';playing=false;position=0;mode='edit';clearMusic();const first=project()?.shots[0];if(first)selectShot(first.id);else renderLists();});
- field('camera').addEventListener('change',()=>{const before=structuredClone(camera);stopRecording();camera.mode=field<HTMLSelectElement>('camera').value as ReplayCameraOptions['mode'];
-  // Flying starts where the last camera stood; the keys then fly it, not the list.
-  if(camera.mode==='fly'){beginFly(before);role('viewport').focus({preventScroll:true});}setShotCamera();});
+ field('camera').addEventListener('change',()=>setCameraMode(field<HTMLSelectElement>('camera').value as ReplayCameraOptions['mode']));
  field('track').addEventListener('change',()=>setTrack(field('track').checked));
  field('lens').addEventListener('input',()=>{camera.fov=Number(field('lens').value);role('lens').textContent=`${camera.fov}°`;const s=shot();if(s)s.camera.fov=camera.fov;renderFrame();});field('lens').addEventListener('change',()=>setShotCamera());
  field('shake').addEventListener('input',()=>{camera.shake=Number(field('shake').value);const s=shot();if(s)s.camera.shake=camera.shake;renderFrame();});field('shake').addEventListener('change',()=>setShotCamera());
@@ -239,6 +289,7 @@ export function createReplayStudio(options:ReplayStudioOptions){
  field('music-file').addEventListener('change',async()=>{const file=field('music-file').files?.[0];if(!file)return;try{if(file.size>40*1024*1024)throw new Error('Choose a soundtrack smaller than 40 MB.');const p=ensureProject();if(libraryBytes(library)-(p.music?.size??0)+file.size>LIBRARY_BYTE_LIMIT)throw new Error('Delete unused clips to make room for this soundtrack.');p.music=file;p.musicName=file.name;p.musicOffset=0;clearMusic();changeProject();}catch(error){notice(String(error));}finally{field('music-file').value='';}});
  field('music-offset').addEventListener('change',()=>{const p=project();if(p){p.musicOffset=clamp(Number(field('music-offset').value)||0,0,3600);changeProject();syncMusic(true);}});
  field('music-volume').addEventListener('input',()=>{const p=project();if(p){p.musicVolume=Number(field('music-volume').value);if(music)music.volume=p.musicVolume;}});field('music-volume').addEventListener('change',()=>changeProject());
+ field('sound-volume').addEventListener('input',()=>{const p=project();if(p){p.soundVolume=Number(field('sound-volume').value);if(mode==='edit')sound.setVolume(p.soundVolume);}});field('sound-volume').addEventListener('change',()=>changeProject());
  let pointer:{id:number;x:number;y:number;pan:boolean}|undefined,cameraSaveTimer:ReturnType<typeof setTimeout>|undefined;
  const cameraAtPlayhead=()=>{if(mode==='edit'){const p=project(),resolved=p&&resolveProjectTime(p,library.clips,position);if(resolved&&selectedShot!==resolved.shot.id){selectedShot=resolved.shot.id;selectedClip=resolved.clip.id;camera=structuredClone(resolved.shot.camera);syncInspector();}}};
  role('viewport').addEventListener('pointerdown',event=>{if(exporting||event.button!==0)return;cameraAtPlayhead();pointer={id:event.pointerId,x:event.clientX,y:event.clientY,pan:event.shiftKey};role('viewport').setPointerCapture(event.pointerId);role('viewport').focus({preventScroll:true});
@@ -252,6 +303,8 @@ export function createReplayStudio(options:ReplayStudioOptions){
   const typing=event.target instanceof Element&&!!event.target.closest('textarea,input:not([type=range]):not([type=checkbox]):not([type=file])');
   if(event.code==='Escape'){event.preventDefault();if(root.dataset.clean==='true')setClean(false);else close();}else if(event.code==='Space'&&!input){event.preventDefault();actions.play();}
   else if(event.code==='KeyH'&&!typing&&!exporting){event.preventDefault();if(!event.repeat)setClean(root.dataset.clean!=='true');}
+  else if(camera.mode!=='fly'&&!input&&!exporting&&['ArrowLeft','ArrowRight'].includes(event.code)){event.preventDefault();nudge((event.code==='ArrowLeft'?-1:1)*(event.shiftKey?1:1/30));}
+  else if(camera.mode!=='fly'&&!input&&!exporting&&['ArrowUp','ArrowDown'].includes(event.code)){event.preventDefault();if(!event.repeat)cycleCamera(event.code==='ArrowUp'?-1:1);}
   else if(camera.mode==='fly'&&!typing&&!exporting&&['KeyR','KeyT'].includes(event.code)){event.preventDefault();if(!event.repeat){if(event.code==='KeyR')toggleRecording();else setTrack(!camera.fly?.track);}}
   else if(camera.mode==='fly'&&!typing&&!exporting&&event.code!=='Space'&&flyControls.keydown(event.code)){event.preventDefault();}
   else if(event.code==='Tab'){const focusable=Array.from(root.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')).filter(e=>!e.hidden&&e.offsetParent!==null),first=focusable[0],last=focusable.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===root)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}};
@@ -260,10 +313,21 @@ export function createReplayStudio(options:ReplayStudioOptions){
  const visibility=()=>{if(document.hidden){playing=false;syncMusic();if(exporting){notice('Export stopped because the tab was hidden. Your saved edit is unchanged.',true);close();}}lastNow=performance.now();};document.addEventListener('visibilitychange',visibility);
  return {
   root,open,close,get active(){return active;},get exporting(){return exporting;},get recordingSeconds(){return tape.duration;},
-  record(frame:SessionReplayFrame){if(!active&&!disposed)tape.record(frame);},
+  record(frame:SessionReplayFrame){if(!active&&!disposed&&tape.record(frame))markGameSound(frame.time);},
   highlight(signal:ReplayHighlight){if(!active&&!disposed)return tape.highlight(signal);return false;},
   captureRecent(label='Free surf',duration=12){if(disposed)return false;const result=tape.captureRecent(label,duration);if(!result)notice('Surf for at least a moment before saving a clip.',true);return !!result;},
+  /** The last `seconds` saved as a clip and opened here, paused on its frame nearest `worldTime` (the instant replay's
+   * PAUSE · EDIT ANGLES). False when it couldn't be saved or opened. */
+  async editRecent(label:string,seconds:number,worldTime?:number){
+   if(disposed||active||!tape.captureRecent(label,seconds))return false;
+   const id=await saving;if(!id||disposed)return false;
+   await open();if(!active)return false;
+   selectClip(id);const c=clip();
+   if(c&&worldTime!==undefined){const near=c.frames.reduce((best,f)=>Math.abs(f.worldTime-worldTime)<Math.abs(best.worldTime-worldTime)?f:best);position=clamp(near.time-c.in,0,duration());renderFrame();}
+   notice('Paused on your replay. ← → or the D-pad rewinds, ↑ ↓ changes the camera, drag or the right stick moves it, Space or ✕ plays.');
+   return true;
+  },
   resetRecording(){tape.reset();},flush(){tape.flush();},
-  async dispose(){if(lastFilmUrl)URL.revokeObjectURL(lastFilmUrl);disposed=true;clearTimeout(cameraSaveTimer);close();window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',keyup,true);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',visibility);root.remove();await writeQueue;await store.close();},
+  async dispose(){if(lastFilmUrl)URL.revokeObjectURL(lastFilmUrl);disposed=true;clearTimeout(cameraSaveTimer);close();window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',keyup,true);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',visibility);root.remove();await sound.dispose();await writeQueue;await store.close();},
  };
 }

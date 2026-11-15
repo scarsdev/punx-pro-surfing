@@ -15,7 +15,8 @@
 .replay-result{text-align:right;filter:drop-shadow(0 2px 9px #000)}.replay-result strong{display:block;font-size:clamp(25px,4vw,58px);font-weight:900;color:#ffe392;font-style:italic}.replay-result span{font-size:10px;letter-spacing:2px}
 .replay-speed{position:absolute;top:20%;left:4%;font-size:10px;letter-spacing:3px;padding:7px 10px;border:1px solid #ffffff45;background:#091e30a8}
 #super-air-replay[data-slow=true] .replay-speed{color:#edc9ff;border-color:#c794fb}
-#super-air-replay button{position:absolute;bottom:5%;right:4%;border:1px solid #ffffff55;background:#0b2237df;color:#fff8e6;padding:10px 15px;font-size:11px;letter-spacing:1px;cursor:pointer}
+#super-air-replay .replay-actions{position:absolute;bottom:5%;right:4%;display:flex;gap:10px}
+#super-air-replay button{border:1px solid #ffffff55;background:#0b2237df;color:#fff8e6;padding:10px 15px;font-size:11px;letter-spacing:1px;cursor:pointer}
 #super-air-replay button span{font-size:9px;color:#edd18a;margin-left:12px}
 #super-air-replay button:focus-visible{outline:3px solid #eac961;outline-offset:4px}
 .replay-progress{position:absolute;bottom:3%;height:3px;background:#ffffff20;left:0;right:0}.replay-progress i{display:block;background:linear-gradient(90deg,#a37aff,#f4d67c);height:100%;transform:scaleX(var(--replay-progress,0));transform-origin:left}
@@ -25,7 +26,7 @@
 .replay-bumper span{color:#f1ce73;font-size:1.4em}
 #super-air-replay[data-intro=true] .replay-bumper{transform:translateX(0)}
 #super-air-replay[data-outcome=wipeout] .replay-lower{border-color:#c49af7}
-body.super-air-replaying :is(#surf-score-hud,#surf-arc-hud,#surf-arc-world-hud,#surf-combo-chain,#game-pause-menu,#surf-score,#surf-arc-meter,#lab-panel,#main-menu-link,#flowmeter-hud,#flow-point-flights,#surf-combo-hud,#heat-clock,#aerial-hud,#barrel-hud,#boost-hud,#wipeout-hud,#slow-mo-hud,#lab-panel-toggle){visibility:hidden!important}
+body.super-air-replaying :is(#surf-score-hud,#surf-arc-hud,#surf-arc-world-hud,#surf-combo-chain,#surf-combo-timer,#game-pause-menu,#surf-score,#surf-arc-meter,#lab-panel,#main-menu-link,#flowmeter-hud,#flow-point-flights,#surf-combo-hud,#heat-clock,#aerial-hud,#barrel-hud,#boost-hud,#wipeout-hud,#slow-mo-hud,#lab-panel-toggle){visibility:hidden!important}
 @media(max-width:650px){.replay-bug{padding:8px;font-size:9px;letter-spacing:1px}.replay-lower{padding:8px 12px;max-width:68%}.replay-kicker{font-size:8px;letter-spacing:1px}.replay-result span{font-size:8px;letter-spacing:0}.replay-lower h2{letter-spacing:-1px}#super-air-replay header b span{letter-spacing:1px;font-size:8px}#super-air-replay button span{display:none}}
 :where(html.motion-reduced) .replay-bumper{transition:none}:where(html.motion-reduced) .replay-energy{display:none}
 /* Isolate the broadcast graphics from the laboratory's global footer styling. */

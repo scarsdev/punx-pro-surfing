@@ -1,13 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {CINE_LENS,CINE_LENS_GLSL,advanceCineLens,cineBackgroundShare,createCineLens,filmedView} from './cine-lens';
+import {CINE_LENS,CINE_LENS_GLSL,FLY_LOOK,LENS_EFFECT_STORAGE,advanceCineLens,cineBackgroundShare,createCineLens,filmedView,flyAroundLens,readFlyLook,readLensEffect} from './cine-lens';
 import {GAME_CAMERA_PRESETS,filmsFromWater} from './game-camera';
 
 test('the jetski and filmer views get the cinematic lens; the follow cameras the game is played from do not',()=>{
  // The player (Oct 13): "add anamorphic flares and vignette to the jetski and filmer views" (the flares then removed).
  for(const {value} of GAME_CAMERA_PRESETS){
   // (The broadcast's judges' tower and beach zoom are filmed from the beach too.)
-  const filmed=filmsFromWater(value)||value==='beach-filmer'||value==='beach-follow'||value==='judges-tower'||value==='beach-zoom';
+  // (Jetski angled is filmed too, though it hands a tube to the barrel camera, as the beach filmer it copies.)
+  // (And Angourie's Carpark, a filmer up on the land.)
+  // (The extreme trick cam is Jetski angled with a crash zoom.)
+  const filmed=filmsFromWater(value)||value==='jetski-angled'||value==='trick-cam'||value==='drone-angled'||value==='beach-filmer'||value==='beach-follow'||value==='judges-tower'||value==='beach-zoom'||value==='carpark';
   assert.equal(filmedView(value),filmed,value);
  }
  assert.equal(filmedView('surf'),false,'the automatic camera');assert.equal(filmedView(undefined),false);
@@ -46,4 +49,33 @@ test('the background is softened slightly, never taking colour from the rider or
  assert.match(CINE_LENS_GLSL,/float w=step\(from,viewDepth/,'foreground samples left out of the blur');
  const lens=createCineLens();for(let n=0;n<120;n++)advanceCineLens(lens,true,1/60);
  assert.ok(Math.abs(lens.soften-CINE_LENS.soften)<.02,'eased in with the view');
+});
+
+test("the pause menu's Film Grain and Depth Of Field: on unless switched off, and off they keep the grain or the softening away",()=>{
+ const stored=(v:Record<string,string>)=>({getItem:(k:string)=>v[k]??null});
+ assert.equal(readLensEffect(stored({}),'grain'),true);assert.equal(readLensEffect(undefined,'dof'),true);
+ assert.equal(readLensEffect(stored({[LENS_EFFECT_STORAGE.grain]:'off'}),'grain'),false);
+ assert.equal(readLensEffect(stored({[LENS_EFFECT_STORAGE.grain]:'off'}),'dof'),true);
+ assert.equal(readLensEffect({getItem:()=>{throw new Error('blocked');}},'dof'),true);
+ const noGrain=createCineLens(),noSoften=createCineLens();
+ for(let n=0;n<120;n++){advanceCineLens(noGrain,true,1/60,false,true);advanceCineLens(noSoften,true,1/60,true,false);}
+ assert.equal(noGrain.grain,0);assert.ok(noGrain.soften>CINE_LENS.soften*.95&&noGrain.vignette>CINE_LENS.vignette*.95,'the rest of the lens stays');
+ assert.equal(noSoften.soften,0);assert.ok(noSoften.grain>CINE_LENS.grain*.95,'the grain stays');
+ // Switched off mid-shot, it eases out with the view's own ease.
+ for(let n=0;n<240;n++)advanceCineLens(noSoften,true,1/60,false,false);
+ assert.equal(noSoften.grain,0);
+});
+
+test('Fly Around films through its own lens, FILM or CLEAR, whatever the view and the switches left it at',()=>{
+ // The user (Oct 28): "just for fly around i want ability to have blurred and grainy feel for screengrabs or crystal clear".
+ const stored=(v:Record<string,string>)=>({getItem:(k:string)=>v[k]??null});
+ assert.equal(readFlyLook(stored({})),'clear');assert.equal(readFlyLook(stored({[FLY_LOOK.storage]:'film'})),'film');
+ assert.equal(readFlyLook({getItem:()=>{throw new Error('blocked');}}),'clear');
+ const lens=createCineLens();
+ // (The wave pool's long lens rides on the same lens, pool-lens.ts, and V6 · Reef's grade, reef-look.ts; Fly Around
+ // leaves them to main.ts: off here.)
+ const pool={dof:0,dofFrom:0,grainAll:0,grade:0};
+ assert.deepEqual(flyAroundLens(lens,'film',40),{vignette:CINE_LENS.vignette,grain:CINE_LENS.grain,soften:CINE_LENS.soften,focus:40,...pool});
+ assert.deepEqual(flyAroundLens(lens,'clear',12),{vignette:0,grain:0,soften:0,focus:12,...pool});
+ assert.ok(FLY_LOOK.blur>0&&FLY_LOOK.blur<=1,'a long lens, not a big air at its height');
 });

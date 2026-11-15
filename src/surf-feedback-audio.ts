@@ -2,6 +2,7 @@ import {startAllocatedSource,connectAllocatedSource,allocatedBuffers,eventForSou
 import {TUTORIAL_PASS_URLS,praiseTakes} from './sound-takes';
 import {createBarrelAudio} from './barrel-audio';
 import type {TrickScore} from './surf-scoring';
+import {gameAudioOut} from './game-audio-tape';
 
 type SurfAchievement=TrickScore['kind'];
 export const TRICK_COMMENTARY_MIN_POINTS=1500;
@@ -67,7 +68,7 @@ export function createSurfPraiseAudio(urls:readonly string[]=SURF_PRAISE_URLS,se
   if(disposed)return;
   try{
    ctx??=new AudioContext();
-   if(!gain){gain=ctx.createGain();gain.gain.value=muted?0:volume;gain.connect(ctx.destination);}
+   if(!gain){gain=ctx.createGain();gain.gain.value=muted?0:volume;gain.connect(gameAudioOut(ctx));}
    await ctx.resume();if(disposed)return;
    if(buffers.length!==urls.length&&!loading)loading=Promise.all(urls.map(async url=>{
     return allocatedBuffers(ctx!,url,eventForSource(url),praiseTakes(url));

@@ -1,0 +1,14 @@
+/* The pull-off prompt (pull-off-hud.ts), in the modern HUD's style as the hold gauge's (surf-hold-gauge-hud.css): the
+   accent tag, heavy italic type on drop shadows, laid back low along the bottom centre, above where the gauge sits. */
+#pull-off{--po-accent:var(--hud-accent,#ffe45c);--po-ink:var(--hud-ink,#10161a);--po-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009);
+ position:fixed;left:50%;bottom:max(96px,13vh,env(safe-area-inset-bottom));z-index:45;pointer-events:none;display:flex;align-items:center;gap:14px;
+ transform:translateX(-50%) perspective(900px) rotateX(26deg) rotateZ(-1.5deg);transform-origin:50% 100%;
+ color:#fff;font-family:system-ui,sans-serif;text-shadow:var(--po-shadow);animation:po-in .22s cubic-bezier(.2,.8,.2,1)}
+#pull-off[hidden]{display:none}
+#pull-off .po-tag{background:var(--po-accent);color:var(--po-ink);padding:4px 13px 4px 9px;font:900 14px/1.2 system-ui,sans-serif;letter-spacing:.16em;
+ text-shadow:none;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+#pull-off .po-taps{display:flex;gap:8px;font:italic 900 30px/1 system-ui,sans-serif}
+#pull-off .po-taps i{font-style:normal;opacity:.4;transition:opacity .06s,transform .12s}
+#pull-off .po-taps i.on{opacity:1;color:var(--po-accent);transform:scale(1.18)}
+#pull-off .po-key{font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.1em;color:#ffffffc9}
+@keyframes po-in{from{opacity:0;transform:translateX(-50%) perspective(900px) rotateX(26deg) rotateZ(-1.5deg) translateY(10px)}}

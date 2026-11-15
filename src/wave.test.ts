@@ -124,7 +124,8 @@ test('incoming wall steepness changes face width independently of the barrel',()
  for(const height of [2,4.2,6]){
   gentle.height=steep.height=height;
   const width=(s:typeof defaults)=>sampleWave(40,1/7,0,s)[2]-sampleWave(40,2/7,0,s)[2];
-  assert.ok(width(gentle)>width(steep)*3);
+  // (36 m down the line a 5 m+ swell fills even a steep wall's shoulder out: wave.ts SHOULDER_FULL.big.)
+  assert.ok(width(gentle)>width(steep)*(height>=5?2.2:3));
   assert.deepEqual(sampleWave(40,2/7,0,gentle),sampleWave(40,2/7,0,steep),'crest unchanged');
   for(let j=0;j<=140;j++)assert.deepEqual(sampleWave(0,j/140,0,gentle),sampleWave(0,j/140,0,steep),'formed barrel unchanged');
   assert.deepEqual(waveLifecycle(6,gentle),waveLifecycle(6,steep),'travel unchanged');

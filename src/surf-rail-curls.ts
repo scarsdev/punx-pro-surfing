@@ -1,4 +1,5 @@
 import {effectLight} from './effect-light';
+import {sharedTexture} from './shared-texture';
 import * as T from 'three';
 import {windDrift,type WindVector} from './wind';
 
@@ -47,9 +48,8 @@ export function createRailSprayCurls(stations:number){
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});material.allowOverride=false;
- if(typeof document!=='undefined')new T.TextureLoader().load('/textures/barrel-rebound-variants.png',texture=>{
-  if(disposed){texture.dispose();return;}texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;material.uniforms.atlas.value=texture;material.uniforms.ready.value=1;
- });
+ // (Shared with the impact clouds: one copy of the sheet, shared-texture.ts.)
+ const variants=typeof document==='undefined'?undefined:sharedTexture('/textures/barrel-rebound-variants.png',t=>{t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;},texture=>{material.uniforms.atlas.value=texture;material.uniforms.ready.value=1;});
  const mesh=new T.Mesh(geometry,material);mesh.name='Aerated rail curls';mesh.frustumCulled=false;mesh.renderOrder=4;
  const position=new T.Vector3(),velocity=new T.Vector3(),axis=new T.Vector3();
  return {mesh,begin(){used=0;states.fill(0);},emit(origin:T.Vector3,waterVelocity:T.Vector3,outward:T.Vector3,normal:T.Vector3,age:number,load:number,birth:number,wind:WindVector){
@@ -73,5 +73,5 @@ export function createRailSprayCurls(stations:number){
    states.set([elapsed,seed,envelope*load*(fringe?.30:crest?.94:1.),Math.floor(random(seed+29)*4)],used*4);used++;
   }
  },commit(){geometry.instanceCount=used;for(const attribute of Object.values(geometry.attributes))if(attribute instanceof T.InstancedBufferAttribute)attribute.needsUpdate=true;},
- dispose(){disposed=true;if(material.uniforms.atlas.value!==empty)material.uniforms.atlas.value.dispose();empty.dispose();geometry.dispose();material.dispose();mesh.removeFromParent();}};
+ dispose(){disposed=true;variants?.release();empty.dispose();geometry.dispose();material.dispose();mesh.removeFromParent();}};
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sampleHeight,terrainSurface,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,wallLines,polylineDistance,type RealCoastHeights} from './real-coast';
 import {LANDMARKS,LANDMARK_CLEAR,LANDMARK_FOOTPRINT,LANDMARK_TOP} from './coast-landmarks';
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial} from './foliage';
@@ -84,7 +84,7 @@ function coverMaps(ctx:FeatureCtx){
  const P=FEATURE_PROFILES[ctx.profile],pal=P.palette[ctx.style].paint;
  const path=(g:CanvasRenderingContext2D,p:number[],close:boolean)=>{g.beginPath();for(let i=0;i<p.length;i+=2){const X=(p[i]-COVER.x0)/COVER.res,Z=(p[i+1]-COVER.z0)/COVER.res;i?g.lineTo(X,Z):g.moveTo(X,Z);}if(close)g.closePath();};
  const css=(hex:number,a:number)=>`rgba(${hex>>16&255},${hex>>8&255},${hex&255},${a})`;
- const order:Kind[]=['farm','grass','park','residential','scrub','wood','wetland','water','sand','beach','rock','paved'];
+ const order:Kind[]=['farm','grass','park','residential','scrub','wood','wetland','water','sand','beach','rock','paved','road'];
  const areas=[...ctx.osm.areas].sort((a,b)=>order.indexOf(a[1] as Kind)-order.indexOf(b[1] as Kind));
  // (Outcrops of strata, Snapper Rocks: sand between the ridges, which are built as their own rock.)
  const inStrata=(p:number[])=>strataOutcrop(ctx,p);
@@ -101,6 +101,8 @@ function coverMaps(ctx:FeatureCtx){
  // Trails, footpaths and tracks steer the planting but are not painted: thinner than a texel,
  // their overlapping round caps showed as rows of dots across the sand.
  for(const [p,w,t] of ctx.osm.roads){const trail=t==='path'||t==='footway'||t==='track'||t==='steps';
+  // (An unsealed road, build_osm.py: the land's gravel, painted; never built as tarmac.)
+  if(t==='dirt'){stroke(p,w,'paved');continue;}
   if(trail){path(kind,p,false);kind.lineWidth=w*.8/COVER.res;kind.strokeStyle=`rgb(${KIND.road},0,0)`;kind.stroke();continue;}
   // (Real roads are built as their own surface, coast-roads.ts: their verges are kept clear of plants and houses too.)
   const verge=ctx.style==='real'?roadVerge(t):0;if(verge){path(kind,p,false);kind.lineWidth=(w+2*verge)/COVER.res;kind.strokeStyle=`rgb(${KIND.road},0,0)`;kind.stroke();}
@@ -123,13 +125,18 @@ function coverMaps(ctx:FeatureCtx){
  const rockC=document.createElement('canvas');rockC.width=W;rockC.height=H;const rockG=rockC.getContext('2d',{willReadFrequently:true})!;
  rockG.fillStyle='#000';rockG.fillRect(0,0,W,H);
  for(const [p,k] of areas)if(k==='rock'&&!inStrata(p)){path(rockG,p,true);rockG.fillStyle='#fff';rockG.fill();}
+ // (And where the profile asks, P.grassGrain, its painted grass in the blue, for the ground scan's grain: added under
+ // a grass area, taken off again under anything painted over it, the red left as it is.)
+ if(P.grassGrain){for(const [p,k] of areas){if(!(k in KIND))continue;path(rockG,p,true);
+  rockG.globalCompositeOperation=k==='grass'?'lighter':'multiply';rockG.fillStyle=k==='grass'?'#00f':'#ff0';rockG.fill();}
+  rockG.globalCompositeOperation='source-over';}
  const rockImg=rockG.getImageData(0,0,W,H),rm=rockImg.data;
  // A rocky shore (Waimea's point): weathered lava over the shore zone of an area, from the tide line up
  // to R.top, wherever no beach is mapped (fading out over the top 1.5 m).
- if(P.rockShore){const R=P.rockShore,X0=Math.max(0,Math.floor((R.area.x[0]-COVER.x0)/COVER.res)),X1=Math.min(W,Math.ceil((R.area.x[1]-COVER.x0)/COVER.res)),
+ for(const R of P.rockShore?[P.rockShore].flat():[]){const X0=Math.max(0,Math.floor((R.area.x[0]-COVER.x0)/COVER.res)),X1=Math.min(W,Math.ceil((R.area.x[1]-COVER.x0)/COVER.res)),
   Z0=Math.max(0,Math.floor((R.area.z[0]-COVER.z0)/COVER.res)),Z1=Math.min(H,Math.ceil((R.area.z[1]-COVER.z0)/COVER.res));
   if(X1>X0&&Z1>Z0){const img=paint.getImageData(X0,Z0,X1-X0,Z1-Z0),d=img.data,rc=[R.color>>16&255,R.color>>8&255,R.color&255];
-   for(let j=Z0;j<Z1;j++)for(let i=X0;i<X1;i++){const k=grid[(j*W+i)*4];if(!R.overBeach&&(k===KIND.beach||k===KIND.sand))continue;
+   for(let j=Z0;j<Z1;j++)for(let i=X0;i<X1;i++){const k=grid[(j*W+i)*4];if(!R.overBeach&&(k===KIND.beach||k===KIND.sand)||R.spare?.some(s=>KIND[s]===k))continue;
     const y=sampleHeight(ctx.data,COVER.x0+(i+.5)*COVER.res,COVER.z0+(j+.5)*COVER.res);if(y< -3||y>R.top)continue;
     const f=Math.min(1,(R.top-y)/1.5)*R.alpha,o=((j-Z0)*(X1-X0)+(i-X0))*4,a=d[o+3]/255,na=f+a*(1-f);
     // Blotched: rock faces, cracks and wet hollows (a flat fill read as mud).
@@ -190,7 +197,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  const {tex,kindAt,paint,rockTex,breakwalls}=coverMaps(ctx);
  // (The mapped rock built as strata, which the scanned boulders keep off.)
  const strataPolys=P.strata?.length?ctx.osm.areas.filter(([p,k])=>k==='rock'&&strataOutcrop(ctx,p)).map(([p])=>p):[];
- const seawalls=breakwalls.filter(l=>l.landSide);
+ const seawalls=breakwalls.filter(l=>l.landSide),groynes=breakwalls.filter(l=>l.w.head);
  const toon=ctx.style==='toon',ink=(m:THREE.Mesh|undefined,w:number)=>{if(toon&&m)addInk(m,w,ctx.geometries,ctx.materials);};
  // Contact shadows painted into the land-cover map under trees and buildings.
  const shadowAt:{x:number;z:number;r:number;a:number}[]=[];
@@ -206,8 +213,8 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  const onMark=(x:number,z:number)=>marks.some(m=>{const dx=x-m.x,dz=z-m.z,u=dx*Math.cos(m.angle)+dz*Math.sin(m.angle),v=-dx*Math.sin(m.angle)+dz*Math.cos(m.angle),f=LANDMARK_FOOTPRINT[m.kind];
   return u>f.x[0]&&u<f.x[1]&&v>f.z[0]&&v<f.z[1];});
  for(const m of marks){
-  let base=Infinity;for(const [a,c] of [[-4,-4],[4,-4],[-4,4],[4,4],[0,0]])base=Math.min(base,h(m.x+a,m.z+c));
-  const g=LANDMARKS[m.kind](material,ctx.geometries,{length:m.length,foot:base-.2});
+  let base=Infinity,top=-Infinity;for(const [a,c] of [[-4,-4],[4,-4],[-4,4],[4,4],[0,0]]){const y=h(m.x+a,m.z+c);base=Math.min(base,y);top=Math.max(top,y);}
+  const g=LANDMARKS[m.kind](material,ctx.geometries,{length:m.length,foot:base-.2,rise:top-base});
   g.position.set(m.x,base-.2,m.z);g.rotation.y=-m.angle;g.userData.frame=m.frame;g.userData.top=LANDMARK_TOP[m.kind];group.add(g);shadowAt.push({x:m.x,z:m.z,r:8,a:.4});}
 
  // Buildings: walls from the footprint's oriented box, hip roof (flat on big blocks).
@@ -361,7 +368,16 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
       vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
       vec3 nb=abs(det)*normal-sign(det)*(dFdx(hb)*r1+dFdy(hb)*r2);if(dot(nb,nb)>1e-20)normal=normalize(nb);}`);}:undefined);
    const mesh=new THREE.Mesh(g,m);mesh.name='Rock strata';group.add(mesh);}}
- // Planting on a jittered grid over the cover map.
+ // A clump (a rule's fourth number): that many bunched within a couple of metres, the middle ones tallest, as one
+ // bulky plant (Angourie's pandanus, the user: "put 8-10 all bunched together to make it look like one bulky
+ // pandanus"); on a random stream of its own, by place, so the planting round it stays as it was.
+ const clumpOf=(sp:Species,x:number,z:number,h0:number,w:number,n:number,rot:number,tint:number):Plant[]=>{if(n<=1)return [{x,y:h(x,z)-.3,z,h:h0,w,rot,tint}];
+  const cr=mulberry((Math.round(x*7)*73856093^Math.round(z*7)*19349663)|0),R=.7+.35*Math.sqrt(n),out:Plant[]=[];
+  for(let k=0;k<n;k++){const a=cr()*Math.PI*2,d=R*Math.sqrt(cr()),px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;
+   out.push({x:px,y:h(px,pz)-.3,z:pz,h:h0*(1.05-.45*d/R)*(.85+.3*cr()),w,rot:a+(cr()-.5),tint:cr()});}
+  return out;};
+ // Planting on a jittered grid over the cover map (a zone of its own planting by its rule).
+ const zones=(P.zones??[]).map(o=>({plant:o.plant,p:o.outline.flatMap(([la,lo])=>geoToFrame(ctx.data.meta,la,lo)??[])}));
  const plants=new Map<Species,Plant[]>();
  // Near zone only (card trees are seen up close); the hills behind are the
  // terrain canopy and cheap crowns.
@@ -370,23 +386,37 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  for(let z=COVER.z0;z<COVER.z1;z+=spacing)for(let x=gx0;x<gx1;x+=spacing){
   const px=x+(rng()-.5)*spacing,pz=z+(rng()-.5)*spacing,inland=pz-shoreZ(px);if(inland<-300||inland>650)continue;const y=h(px,pz);
   // Open ground only (never on the beach, roads or buildings, nor the open sand below the strand).
-  const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water','rock'].includes(kind)||y<.8||y<ctx.sandTop+.5)continue;
+  const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water','rock'].includes(kind)||y<.8||y<(P.lowPlant?.includes(kind)?1.2:ctx.sandTop+.5))continue;
+  // (The cover map's antialiased rim round mapped sand reads as other kinds, mostly none: bush. On Angourie's raised
+  // neck it lined every sand track with trees. Only a mapped patch's own planting there.)
+  if(kind!=='grass'&&[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{const k=kindAt(px+a*COVER.res,pz+b*COVER.res);return k==='sand'||k==='beach';}))continue;
   if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<LANDMARK_CLEAR[m.kind]))continue; // (the landmark stands clear)
-  const rule=P.plant(kind,y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
-  const [sp,h0,width]=rule,C=P.heightCap,height=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(h0,C.max*(.75+rng()*.25)):h0;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
+  const zone=zones.find(o=>holds(o.p,px,pz)),rule=(zone?.plant??P.plant)(kind,y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
+  const [sp,h0,width,clump]=rule,C=P.heightCap,height=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(h0,C.max*(.75+rng()*.25)):h0;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width)*(clump?1.6:1),a:sp==='palm'?.25:.4});
+  const rot=rng()*Math.PI*2,tint=rng();(plants.get(sp)??plants.set(sp,[]).get(sp)!).push(...(clump?clumpOf(sp,px,pz,height,width,clump,rot,tint):[{x:px,y:y-.3,z:pz,h:height,w:width,rot,tint}]));
  }
  // The strand along the top of the sand (Pipeline's naupaka hedge, Teahupoo's hibiscus and
  // hala, J-Bay's dune fynbos, Snapper's spinifex): found by walking inland to the berm.
  if(P.strand){const hr=mulberry(P.seed+404),st=P.strand,add=(sp:Species,p:Plant)=>(plants.get(sp)??plants.set(sp,[]).get(sp)!).push(p);
   for(let x=st.x[0];x<st.x[1];x+=st.step){let z=shoreZ(x)+10;for(let k=0;k<60&&h(x,z)<ctx.sandTop+.35;k++)z+=1.5;
-   const y=h(x,z);if(y<ctx.sandTop||kindAt(x,z)==='building')continue;
+   if(st.edge)for(let k=0;k<60&&(kindAt(x,z)==='beach'||kindAt(x,z)==='sand');k++)z+=1.5; // (on to where the bush begins)
+   const y=h(x,z);if(y<ctx.sandTop||kindAt(x,z)==='building'||st.kinds&&!st.kinds.includes(kindAt(x,z)))continue;
    for(const sp of st.plants(hr)){const px=x+(hr()-.5)*st.step*.6,pz=z+sp.back;if(kindAt(px,pz)==='building'||kindAt(px,pz)==='road'||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<34))continue;
+    // (From the grass line on: nothing on the sand, beside it, or on bare ground below the top of the sand.)
+    if(st.edge&&(h(px,pz)<ctx.sandTop+.3||[[0,0],[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{const k=kindAt(px+a*COVER.res*1.5,pz+b*COVER.res*1.5);return k==='beach'||k==='sand';})))continue;
     const C=P.heightCap,capped=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(sp.h,C.max):sp.h;
-    add(sp.sp,{x:px,y:h(px,pz)-.2,z:pz,h:capped,w:sp.w,rot:hr()*6.28,tint:hr()});}
+    const rot=hr()*6.28,tint=hr();if(sp.clump)for(const c of clumpOf(sp.sp,px,pz,capped,sp.w,sp.clump,rot,tint))add(sp.sp,c);else add(sp.sp,{x:px,y:h(px,pz)-.2,z:pz,h:capped,w:sp.w,rot,tint});}
   }}
  for(let i=0;i<ctx.osm.trees.length;i+=2){const x=ctx.osm.trees[i],z=ctx.osm.trees[i+1],y=h(x,z);if(y<.8||marks.some(m=>Math.hypot(x-m.x,z-m.z)<34))continue;const sp=P.mappedTree,C=P.heightCap;
   const th=9+rng()*6,capped=C&&x>C.area.x[0]&&x<C.area.x[1]&&z>C.area.z[0]&&z<C.area.z[1]?Math.min(th,C.max):th;
   (plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x,y:y-.3,z,h:capped,w:1.3,rot:rng()*6.28,tint:rng()});}
+ // Trees placed one by one (P.placed), on their own random stream so the planting above stays as it was.
+ {const pr=mulberry(P.seed+505);for(const t of P.placed??[]){const c=geoToFrame(ctx.data.meta,t.at[0],t.at[1]);if(!c)continue;const y=h(c[0],c[1]);if(y<.8)continue;
+  (plants.get(t.sp)??plants.set(t.sp,[]).get(t.sp)!).push(...clumpOf(t.sp,c[0],c[1],t.h,t.sp==='pandanus'?1.1:1.3,t.clump??1,pr()*6.28,pr()));}}
+ // Wind-pruned crowns all swept the one way (P.windswept): the model's lean (+x) turned toward the bearing.
+ if(P.windswept){const W=P.windswept,f=ctx.data.meta.frame,b=W.bearing*Math.PI/180;
+  const a=f?.lat0!==undefined&&f.lon0!==undefined?[geoToFrame(ctx.data.meta,f.lat0,f.lon0),geoToFrame(ctx.data.meta,f.lat0+Math.cos(b)*1e-4,f.lon0+Math.sin(b)*1e-4/Math.cos(f.lat0*Math.PI/180))]:[];
+  if(a[0]&&a[1]){const lee=Math.atan2(-(a[1][1]-a[0][1]),a[1][0]-a[0][0]);for(const p of plants.get(W.species)??[])p.rot=lee+(p.rot/(Math.PI*2)-.5)*2*W.spread;}}
  const palette=P.toon;
  if(ctx.style==='real'){
   // Realistic: card foliage (textured leaf clusters), three variants per species.
@@ -394,7 +424,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const fmats=new Map<Species,THREE.MeshStandardMaterial>();
   const fmatFor=(sp:Species,g:THREE.BufferGeometry)=>{let m=fmats.get(sp);if(!m){m=foliageMaterial(atlas) as THREE.MeshStandardMaterial;m.userData.foliage=foliageFromBounds(g,{density:sp==='palm'?2.:sp==='ironwood'||sp==='pine'?1.6:2.6,trans:.3,gloss:.45,crownBottom:sp==='palm'?.7:sp==='pine'?.15:.3});ctx.materials.push(m);addHaze(m,ctx.haze,'coast-features-foliage-'+sp);fmats.set(sp,m);}return m;};
   const tints=(sp:Species)=>P.tints[sp]??[0x6a7a58];
-  const geomFor=(sp:Species,v:number)=>sp==='palm'||sp==='pandanus'?cardPalm(11+v*7):cardTree(sp==='broadleaf'?P.cards.broadleaf:sp==='sycamore'?'sycamore':sp==='ironwood'?'ironwood':sp==='mound'?'naupaka':sp==='pine'?'norfolk':P.cards.shrub,3+v*5);
+  const geomFor=(sp:Species,v:number)=>sp==='palm'||sp==='pandanus'?cardPalm(11+v*7):cardTree(sp==='broadleaf'?P.cards.broadleaf:sp==='sycamore'?'sycamore':sp==='ironwood'?P.cards.ironwood??'ironwood':sp==='mound'?'naupaka':sp==='pine'?'norfolk':P.cards.shrub,3+v*5);
   // Near the beach (where trees are seen up close) grow real ez-tree models;
   // further back the leaf-card trees carry the canopy.
   const ezOf:Partial<Record<Species,EzSpecies>>=P.ez;
@@ -468,7 +498,10 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   for(const c of cands.sort((a,b)=>a.d-b.d)){used+=cost(c.sp,c.ez);if(used>NEAR_TRIS)break;taken.set(c.p,c.ez);}
   for(const [sp,all] of plants){
    const gs=P.grown[sp],es=ezOf[sp];if(!gs&&!es)continue;
-   if(gs)growNear(gs,all.filter(p=>taken.get(p)===false),kVariants(sp),sp==='mound'||sp==='grass'?(p=>p.w*.55):undefined);
+   if(gs){const near=all.filter(p=>taken.get(p)===false),share=sp==='pandanus'?P.maturePandanus??0:0,old=(p:Plant)=>(p.tint*13)%1<share;
+    growNear(gs,share?near.filter(p=>!old(p)):near,kVariants(sp),sp==='mound'||sp==='grass'?(p=>p.w*.55):undefined);
+    // (Old pandanus, P.maturePandanus: their own grown form, picked by a stable share of the plants.)
+    if(share)growNear('oldPandanus',near.filter(old),2);}
    const nearList=all.filter(p=>taken.get(p)===true);plants.set(sp,all.filter(p=>!taken.has(p)&&!gone.has(p)));
    if(!es)continue;
    for(let v=0;v<2;v++){
@@ -548,6 +581,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    if(B.kinds&&!B.kinds.includes(kindAt(x,z)))continue; // (on the mapped rock shelves only)
    if(strataPolys.some(p=>holds(p,x,z)))continue; // (the strata are their own rock)
    if(seawalls.some(l=>polylineDistance(l.pts,x,z)<l.w.top/2+12))continue; // (a seawall's armour is its rubble)
+   if(groynes.some(l=>polylineDistance(l.pts,x,z)<l.w.top/2+1))continue; // (nor on a mapped groyne's crest: Kirra's is bare rock in OSM)
    const s=B.size*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
    list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5)*(B.flat??1),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
   const bm=inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');
@@ -558,17 +592,122 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  if(!toon&&breakwalls.length){const wr=mulberry(P.seed+71),cols=[0x2e2b28,0x3a3530,0x24221f,0x4a3d30,0x5a4e42,0x8c8a84],parts:THREE.BufferGeometry[]=[];
   const base=new THREE.IcosahedronGeometry(1,1),bp=base.attributes.position;
   // (A seawall: smaller rounded boulders, closer, down its sea side only, from the path to the sand.)
-  for(const l of breakwalls)if(!l.w.bare)for(let k=0;k+1<l.pts.length;k++){const [ax,az]=l.pts[k],[bx,bz]=l.pts[k+1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len,one=!!l.landSide;
-   for(let s=0;s<len;s+=one?1:2.1)for(const side of one?[-l.landSide]:[-1,1])for(let row=0;row<4;row++){
-    const off=one?l.w.top/2+.3+row*Math.max(.6,l.w.crest-1.5)*l.w.flank/3.4+wr()*.35:l.w.top/2+.2+row*l.w.flank*(l.w.crest+1.5)/3.4+wr()*1.1,x=ax+tx*s-tz*side*off+(wr()-.5),z=az+tz*s+tx*side*off+(wr()-.5),y=h(x,z);
-    if(y< -2)continue;const sz=one?.45+wr()*.35:.9+wr()*.8,g=base.clone(),gp=g.attributes.position,c=col.setHex(cols[wr()<.07?5:wr()*(one?3:5)|0]).multiplyScalar(.85+wr()*.3);
-    // (Each block knocked out of round: corners pulled about, flattened a little.)
-    for(let i=0;i<gp.count;i++){const n=Math.sin(bp.getX(i)*7.1+bp.getY(i)*5.3+bp.getZ(i)*6.7+wr()*3)*.18;gp.setXYZ(i,bp.getX(i)*(1+n)*(1.1+wr()*.3),bp.getY(i)*(1+n)*.72,bp.getZ(i)*(1+n));}
-    g.rotateY(wr()*6.28).rotateX((wr()-.5)*.5).scale(sz,sz,sz).translate(x,y-sz*.2,z);
-    const ng=g.index?g.toNonIndexed():g;if(ng!==g)g.dispose();const cc=new Float32Array(ng.attributes.position.count*3);for(let i=0;i<cc.length;i+=3){cc[i]=c.r;cc[i+1]=c.g;cc[i+2]=c.b;}ng.setAttribute('color',new THREE.BufferAttribute(cc,3));parts.push(ng);}}
+  const stone=(x:number,z:number,one:boolean)=>{const y=h(x,z);
+   if(y< -2)return;const sz=one?.45+wr()*.35:.9+wr()*.8,g=base.clone(),gp=g.attributes.position,c=col.setHex(cols[wr()<.07?5:wr()*(one?3:5)|0]).multiplyScalar(.85+wr()*.3);
+   // (Each block knocked out of round: corners pulled about, flattened a little.)
+   for(let i=0;i<gp.count;i++){const n=Math.sin(bp.getX(i)*7.1+bp.getY(i)*5.3+bp.getZ(i)*6.7+wr()*3)*.18;gp.setXYZ(i,bp.getX(i)*(1+n)*(1.1+wr()*.3),bp.getY(i)*(1+n)*.72,bp.getZ(i)*(1+n));}
+   g.rotateY(wr()*6.28).rotateX((wr()-.5)*.5).scale(sz,sz,sz).translate(x,y-sz*.2,z);
+   const ng=g.index?g.toNonIndexed():g;if(ng!==g)g.dispose();const cc=new Float32Array(ng.attributes.position.count*3);for(let i=0;i<cc.length;i+=3){cc[i]=c.r;cc[i+1]=c.g;cc[i+2]=c.b;}ng.setAttribute('color',new THREE.BufferAttribute(cc,3));parts.push(ng);};
+  for(const l of breakwalls)if(!l.w.bare){for(let k=0;k+1<l.pts.length;k++){const [ax,az]=l.pts[k],[bx,bz]=l.pts[k+1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len,one=!!l.landSide;
+    for(let s=0;s<len;s+=one?1:2.1)for(const side of one?[-l.landSide]:[-1,1])for(let row=0;row<4;row++){
+     const off=one?l.w.top/2+.3+row*Math.max(.6,l.w.crest-1.5)*l.w.flank/3.4+wr()*.35:l.w.top/2+.2+row*l.w.flank*(l.w.crest+1.5)/3.4+wr()*1.1;
+     stone(ax+tx*s-tz*side*off+(wr()-.5),az+tz*s+tx*side*off+(wr()-.5),one);}}
+   // A groyne's head: the same rows of armour on round its seaward end, a half ring about the path's last point.
+   if(l.w.head&&!l.landSide&&l.pts.length>1){const [ax,az]=l.pts[l.pts.length-2],[bx,bz]=l.pts[l.pts.length-1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len;
+    for(let row=0;row<4;row++){const ring=l.w.top/2+.2+row*l.w.flank*(l.w.crest+1.5)/3.4;
+     for(let a=-Math.PI/2+1.05/ring;a<Math.PI/2;a+=2.1/ring){const off=ring+wr()*1.1,c=Math.cos(a),s=Math.sin(a);stone(bx+(tx*c-tz*s)*off+(wr()-.5),bz+(tz*c+tx*s)*off+(wr()-.5),false);}}}}
   base.dispose();
   if(parts.length){const g=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());g.computeVertexNormals();ctx.geometries.push(g);
    const m=new THREE.Mesh(g,material({vertexColors:true,flatShading:true,roughness:.92},'breakwall-rubble'));m.name='Breakwall rubble';group.add(m);}}
+ // A packed boulder field (P.boulderField): low-poly rounded stones knocked out of round, one merged mesh.
+ if(!toon&&P.boulderField){const B=P.boulderField,fr=mulberry(P.seed+131),raw=new THREE.IcosahedronGeometry(1,1),base=mergeVertices(raw),bp=base.attributes.position,bi=base.index!,nv=bp.count,ni=bi.count;raw.dispose(); // (welded: the polyhedron comes unindexed)
+  const W=B.wade,all=B.count+(W?.count??0),pos=new Float32Array(all*nv*3),colr=new Float32Array(all*nv*3),idx=new Uint32Array(all*ni);let n=0;
+  // (Wading: under the water within reach of the field's ground, looked for along eight bearings.)
+  const nearField=(x:number,z:number,r:number)=>{for(let k=0;k<8;k++){const a=k*Math.PI/4;for(const d of [r*.35,r*.7,r])if(B.kinds.includes(kindAt(x+Math.cos(a)*d,z+Math.sin(a)*d)))return true;}return false;};
+  for(let tries=0;tries<all*30&&n<all;tries++){
+   const x=B.area.x[0]+fr()*(B.area.x[1]-B.area.x[0]),z=B.area.z[0]+fr()*(B.area.z[1]-B.area.z[0]),y=h(x,z),wading=n>=B.count;
+   if(wading?(y>0||y< -W!.depth||!nearField(x,z,W!.reach)):(y< -1||y>B.top||!B.kinds.includes(kindAt(x,z))))continue;
+   if(strataPolys.some(p=>holds(p,x,z)))continue;
+   // (Those out in the water bigger, so more of them break its surface.)
+   const s=(B.size[0]+(B.size[1]-B.size[0])*fr()*fr())*(wading?1.4:1),ry=fr()*6.28,cy=Math.cos(ry),sy=Math.sin(ry),sq=.55+fr()*.3,ph=fr()*9;
+   col.setHex(B.colors[fr()*B.colors.length|0]).multiplyScalar((.8+fr()*.35)*(y<.4?.72:1));
+   for(let i=0;i<nv;i++){const vx=bp.getX(i),vy=bp.getY(i),vz=bp.getZ(i),k=1+.16*Math.sin(vx*3.1+vy*2.3+vz*2.7+ph)+.08*Math.sin(vx*7+vz*5+ph);
+    const lx=vx*k*s*(1.05+.25*Math.sin(ph)),ly=vy*k*s*sq,lz=vz*k*s,o=(n*nv+i)*3;
+    pos[o]=x+lx*cy-lz*sy;pos[o+1]=y-s*sq*.35+ly;pos[o+2]=z+lx*sy+lz*cy;colr[o]=col.r;colr[o+1]=col.g;colr[o+2]=col.b;}
+   for(let i=0;i<ni;i++)idx[n*ni+i]=n*nv+bi.getX(i);n++;}
+  base.dispose();
+  if(n){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos.subarray(0,n*nv*3),3));g.setAttribute('color',new THREE.BufferAttribute(colr.subarray(0,n*nv*3),3));
+   g.setIndex(new THREE.BufferAttribute(idx.subarray(0,n*ni),1));g.computeVertexNormals();ctx.geometries.push(g);
+   const m=new THREE.Mesh(g,material({vertexColors:true,roughness:.9},'boulder-field'));m.name='Boulder field';group.add(m);}}
+ // A point's sea cliffs (P.cliffs): a sheer face of jointed rock from under the water up to the ground behind it,
+ // along the waterline either way round from the tip. (The terrain alone slopes its edge across a mesh cell.)
+ if(!toon&&P.cliffs&&P.headland){const C=P.cliffs,cr=mulberry(P.seed+173);
+  const top=P.headland.outline.flatMap(([la,lo])=>{const c=geoToFrame(ctx.data.meta,la,lo);return c?[c]:[];}),tip=geoToFrame(ctx.data.meta,C.tip[0],C.tip[1]);
+  if(top.length>2&&tip){let cx=0,cz=0;for(const [x,z] of top){cx+=x/top.length;cz+=z/top.length;}
+   // The waterline round the point: out along rays from the top's middle, the last ground before the sea.
+   const N=1440,edge:([number,number]|undefined)[]=[];
+   for(let k=0;k<N;k++){const a=k/N*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a);let last:[number,number]|undefined,hit:[number,number]|undefined;
+    for(let r=0;r<400;r+=.4){const x=cx+dx*r,z=cz+dz*r;if(h(x,z)<.3){hit=last;break;}last=[x,z];}edge.push(hit);}
+   const at=(k:number)=>edge[((k%N)+N)%N];
+   let k0=0,best=Infinity;edge.forEach((p,k)=>{if(p){const d=Math.hypot(p[0]-tip[0],p[1]-tip[1]);if(d<best){best=d;k0=k;}}});
+   // Each side: the way round that heads toward its point, to its length (stopping at a gap in the rays: a cove).
+   const side=(S:{toward:[number,number];length:number})=>{const to=geoToFrame(ctx.data.meta,S.toward[0],S.toward[1]);if(!to)return [] as [number,number][];
+    const walk=(dir:number)=>{const out:[number,number][]=[at(k0)!];let len=0;
+     for(let k=k0+dir;len<S.length;k+=dir){const p=at(k),q=out[out.length-1];if(!p)break;const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>6)break;if(d<.6)continue;out.push(p);len+=d;}
+     return out;};
+    const a=walk(1),b=walk(-1),end=(w:[number,number][])=>{const p=w[Math.min(w.length-1,40)];return Math.hypot(p[0]-to[0],p[1]-to[1]);};
+    return end(a)<end(b)?a:b;};
+   const [s0,s1]=C.sides.map(side);const line=[...(s0??[]).slice(1).reverse(),...(s1??[at(k0)!])];
+   // (Eased along: the rays step in and out round the rocks.)
+   const pts=line.map((_,i)=>{let x=0,z=0,c=0;for(let j=-2;j<=2;j++){const p=line[Math.min(line.length-1,Math.max(0,i+j))];x+=p[0];z+=p[1];c++;}return [x/c,z/c] as [number,number];});
+   if(pts.length>3){const R=7,cols=pts.length,pos=new Float32Array(cols*R*3),colr=new Float32Array(cols*R*3),idx:number[]=[],base=new THREE.Color(C.color),c=new THREE.Color();
+    const hash=(a:number,b:number)=>{const t=Math.sin(a*127.1+b*311.7)*43758.5453;return t-Math.floor(t);};
+    const vnoise=(u:number,v:number)=>{const i=Math.floor(u),j=Math.floor(v),f=u-i,g=v-j,s=f*f*(3-2*f),t=g*g*(3-2*g);return (hash(i,j)*(1-s)+hash(i+1,j)*s)*(1-t)+(hash(i,j+1)*(1-s)+hash(i+1,j+1)*s)*t-.5;};
+    let arc=0;const ph=cr()*50;
+    for(let i=0;i<cols;i++){const p=pts[i],a=pts[Math.max(0,i-1)],b=pts[Math.min(cols-1,i+1)];if(i)arc+=Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]);
+     let tx=b[0]-a[0],tz=b[1]-a[1];const tl=Math.hypot(tx,tz)||1;tx/=tl;tz/=tl;let nx=tz,nz=-tx;if(nx*(p[0]-cx)+nz*(p[1]-cz)<0){nx=-nx;nz=-nz;}
+     // Its top: the ground just in from the edge (the platform), eased down into the water at either end.
+     const ends=THREE.MathUtils.smoothstep(Math.min(i,cols-1-i),0,14),T=Math.max(.6,h(p[0]-nx*2.2,p[1]-nz*2.2))*ends+.3*(1-ends);
+     for(let r=0;r<R;r++){const v=r/(R-2),y=r<R-1?-2.6+(T+.06+2.6)*Math.min(1,v):T+.06;
+      // Ragged, jointed and undercut at the waterline; the last row a lip back over the top of the platform.
+      const joint=.35*Math.max(0,1-Math.abs(((arc+ph)/3.4)%1-.5)*7),out=r<R-1?.45+.55*vnoise(arc*.35+ph,y*.6)+.3*vnoise(arc*1.3,y*1.7+ph)-joint-.45*Math.exp(-((y-.4)**2)/.5):-2.6;
+      const o=(i*R+r)*3;pos[o]=p[0]+nx*out;pos[o+1]=r<R-1?y:Math.max(T,h(p[0]-nx*2.6,p[1]-nz*2.6))+.06;pos[o+2]=p[1]+nz*out;
+      // Dark rock: its beds in bands, wet and darker toward the water, the dry top a shade paler.
+      // (Lifted to the painted rock's own brightness, ×2.6: at the paint's colour, a linear albedo under 0.04, the face in
+      // shade came out pure black; the user, Oct 25 2026: "why are some rocks coming out pure black ?")
+      const band=.85+.3*vnoise(arc*.05+ph,y*1.9),wet=y<1.2?.75+.25*THREE.MathUtils.smoothstep(y,-.5,1.2):1;
+      c.copy(base).multiplyScalar(2.6*band*wet*(.9+.2*hash(i,r)));colr[o]=c.r;colr[o+1]=c.g;colr[o+2]=c.b;}
+     if(i)for(let r=0;r+1<R;r++){const q=(i-1)*R+r,w=i*R+r;idx.push(q,w,q+1,q+1,w,w+1);}}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(colr,3));g.setIndex(idx);g.computeVertexNormals();ctx.geometries.push(g);
+    const m=new THREE.Mesh(g,material({vertexColors:true,roughness:.92,side:THREE.DoubleSide,flatShading:true},'sea-cliffs'));m.name='Sea cliffs';group.add(m);}}}
+ // A quarry pool's own still water (P.pools still): dark and glassy, over the sea's, which would run its swell through.
+ // (Spread 4 m past the outline, under the bank: the terrain mesh's cells straddling the edge dip below the sea's surface
+ // just outside it, which showed as a band of bright sea along a low rim; where the bank stands over the water it hides.)
+ if(!toon)for(const q of P.pools??[]){if(!q.still)continue;const r=q.outline.flatMap(([la,lo])=>{const c=geoToFrame(ctx.data.meta,la,lo);return c?[c]:[];});if(r.length<3)continue;
+  let area=0;for(let i=0,j=r.length-1;i<r.length;j=i++)area+=(r[j][0]-r[i][0])*(r[j][1]+r[i][1]);const out=area>0?1:-1,spill=4;
+  const wide=r.map(([x,z],i)=>{const [ax,az]=r[(i+r.length-1)%r.length],[bx,bz]=r[(i+1)%r.length];let nx=(z-az)/(Math.hypot(x-ax,z-az)||1)+(bz-z)/(Math.hypot(bx-x,bz-z)||1),nz=-(x-ax)/(Math.hypot(x-ax,z-az)||1)-(bx-x)/(Math.hypot(bx-x,bz-z)||1);
+   const l=Math.hypot(nx,nz)||1;return new THREE.Vector2(x+out*nx/l*spill,-(z+out*nz/l*spill));});
+  const g=new THREE.ShapeGeometry(new THREE.Shape(wide)).rotateX(-Math.PI/2).translate(0,q.still.level,0);g.deleteAttribute('uv');ctx.geometries.push(g);
+  const m=new THREE.Mesh(g,material({color:q.still.color,roughness:.06,metalness:0,envMapIntensity:.7},'pool-still-'+q.still.color));m.name='Pool water';m.renderOrder=5;group.add(m);}
+ // Footpaths' timber sleepers for steps (P.steps): one across the path each time the ground has climbed `rise` m along it,
+ // where it climbs steeper than `steep` (Angourie Walk up from Point Beach, the user, Oct 25 2026: "its just dirt track
+ // with wooden sleepers as steps"; their photos IMG_7951, 7956).
+ if(!toon&&P.steps?.length){const sr=mulberry(P.seed+233),at:{x:number;y:number;z:number;a:number;w:number}[]=[];
+  for(const S of P.steps){const r=S.path.flatMap(([la,lo])=>{const c=geoToFrame(ctx.data.meta,la,lo);return c?[c]:[];});let last:number|undefined,run=0;
+   for(let i=1;i<r.length;i++){const [ax,az]=r[i-1],[bx,bz]=r[i],L=Math.hypot(bx-ax,bz-az);if(L<.01)continue;const ux=(bx-ax)/L,uz=(bz-az)/L;
+    for(let s=0;s<L;s+=.2){const x=ax+ux*s,z=az+uz*s,y=h(x,z),grade=Math.abs(h(x+ux*.6,z+uz*.6)-h(x-ux*.6,z-uz*.6))/1.2;run+=.2;
+     if(last===undefined||grade<S.steep||y<.5){last=y;run=0;continue;}
+     if(Math.abs(y-last)>=S.rise||run>=S.gap){last=y;run=0;at.push({x,y,z,a:Math.atan2(-ux,-uz),w:S.width*(.94+.12*sr())});}}}}
+  if(at.length){const g=new THREE.BoxGeometry(1,.13,.2);ctx.geometries.push(g);
+   const mesh=new THREE.InstancedMesh(g,material({color:0xffffff,roughness:.9},'path-sleepers'),at.length);mesh.name='Path sleepers';mesh.userData.dryLand=true;
+   at.forEach((p,i)=>{q.setFromAxisAngle(Y,p.a+(sr()-.5)*.08);mtx.compose(new THREE.Vector3(p.x,p.y-.03,p.z),q,new THREE.Vector3(p.w,1,1));mesh.setMatrixAt(i,mtx);
+    mesh.setColorAt(i,col.setHex([0x8a8278,0x7d756a,0x958c80,0x6f675c][sr()*4|0]));}); // (weathered grey timber)
+   group.add(mesh);}}
+ // Parked cars and campervans (P.parked): a body, a glasshouse and a dark underside, one merged mesh.
+ if(!toon&&P.parked?.length){const vr=mulberry(P.seed+211),paints=[0xf2f2ee,0xd8dadc,0x9aa2a8,0x3c4a5e,0x8a2a24,0x2e3236,0xe8e2d0],glass=new THREE.Color(0x22282e),under=new THREE.Color(0x1c1c1c);
+  const parts:THREE.BufferGeometry[]=[];
+  for(const v of P.parked){const c=geoToFrame(ctx.data.meta,v.at[0],v.at[1]);if(!c)continue;
+   // (The heading as a direction in the frame: a point 10 m along it.)
+   const k=Math.PI/180,f=geoToFrame(ctx.data.meta,v.at[0]+10*Math.cos(v.heading*k)/111320,v.at[1]+10*Math.sin(v.heading*k)/(111320*Math.cos(v.at[0]*k)));if(!f)continue;
+   const a=Math.atan2(f[1]-c[1],f[0]-c[0]),y=h(c[0],c[1]),paint=new THREE.Color(paints[vr()*paints.length|0]);
+   const L=v.van?5.4:4.4,B=v.van?2:1.8,H=v.van?2.1:1.05,cab=v.van?0:.7;
+   const piece=(w:number,hh:number,d:number,x:number,yy:number,col:THREE.Color)=>{const g=new THREE.BoxGeometry(w,hh,d).translate(x,yy+hh/2,0);g.deleteAttribute('uv');g.deleteAttribute('normal');
+    const n=g.attributes.position.count,cc=new Float32Array(n*3);for(let i=0;i<n;i++)cc.set([col.r,col.g,col.b],i*3);g.setAttribute('color',new THREE.BufferAttribute(cc,3));return g;};
+   const car=[piece(L-.3,.32,B-.1,0,.12,under),piece(L,H,B,0,.42,paint)];
+   if(cab)car.push(piece(L*.5,cab,B-.15,-L*.08,.42+H,glass));else car.push(piece(.12,.9,B-.2,L/2-.02,.42+H*.45,glass));
+   for(const g of car){g.rotateY(-a);g.translate(c[0],y,c[1]);parts.push(mergeVertices(g));}}
+  if(parts.length){const g=mergeGeometries(parts);parts.forEach(p=>p.dispose());g.computeVertexNormals();ctx.geometries.push(g);
+   const m=new THREE.Mesh(g,material({vertexColors:true,roughness:.45,metalness:.2,flatShading:true},'parked-cars'));m.name='Parked cars';group.add(m);}}
  // A seawall's railing along the land-side edge of its path: posts every 2.4 m, a top rail and a mid rail.
  if(!toon){const rails:{m:THREE.Matrix4}[]=[],dir=new THREE.Quaternion();
   for(const l of breakwalls){if(l.w.rail===undefined||!l.landSide)continue;const line=offsetLine(l.pts,l.landSide*(l.w.walk/2+.15));

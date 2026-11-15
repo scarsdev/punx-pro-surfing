@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {PerspectiveCamera,Vector3} from 'three';
 import {BarrelCameraRig} from './barrel-camera';
 import {GameCameraRig,GAME_CAMERA_PRESETS} from './game-camera';
+import {breakPosition,createBreakProfile} from './break-profile';
+import {crestTurnAt,peelPosition,ridingDefaults,waveLifecycle} from './wave';
 
 test('barrel entry immediately frames behind the rider much closer than every selected camera',()=>{
  for(const preset of GAME_CAMERA_PRESETS)for(const h of [-1,1]){
@@ -66,4 +68,23 @@ test('closing wave cannot sit between the tight camera and the rider',()=>{
   assert.ok(rig.position.x*hand<0);
   assert.ok(rig.position.distanceTo(new Vector3(rider.x*hand,rider.y,rider.z))<3.7);
  }
+});
+
+test('round a bending tube the lens stays behind the rider down the tube, looking on down it (user, Nov 1 2026, Teahupoʻo: "all you see as the user is the barrel face and cannot read the barrel depth as you cant see ahead of yourself")',()=>{
+ for(const hand of [-1,1])for(const angle of [.4,.9,1.2]){
+  const axis=new Vector3(Math.cos(angle),0,Math.sin(angle)),rider=new Vector3(270,3,300),rig=new BarrelCameraRig();
+  rig.update({rider,handedness:hand,aspect:16/9,forward:axis.clone(),turn:Math.tan(angle)});
+  const local=(v:Vector3)=>v.clone().setX(v.x*hand).sub(rider),back=local(rig.position),look=local(rig.target).sub(back).setY(0).normalize();
+  assert.ok(back.dot(axis)<-2.6,`behind him down the tube (${angle})`);
+  assert.ok(Math.abs(back.z*axis.x-back.x*axis.z)<.4,`not out across it (${angle})`);
+  assert.ok(look.dot(axis)>.95,`looking on down it (${angle})`);
+ }
+ // (Teahupoʻo's tube turns that far through its West Bowl; Pipeline's runs straight.)
+ const turnAt=(id:'teahupoo'|'pipeline',past:number)=>{
+  const s={...ridingDefaults,profile:createBreakProfile(id,1,undefined,0)},x=breakPosition(s.profile,1)+past;
+  let time=0;while(peelPosition(waveLifecycle(time,s).peelTime,s)<x)time+=.05;
+  return crestTurnAt(x,time,s);
+ };
+ assert.ok(Math.atan(turnAt('teahupoo',-50))>.8&&Math.atan(turnAt('teahupoo',-180))<.1,`${turnAt('teahupoo',-50).toFixed(2)} 50 m short of its end`);
+ assert.equal(turnAt('pipeline',-50),0);
 });

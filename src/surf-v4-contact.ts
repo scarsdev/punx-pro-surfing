@@ -5,6 +5,11 @@ import {stanceSettlement} from './surf-v4-stance';
 /** Final board-fit pass shared by the V3 procedural and V4 authored poses.
  * Keep the sampled knee plane/foot orientation; leave paddling and the early
  * pop-up slide untouched. A board-less call retains source-rig calibration. */
+/** The riding stance's front foot (user, Nov 9 2026): square across the board, 90° to the direction of travel ("the front
+ * foot should be perpendicular to the rail at 90 degrees to the direction of travel"; the clips turn it 26° to the nose),
+ * and, on the water, planted `forward` (m) nose-ward of RIDER_STANCE.frontX ("the front foot is too far back it needs to
+ * go forward more"; surfer-lab passes it, easing it out through an air, whose grabs are set on RIDER_STANCE). */
+export const FRONT_FOOT={square:1,forward:.0508} as const;
 export function createV4FootContact(model:T.Object3D,board?:T.Object3D){
  model.updateWorldMatrix(true,true);model.updateMatrixWorld(true);
  const chains=(['l','r'] as const).map(side=>{
@@ -25,7 +30,7 @@ export function createV4FootContact(model:T.Object3D,board?:T.Object3D){
     }
    });
   }
-  return {thigh,calf,foot,sole,target:new T.Vector3(side==='l'?.27:-.59,.148,side==='l'?-.015:.015)};
+  return {thigh,calf,foot,ball:model.getObjectByName(`ball_${side}`),sole,target:new T.Vector3(side==='l'?.27:-.59,.148,side==='l'?-.015:.015)};
  });
  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),target=new T.Vector3(),axis=new T.Vector3(),bend=new T.Vector3(),knee=new T.Vector3(),current=new T.Vector3(),wanted=new T.Vector3();
  const inverse=new T.Matrix4(),relative=new T.Matrix4(),rotation=new T.Matrix4();
@@ -38,7 +43,21 @@ export function createV4FootContact(model:T.Object3D,board?:T.Object3D){
   orientation(bone,q);delta.setFromUnitVectors(current,wanted);q.premultiply(delta);
   orientation(bone.parent!,parentQ);bone.quaternion.copy(parentQ.invert().multiply(q)).normalize();bone.updateWorldMatrix(false,true);
  }
- return {update(clip:string,grab=0,time?:number,frontFootAdvance=0){
+ // The front foot turned about the deck's up until its toes point straight across the board, 90° to the stringer, by
+ // `share` (FRONT_FOOT.square as he stands): before its footprint is fitted to the deck.
+ const deckUp=new T.Vector3(),deckNose=new T.Vector3(),across=new T.Vector3(),toe=new T.Vector3(),turn=new T.Quaternion();
+ function squareFoot(chain:typeof chains[number],share:number){
+  if(!board||!chain.ball)return;
+  deckUp.set(0,1,0).transformDirection(board.matrixWorld).transformDirection(inverse);
+  deckNose.set(1,0,0).transformDirection(board.matrixWorld).transformDirection(inverse);deckNose.addScaledVector(deckUp,-deckNose.dot(deckUp)).normalize();
+  point(chain.ball,toe).sub(point(chain.foot,c));toe.addScaledVector(deckUp,-toe.dot(deckUp));
+  across.crossVectors(deckUp,deckNose).normalize();if(toe.dot(across)<0)across.negate();
+  const yaw=Math.atan2(toe.dot(deckNose),toe.dot(across));if(Math.abs(yaw)<1e-6)return;
+  turn.setFromAxisAngle(deckUp,-yaw*share);
+  if(Math.abs(toe.clone().applyQuaternion(turn).dot(deckNose))>Math.abs(toe.dot(deckNose)))turn.setFromAxisAngle(deckUp,yaw*share);
+  footQ.premultiply(turn);orientation(chain.foot.parent!,parentQ);chain.foot.quaternion.copy(parentQ.invert().multiply(footQ)).normalize();chain.foot.updateWorldMatrix(false,true);
+ }
+ return {update(clip:string,grab=0,time?:number,frontFootAdvance=0,frontFootSquare:number=FRONT_FOOT.square,frontFootForward=0){
   if(['Paddle','Wipeout'].includes(clip))return;
   const entry=['PopUp','PaddleToStand','TakeOff'].includes(clip);
   const weight=entry&&time!==undefined?stanceSettlement(clip,time):['PopUp','PaddleToStand'].includes(clip)?0:1;
@@ -46,12 +65,13 @@ export function createV4FootContact(model:T.Object3D,board?:T.Object3D){
   model.updateWorldMatrix(true,true);inverse.copy(model.matrixWorld).invert();
   for(const chain of chains){
    point(chain.thigh,a);point(chain.calf,b);point(chain.foot,c);orientation(chain.foot,footQ);
+   if(frontFootSquare>0&&chain.foot.name==='foot_l')squareFoot(chain,Math.min(1,frontFootSquare));
    target.copy(chain.target);
    if(board&&chain.sole.length){
     boardInverse.copy(board.matrixWorld).invert();
     deckTarget.copy(target).applyMatrix4(model.matrixWorld).applyMatrix4(boardInverse);
     footToBoard.multiplyMatrices(boardInverse,chain.foot.matrixWorld);deckAnkle.setFromMatrixPosition(footToBoard);
-    deckTarget.x=chain.foot.name==='foot_l'?RIDER_STANCE.frontX+T.MathUtils.clamp(frontFootAdvance,0,.1524):RIDER_STANCE.rearX;
+    deckTarget.x=chain.foot.name==='foot_l'?RIDER_STANCE.frontX+frontFootForward+T.MathUtils.clamp(frontFootAdvance,0,.1524):RIDER_STANCE.rearX;
     let minZ=Infinity,maxZ=-Infinity;
     for(const p of chain.sole){
      solePoint.copy(p).applyMatrix4(footToBoard).sub(deckAnkle);

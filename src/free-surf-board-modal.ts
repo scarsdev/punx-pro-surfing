@@ -62,7 +62,9 @@ export function createFreeSurfBoardModal(){
    * `onBack`: back to the swell. `has`: the boards the player has (board-unlocks.ts; all by default). */
   start(locationName:string,swell:number,onConfirm:(board:BoardId)=>void,onBack?:()=>void,has:ReadonlySet<BoardId>=new Set(QUIVER_ORDER)){if(root.open)return;height=swell;unlocked=has;const made=recommendedBoard(swell);board=unlocked.has(made)?made:'shortboard';done=onConfirm;back=onBack;
    root.dataset.boardMotion=menuMotionEnabled()?'on':'off';previousFocus=document.activeElement as HTMLElement|null;
-   root.querySelector('.board-select-location')!.textContent=`${locationName}  ·  ${freeSurfHeightName(swell)}`;paint();pad.reset();root.showModal();confirm.focus({preventScroll:true});callBoard();},
+   root.querySelector('.board-select-location')!.textContent=`${locationName}  ·  ${freeSurfHeightName(swell)}`;
+   // (No swell to go back to without one: the Wave of the Day's is the day's.)
+   root.querySelector('.board-select-back')!.textContent=onBack?'○  BACK TO THE SWELL':'○  BACK';paint();pad.reset();root.showModal();confirm.focus({preventScroll:true});callBoard();},
   update(gamepad:Gamepad|undefined,now:number){if(!root.open)return;const intent=pad.read(gamepad,now);if(intent.dx)step(intent.dx);if(intent.back)goBack();else if(intent.confirm)commit();},
   dispose(){close();document.removeEventListener('visibilitychange',visibility);root.remove();},
  };

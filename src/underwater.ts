@@ -12,7 +12,9 @@ import * as THREE from 'three';
  *  - where the lens straddles the surface the frame splits at the waterline, with a meniscus line.
  * Where the camera is: a ray straight up from it counts the water's surfaces it crosses (odd: in the water). Inside
  * the barrel it crosses the lip and the back of the wave, even: air. The wave's sheet lies over the sea's plane where
- * it is drawn, so the first surface (in precedence) the ray meets decides alone. */
+ * it is drawn, so the first surface (in precedence) the ray meets decides alone. In the thrown lip itself, a thin sheet
+ * of water, it is in the air too (`thinWater`). From in the water every surface is seen from its water side, whatever
+ * its height (water.ts): inside the wave's body its face below eye level too. */
 export const UNDERWATER={
  /** Extinction (1/m) per channel: red goes first. */
  extinction:[.11,.045,.032] as [number,number,number],
@@ -22,6 +24,10 @@ export const UNDERWATER={
  steps:10,reach:30,
  /** Only looked for with the camera this close to sea level or below (m). */
  checkBelow:3,
+ /** Water thinner than this across (m) round the lens doesn't put it under: the thrown lip and its falling curtain
+  * (35-65 cm), flown through or grazed in Fly Around. Under the water there, the frame cut in two at eye height, teal
+  * above (the user, Nov 2 2026, in Snapper's barrel). */
+ thinWater:1,
  /** Churned water (a wipeout's hold-down, under the whitewater): extinction this many times over, and its light this
   * far toward the pale blue-white of the bubbles. */
  churn:{extinction:2,white:.12,colour:0xcfe6ee},
@@ -33,17 +39,28 @@ export const UNDERWATER={
 };
 
 /** Shared by the water's materials and the glare composite. */
+/** The ridden wave's body, seen from under the water. The sea's sheet lies at sea level straight through it, so from below
+ * its underside was the surface overhead and hid the wave (the user, Nov 2 2026, under Snapper's barrel: "you can't
+ * tell because our barrel is unlike real waves where they don't have that flat water plane that the wave runs atop
+ * of"). While the lens is under, the sea draws nothing over the wave's footprint: the wave's section from `front` to
+ * `back` (just in front of its trough to its back, where it stands above the sea), sampled at `columns` across the
+ * sheet. The wave's own surface is then the one overhead: its face, lip and back seen from below. */
+export const UNDER_WAVE={front:.1,back:.9,columns:24};
+
 export const underwaterUniforms={
  uwOn:{value:0},uwLevel:{value:0},uwNear:{value:.1},uwTime:{value:0},
+ /** UNDER_WAVE's footprint: each column's z from and to; the first column's x, the step between them, and 1 while laid. */
+ uwWave:{value:Array.from({length:UNDER_WAVE.columns},()=>new THREE.Vector2())},uwWaveSpan:{value:new THREE.Vector3()},
  uwColor:{value:new THREE.Color(0x0d4a5c)},uwSigma:{value:new THREE.Vector3(...UNDERWATER.extinction)},
  uwSun:{value:new THREE.Vector3(0,1,0)},uwSunColor:{value:new THREE.Color(1,1,1)},uwCam:{value:new THREE.Vector3()},
  uwCamWorld:{value:new THREE.Matrix4()},uwProjInv:{value:new THREE.Matrix4()},
 };
 
 const ray=new THREE.Raycaster(),up=new THREE.Vector3(0,1,0),hits:THREE.Intersection[]=[];
+const across=new THREE.Vector3(),toFirst=new THREE.Vector3(),normalMatrix=new THREE.Matrix3();
 /** The water above `at`: whether `at` is in it (an odd count of crossings up through a surface) and the nearest
  * crossing's height (where the waterline splits the lens). `surfaces` in precedence (the wave's sheet before the sea
- * under it): the first the ray crosses at all decides. */
+ * under it): the first the ray crosses at all decides. In a thin sheet of water (UNDERWATER.thinWater) it's in the air. */
 export function waterAbove(at:THREE.Vector3,surfaces:THREE.Mesh[]):{under:boolean;level:number}{
  ray.set(at,up);ray.near=0;ray.far=500;
  for(const s of surfaces){
@@ -53,9 +70,22 @@ export function waterAbove(at:THREE.Vector3,surfaces:THREE.Mesh[]):{under:boolea
   hits.sort((a,b)=>a.distance-b.distance);
   // (A ray through a shared edge hits both triangles: count a crossing once.)
   let n=0,last=-1;for(const h of hits){if(h.distance-last>1e-3)n++;last=h.distance;}
-  return {under:n%2===1,level:hits[0].point.y};
+  const level=hits[0].point.y;
+  return {under:n%2===1&&!inThinWater(at,s,hits[0]),level};
  }
  return {under:false,level:-Infinity};
+}
+/** Whether the water round `at`, under `first` (the surface over it), is thinner than UNDERWATER.thinWater across: that
+ * surface's plane closer than that, and the sheet's other side within the rest, straight away from it. */
+function inThinWater(at:THREE.Vector3,s:THREE.Mesh,first:THREE.Intersection){
+ if(!first.face)return false;
+ across.copy(first.face.normal).applyMatrix3(normalMatrix.getNormalMatrix(s.matrixWorld)).normalize();
+ const near=across.dot(toFirst.subVectors(first.point,at));
+ if(!(Math.abs(near)<UNDERWATER.thinWater))return false;
+ // (Away from it, whichever way the sheet's triangles face.)
+ ray.set(at,across.multiplyScalar(near>0?-1:1));ray.far=UNDERWATER.thinWater-Math.abs(near);
+ hits.length=0;s.raycast(ray,hits);
+ return hits.length>0;
 }
 
 const refracted=new THREE.Vector3();
@@ -76,6 +106,27 @@ export function updateUnderwater(camera:THREE.PerspectiveCamera,at:{under:boolea
  u.uwCam.value.copy(camera.position);u.uwCamWorld.value.copy(camera.matrixWorld);u.uwProjInv.value.copy(camera.projectionMatrixInverse);
  return true;
 }
+
+/** Lays the wave's footprint for the sea (UNDER_WAVE), or takes it away (`on` false). The sheet runs `from` to `to`
+ * (its own x, mirrored into the world by `hand`); `sample(x,u)` is its surface there. */
+export function layWaveFootprint(on:boolean,from:number,to:number,hand:number,sample:(x:number,u:number)=>ArrayLike<number>){
+ const u=underwaterUniforms,n=UNDER_WAVE.columns;
+ if(!on||!(to!==from)){u.uwWaveSpan.value.z=0;return;}
+ const a=Math.min(from*hand,to*hand),step=Math.abs(to-from)/(n-1);
+ u.uwWaveSpan.value.set(a,step,1);
+ for(let i=0;i<n;i++){const x=(a+step*i)*hand,f=sample(x,UNDER_WAVE.front)[2],b=sample(x,UNDER_WAVE.back)[2];u.uwWave.value[i].set(Math.min(f,b),Math.max(f,b));}
+}
+/** The sea's (water.ts): whether a point lies over the wave's footprint, with the lens under the water. */
+export const UNDER_WAVE_GLSL=`
+uniform vec2 uwWave[${UNDER_WAVE.columns}];uniform vec3 uwWaveSpan;
+bool uwOverWave(vec3 p){
+ if(uwWaveSpan.z<.5)return false;
+ float f=(p.x-uwWaveSpan.x)/uwWaveSpan.y;
+ if(f<0.||f>${(UNDER_WAVE.columns-1).toFixed(1)})return false;
+ int i=int(min(floor(f),${(UNDER_WAVE.columns-2).toFixed(1)}));vec2 z=mix(uwWave[i],uwWave[i+1],f-float(i));
+ return p.z>z.x&&p.z<z.y;
+}
+`;
 
 /** The water's underside (water.ts): Snell's window and total internal reflection beyond its edge. */
 export const UNDERSIDE_GLSL=`

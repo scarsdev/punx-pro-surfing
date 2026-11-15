@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import {LEAN,leanMemory} from './lean-memory';
 import {CLOUD_SHADOW_UNIFORMS,cloudShadowGLSL} from './cloud-shadow';
+import {COAST_GI_APPLY,COAST_GI_PARS,coastGiUniforms} from './coast-gi';
 
 /**
  * Light for the real coasts, after Kelingking (MIT, Samnang Aing: src/veg/foliage-glsl.js and
@@ -36,6 +38,8 @@ export function coastLightUniforms(){
   coastDebug:{value:new THREE.Vector4()},
   /** The clouds' shadows (cloud-shadow.ts): shared objects, one bake for every coast. */
   ...CLOUD_SHADOW_UNIFORMS,
+  /** Sky occlusion and bounce from the probes (coast-gi.ts), where a coast has them. */
+  ...coastGiUniforms(),
  };
 }
 export type CoastLightUniforms=ReturnType<typeof coastLightUniforms>;
@@ -91,7 +95,7 @@ const VERT=`
  }
  #endif
 `;
-const FRAG_PARS=`${cloudShadowGLSL}
+const FRAG_PARS=`${cloudShadowGLSL}${COAST_GI_PARS}
 uniform sampler2D coastShadow0,coastShadow1;uniform vec4 coastShadowInfo;uniform vec2 coastShadowTexel;
 uniform vec3 coastGround,coastSkyIrr;uniform float coastAmbient;uniform vec4 coastDebug;
 varying vec3 vCoastS0,vCoastS1,vCoastW;
@@ -171,7 +175,8 @@ const LIGHTS_END=`#include <lights_fragment_end>
   float spread=smoothstep(.03,.25,length(fwidth(vCoastW)));
   reflectedLight.indirectSpecular+=.09*mix(.5,1.,folLook.z)*coastSkyIrr*RECIPROCAL_PI*FOL_AO*spread;
  }
- #endif`;
+ #endif
+ ${COAST_GI_APPLY}`;
 
 /** Patch a standard material's shader for the coast's light (called from addHaze's onBeforeCompile). */
 export function applyCoastLight(shader:THREE.WebGLProgramParametersWithUniforms,u:CoastLightUniforms,foliage?:FoliageLook){
@@ -198,7 +203,7 @@ export function foliageFromBounds(g:THREE.BufferGeometry,{density=2.5,trans=.3,g
  * Alpha-cut leaves keep their cut-outs (their map and alphaTest, or a material's own
  * userData.coastDepth for leaves cut by their own rules).
  */
-export function createCoastShadowBaker(cascades=[{size:3072,extent:700},{size:2048,extent:4600}]){
+export function createCoastShadowBaker(cascades=[{size:3072,extent:700},{size:2048,extent:4600}].map(c=>({...c,size:Math.round(c.size*(leanMemory.on?LEAN.shadowScale:1))}))){ // (smaller when lean, lean-memory.ts)
  const targets:(THREE.WebGLRenderTarget|undefined)[]=[];
  const cam=new THREE.OrthographicCamera(-1,1,1,-1,1,8000);
  const plain=new THREE.MeshDepthMaterial({side:THREE.DoubleSide});

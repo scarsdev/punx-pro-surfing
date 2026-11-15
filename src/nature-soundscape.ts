@@ -1,4 +1,5 @@
 import {allocatedBuffer,assignmentFor,audioEventLevel,clipUrl,connectAllocatedSource,startAllocatedSource} from './audio-allocations';
+import {gameAudioOut} from './game-audio-tape';
 
 /** Nature mode: no music, just the ocean. Wind, the breaking wave's roar (hollow
  * inside the barrel, with the hiss of spit blowing past), crashes up and down
@@ -110,7 +111,7 @@ export function createNatureSoundscape(options:{random?:()=>number}={}){
   const c=ctx!;
   master=c.createGain();master.gain.value=0;
   const limiter=c.createDynamicsCompressor();limiter.threshold.value=-12;limiter.knee.value=8;limiter.ratio.value=4;limiter.attack.value=.01;limiter.release.value=.3;
-  master.connect(limiter);limiter.connect(c.destination);
+  master.connect(limiter);limiter.connect(gameAudioOut(c));
   dry=c.createGain();dry.connect(master);
   reverb=c.createConvolver();reverb.buffer=impulse(c,2.6,2.4);reverbIn=c.createGain();reverbIn.gain.value=.5;reverbIn.connect(reverb);reverb.connect(master);
   const gain=(value:number,to:AudioNode=dry)=>{const g=c.createGain();g.gain.value=value;g.connect(to);return g;};

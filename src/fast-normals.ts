@@ -12,7 +12,12 @@ export function computeVertexNormalsFast(geometry:BufferGeometry){
  if(!(normal instanceof BufferAttribute)||normal.count!==position.count||normal.normalized||!(normal.array instanceof Float32Array)){
   normal=new BufferAttribute(new Float32Array(position.count*3),3);geometry.setAttribute('normal',normal);
  }
- const p=position.array,n=normal.array as Float32Array,ids=index.array,count=index.count;
+ computeNormalsInto(position.array as Float32Array,index.array,index.count,normal.array as Float32Array);
+ normal.needsUpdate=true;
+}
+/** computeVertexNormalsFast's arithmetic on plain arrays (the wave sheet's worker, wave-sheet-worker.ts): positions,
+ * the first `count` indices, into normals (one per vertex). */
+export function computeNormalsInto(p:Float32Array,ids:ArrayLike<number>,count:number,n:Float32Array){
  n.fill(0);
  for(let i=0;i<count;i+=3){
   const a=ids[i]*3,b=ids[i+1]*3,c=ids[i+2]*3;
@@ -27,5 +32,4 @@ export function computeVertexNormalsFast(geometry:BufferGeometry){
   const x=n[k],y=n[k+1],z=n[k+2],s=1/(Math.sqrt(x*x+y*y+z*z)||1);
   n[k]=x*s;n[k+1]=y*s;n[k+2]=z*s;
  }
- normal.needsUpdate=true;
 }

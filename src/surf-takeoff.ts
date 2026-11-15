@@ -1,4 +1,4 @@
-import {barrelDimensions,breakDistance,localWaveSettings,peelPosition,sampleTravellingWaveAt,smooth,travellingWaveColumn,waveLifecycle,GIANT_LIP_LEAD,type WaveSettings} from './wave';
+import {barrelDimensions,breakDistance,localWaveSettings,peelPosition,sampleTravellingWave,sampleTravellingWaveAt,smooth,travellingWaveColumn,waveLifecycle,GIANT_LIP_LEAD,type WaveSettings} from './wave';
 import {REEF_DRAIN_SPEED,reefForewaterDraw} from './reef-draw';
 import type {DynamicRide} from './surf-dynamics';
 import type {EntryZoneId,SurfEntryZone} from './surf-entry-zones';
@@ -6,6 +6,8 @@ import type {BreakId} from './break-profile';
 import type {BoardId} from './surf-quiver';
 import {paddlePower} from './rider-upgrades';
 import {renderedSurfaceBandExtent,renderedSurfaceContact} from './surf-water-contact';
+import {faceContact} from './surf-contact';
+import {APRON_NEUTRAL_FLOOR_U} from './surf-dynamics';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 /** The rider waits in the outer lineup, outside the future reefline and ahead
  * of the moving packet so it can approach from behind. Distances are
@@ -63,19 +65,34 @@ const tubeTakeoff=(s:WaveSettings)=>!s.secret&&s.profile?.id==='teahupoo';
  * entry starts. Teahupoo's peel is 4 m past it, so the face arrives with the
  * lip already throwing over the paddler. */
 /** Teahupoo's takeoff sits up the reef at the peak, where the wave first heaves:
- * the paddler pops just as it starts to break and the lip pitches over them
- * (10 m: further and the swell has not broken yet when they stand). */
-export const takeoffSpotShift=(s:WaveSettings)=>tubeTakeoff(s)?-10:!s.secret&&s.profile?TAKEOFF_SPOT_SHIFT[s.profile.id]??0:0;
-/** A break's take-off spot up the line of its peak zone (m): Waimea's 4 m, so the pop lands before the ride's start
- * with its backdoor ledge (line-sections.ts) moved up with it. */
-export const TAKEOFF_SPOT_SHIFT:Readonly<Partial<Record<BreakId,number>>>={waimea:-4};
-/** Waimea: the rider takes off with the barrel already begun ~20 m down the line, off its backdoor ledge
- * (line-sections.ts), drives under it from behind the peak, and the curl comes through ~3.7 s after the pop to
- * carry them on into the mega barrel (user, Oct 2026: "as user bottom turns they can just sneak in the barrel
- * within a small window"; "taking off as the barrel is already begun 20m ahead of him so he can back door it";
- * with the ordinary 16 m the barrel took ~15 s to catch even a stalling rider). The entry starts with the peel
- * 25 m past the spot. */
-export const ENTRY_PEEL_LEAD:Readonly<Partial<Record<BreakId,number>>>={waimea:-25};
+ * the paddler pops as it starts to break and the lip pitches over them. 16.5 m (10 m until the user, Oct 30 2026:
+ * "it shoulve been 10m diagonal along the rref"): the entry clock follows the peel (main.ts), so each metre up the
+ * line also starts the paddler ~1.2 m further out to sea, and 6.5 m more is 10 m along the reef's diagonal. The lip
+ * still covers them ~3 s after they stand; the wave there has only just begun to break as they pop. */
+/** How much sooner (s) on the wave's clock a takeoff well behind the peak is laid out (startPaddleEntry): 2-4 s keeps
+ * both a timely and the latest pop clear of the breaking peak at Angourie; at 6 the swell passed before it could be
+ * caught. */
+export const DEEP_TAKEOFF_LEAD=3;
+/** The breaks whose takeoff behind the peak is laid out that much sooner (Angourie's): at Pipeline, 40 m deeper, the
+ * face still meets the paddler after the reef's draw-down has pulled them out to it, as it should. */
+const DEEP_TAKEOFF_BREAKS:ReadonlySet<BreakId>=new Set(['angourie']);
+export const takeoffSpotShift=(s:WaveSettings)=>tubeTakeoff(s)?-16.5:!s.secret&&s.profile?TAKEOFF_SPOT_SHIFT[s.profile.id]??0:0;
+/** A break's take-off spot up the line of its peak zone (m): Waimea's 4 m, so the pop lands before the ride's start; Nias's 6 m, up into its big fat paddle-in (break-pacing.ts),
+ * whose wide face picks the paddler up sooner (it was 3 m for the old fast heavy ledge); G-Land's 3 m too, its freight train 1.5x since it went expert-only; Angourie's
+ * 50 m, the paddle-in dropped behind the peak (the user, Oct 23: "taking off behind the peak - so 50m deeper than
+ * current takeoff"; "dont change anything but just move the drop location for the users paddle in"); Pipeline's 40 m,
+ * up into the peak (the user, Oct 26: "takeoff position at pipe is way too wide -push our guy 40m deeper"). */
+export const TAKEOFF_SPOT_SHIFT:Readonly<Partial<Record<BreakId,number>>>={waimea:-4,nias:-6,'g-land':-3,angourie:-50,pipeline:-40};
+/** Where the peel sits (metres short of the takeoff spot) as a paddle entry's clock is set: 16 m, unless set here. */
+export const ENTRY_PEEL_LEAD:Readonly<Partial<Record<BreakId,number>>>={waimea:0};
+/** Seconds later than ENTRY_PEEL_LEAD's clock the paddle entry starts, for a break whose curl must meet the takeoff at
+ * a set moment whatever each wave's pace. Waimea (user, Nov 5 2026: "upon takeoff the surfer has 1-2 seconds to pull
+ * themselves under the lip of a huge fast peeling barrel"): clocked with the curl at the takeoff spot itself, where he
+ * stands, the curl is ~0.4-1 s (5-14 m) behind him as he gets up from a POP NOW pop and over him ~1.5-2.5 s later if
+ * he stalls, ~0.2-0.75 s off a late one. (The old lead, 25 m past the spot, set the clock for the curl ~65 m and ~4.5 s
+ * on from where he stood: each wave's own pace through there put it 2-17 m behind him; under 2 the lip lands on him.) */
+export const ENTRY_PEEL_DELAY:Readonly<Partial<Record<BreakId,number>>>={waimea:5.4};
+export const entryPeelDelay=(s:WaveSettings)=>!s.secret&&s.profile?ENTRY_PEEL_DELAY[s.profile.id]??0:0;
 export const entryPeelLead=(s:WaveSettings)=>tubeTakeoff(s)?-4:!s.secret&&s.profile?ENTRY_PEEL_LEAD[s.profile.id]??16:16;
 export const takeoffApexGap=(s:WaveSettings)=>(s.secret?GIANT_LIP_LEAD:tubeTakeoff(s)?TEAHUPOO_TUBE_TAKEOFF:16)+TAKEOFF_APEX_CLEARANCE;
 export function takeoffBehindLip(x:number,time:number,s:WaveSettings,standing=false){
@@ -83,6 +100,17 @@ export function takeoffBehindLip(x:number,time:number,s:WaveSettings,standing=fa
  // Once standing in Teahupoo's throw, only the lip landing on the board ends it.
  return w.breaking>.96&&x-peelPosition(w.peelTime,s)<(standing&&tubeTakeoff(s)?-3:takeoffApexGap(s));
 }
+/** A late takeoff is the surfer's call, at every break (the user, Nov 5 2026: "remove the strictness of a late takeoff
+ * that doesnt even look too late at all. Surfers purposely like to take off late as it provides an opportunity to
+ * re-time them entering the wave face"): popping beside the pitching lip, or getting up as it comes, is caught inside
+ * only once the lip is landing on the board, this far (m) behind the peel (Teahupoʻo's standing rule, now everywhere). */
+export const TAKEOFF_LIP_LANDS=3;
+export function takeoffLipLands(x:number,time:number,s:WaveSettings){
+ const w=waveLifecycle(time,s);
+ return w.breaking>.96&&x-peelPosition(w.peelTime,s)<-TAKEOFF_LIP_LANDS;
+}
+/** The timing a late pop keeps at the apex: later than the sweet spot is still a good drop, not a bad one. */
+export const LATE_TAKEOFF_TIMING=.8;
 /** Paddling is steered freely (the user, Oct 25 2026: "freely choose direction to paddle when about to catch a
  * wave"): left/right turns the board's nose all the way round at this rate (rad/s), each stroke drives the board
  * where the nose points, and nothing pulls it back onto a preset line. */
@@ -97,6 +125,8 @@ export const PADDLE_STROKE_GLIDE=.66;
 export const PADDLE_CATCH_SHOREWARD=.2;
 export const paddleFacesBeach=(heading:number)=>-Math.sin(heading)>=PADDLE_CATCH_SHOREWARD;
 const wrapAngle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+/** The pop-up's speed along the line: from the paddle's (popAlong) to the drop's `along` by the share `built`. */
+const alongFrom=(e:PaddleEntry,along:number,built:number)=>(e.popAlong??along)+(along-(e.popAlong??along))*built;
 /** Popping before the wave can lift the board (the user, Oct 26 2026: "the game gives you a warning on the screen and an
  * audio event ... saying Too early! Not Yet!"): called, and a tap dropped rather than held over to stand the rider up
  * later under a throwing lip (the "Caught inside" it used to end in). A held press still commits once the wave is there. */
@@ -116,13 +146,115 @@ export const EARLY_TAKEOFF_PUMPS=3,EARLY_TAKEOFF_SPEED=.85,EARLY_TAKEOFF_PUMP_GA
  * standing early is never by itself overtaken by the lip (in play at Angourie, popped 21 m ahead of the curl, a
  * stand at paddling speed was caught inside within 1.3 s). */
 export const EARLY_TAKEOFF_CARRY=1.5;
-/** An early takeoff trims along the face (wave-local heading) rather than nosing down a drop. */
-export const EARLY_TAKEOFF_LINE=-.4;
 const earlyTakeoffAllowed=(s:WaveSettings)=>!tubeTakeoff(s)&&!(s.profile&&HEAVY_TAKEOFF[s.profile.id]);
 export const TAKEOFF_PLANT_SECONDS=.85;
-export const TAKEOFF_DURATION=1.95;
+/** The pop-up keeps the nose where it was paddled, straight at the beach or angled (the user, Nov 9 2026: "every single
+ * takeoff i try to take off deep and pointed directly at the beach like good surfers do IRL but the game always
+ * rearranges me and points me down the line towards the shoulder ... Let the user takeoff any angle they choose"): no
+ * preset drop or trim line, early or not. Left/right turns it from there at up to POPUP_TURN_RATE (rad/s), coming in
+ * over POPUP_STEER (s into the pop-up) as his feet come under him, and where it's turned to stays. */
+export const POPUP_TURN_RATE=1.2,POPUP_STEER=[.3,TAKEOFF_PLANT_SECONDS] as const;
+export const popupHeading=(heading:number,rail:number,time:number,dt:number)=>wrapAngle(heading+rail*POPUP_TURN_RATE*smooth(POPUP_STEER[0],POPUP_STEER[1],time)*dt);
+/** The pop-up, s from the press to riding (the user, Nov 14 2026: "the popup doesnt take that long iRL its a very fast
+ * process irl and it should be the same in the game"; it was 1.95 s, the rest of the drop held off till it ended): up
+ * on his feet by .46 s (surf-popup-pose.ts, timed off a Backdoor late drop at full speed), hands off the rails and
+ * riding by TAKEOFF_DURATION, mid-face, the rest of the drop his own. An early takeoff (EARLY_TAKEOFF_SHARE) gets up
+ * as fast, then pumps the board on for speed (from TAKEOFF_PLANT_SECONDS) till EARLY_TAKEOFF_DURATION. */
+export const TAKEOFF_DURATION=.8,EARLY_TAKEOFF_DURATION=1.95;
+export const popupLength=(e:Pick<PaddleEntry,'early'>)=>e.early?EARLY_TAKEOFF_DURATION:TAKEOFF_DURATION;
+/** Seconds into the takeoff, carried on from the pop-up's clock into the ride (the drop's poses, surf-takeoff-pose.ts). */
+export const takeoffClock=(e:Pick<PaddleEntry,'phase'|'popupTime'|'plantedAge'|'early'>,age:number)=>e.phase==='popup'?e.popupTime:popupLength(e)+Math.max(0,age-e.plantedAge);
 export const takeoffDrop=(time:number)=>smooth(.12,TAKEOFF_DURATION,time);
 export const takeoffRush=(time:number)=>Math.sin(Math.PI*takeoffDrop(time));
+/** The pop-up's handover (s) from the paddle's spot on the water to the moving face (surfer-lab). */
+export const POPUP_HANDOVER=.48;
+/** How much of the board's support is the riding planing contact (surfer-lab): none paddling, all of it from the end of
+ * the pop-up's handover on, so the board planes in the water through the drop and into the ride, never lifted clear. */
+export const popupPlaningShare=(entry:Pick<PaddleEntry,'phase'|'popupTime'>|undefined)=>entry?.phase==='popup'?smooth(0,POPUP_HANDOVER,entry.popupTime):0;
+/** The paddler is anchored where he paddles, and the face sweeping in under him draws him up it; the pop-up carries
+ * on from where he is and how he's moving (the user, Nov 4 2026: "anchor the paddlers location so that he gradually is
+ * sucked up the face like IRL"; the pop used to put him up at a set spot by the crest and throw him along the line at
+ * the drop's speed at once, "like a magnet pulling them"). Popping, he carries on up the face at the rate it was drawing
+ * him up (the face jacking under him as he gets to his feet), easing off over POPUP_CLIMB_SECONDS and never past
+ * TAKEOFF_CREST_U; the board tips over into the drop from POPUP_DROP_START s in, as his feet land (surf-popup-pose.ts). */
+export const POPUP_CLIMB_SECONDS=.45,POPUP_DROP_START=.3;
+/** Got up low on the face, he still drops at least this far down it (u) by the end of the pop-up. */
+export const POPUP_MIN_DROP=.045;
+/** A pop pressed low on the face stands him up at once, and the face draws him up it as he gets to his feet as far as his
+ * last strokes used to take him before he was let up, plus the pop-up's own climb from there (the user, Nov 10 2026:
+ * "there seems to be a delay in the process now from paddling to standing up"; Nov 4: "putting all his effort in right
+ * to the last second"): to POPUP_DRAW_U at the rate it was drawing him, or as far as that rate gets in
+ * POPUP_DRAW_SECONDS, then the pop-up's own climb from there: all of it while his hands push him up and his feet come
+ * under him (POPUP_DRAW_RISE s), so the drop starts and ends as high on the face as it did, and is as long. Not an early takeoff, a heavy pop off the late part of its band, Teahupoʻo's tube takeoff (its slab stands up
+ * under him rather than sweeping past), under breaking water, nor with the curl on him within POPUP_DRAW_LIP_LOOK s. */
+export const POPUP_DRAW_U=.22,POPUP_DRAW_SECONDS=1.2,POPUP_DRAW_RISE=.3,POPUP_DRAW_LIP_LOOK=.6,POPUP_DRAW_BAND=.04;
+/** The pop-up's climb rate (u/s, popupFaceU over POPUP_DRAW_RISE) for a pop at `startU` the face draws up at `climb`
+ * (POPUP_DRAW_U). */
+export function popupDrawClimb(startU:number,climb:number){
+ const rate=Math.max(0,climb);if(!(rate>1e-6))return rate;
+ const release=Math.min(TAKEOFF_CREST_U,startU+rate*clamp((POPUP_DRAW_U-startU)/rate,0,POPUP_DRAW_SECONDS));
+ const top=release+rate*Math.min(POPUP_CLIMB_SECONDS,Math.max(0,TAKEOFF_CREST_U-release)/rate);
+ return Math.max(rate,(top-startU)/POPUP_DRAW_RISE);
+}
+function popupDrawn(e:PaddleEntry,local:PaddleLocalWaveState,heavy:{band:readonly [number,number]}|undefined,earlyAllowed:boolean,breaking:boolean,tube:boolean,lipNear:boolean){
+ if(tube||breaking||lipNear||e.worldZ===undefined)return false;
+ const share=takeoffFaceShare(e.worldZ,local);
+ if(earlyAllowed&&share>EARLY_TAKEOFF_SHARE)return false;
+ if(heavy)return share<=heavy.band[1]&&share>heavy.band[0]+POPUP_DRAW_BAND;
+ return !local.wavePresent||(e.faceU??local.contactU??0)<POPUP_DRAW_U;
+}
+/** The pop-up's speed along the line builds from the paddle's own across this span of it (s), as the board tips into
+ * the drop and his feet land: never a jump onto the line. Much slower and the curl overtakes a Waimea takeoff popped
+ * some 24 m ahead of it, 7 m clear of the lip's throw (built over 1.6 s it was caught inside; over .8 s it gives up some
+ * 3.5 m of that, the old jump 1); an early takeoff's carry along the face (EARLY_TAKEOFF_CARRY) builds quicker still. */
+export const POPUP_ALONG_BUILD=[0,.8] as const,EARLY_ALONG_BUILD=[0,.55] as const;
+/** How far along the wave (u) from where the board was on the face its spot there is looked for: near the top of a
+ * steep face, the water at the board's spot is both the face it's lying on and the lip leaning out over it, and the
+ * highest of the two (renderedSurfaceContact's choice) put a board climbing the face up on the lip, to drop back half
+ * a metre at the pop. */
+export const PADDLE_U_TRACK=.04;
+/** The water the board lies on at (x, z): on the front of the wave, the face it was on (`nearU`, its u last time:
+ * PADDLE_U_TRACK); off it (the wave past, or not yet there), the highest water there, over u in [0, `hi`]. */
+export function paddleBoardContact(x:number,z:number,time:number,s:WaveSettings,nearU?:number,hi=1){
+ if(nearU!==undefined&&nearU<=PADDLE_FRONT_FACE_MAX_U){
+  const near=renderedSurfaceContact(x,z,time,s,Math.max(0,nearU-PADDLE_U_TRACK),Math.min(PADDLE_FRONT_FACE_MAX_U,nearU+PADDLE_U_TRACK));
+  if(near&&near.distance<=PADDLE_CONTACT_ROOT_TOLERANCE)return near;
+ }
+ return renderedSurfaceContact(x,z,time,s,0,hi);
+}
+/** Where on the wave (u) the pop-up has the board `time` s in: from `startU`, still drawn up at `climb` (u/s) easing to a
+ * stop under TAKEOFF_CREST_U, then down toward `targetU` by the share `fall` of the drop made (and at least `minDrop`
+ * below the highest he got). */
+export function popupFaceU(startU:number,climb:number,time:number,targetU:number,fall:number,minDrop?:number,rise:number=POPUP_CLIMB_SECONDS){
+ const room=Math.max(0,TAKEOFF_CREST_U-startU),rate=Math.max(0,climb);
+ const lag=rate>1e-6?Math.min(rise,room/rate):0,top=startU+rate*lag;
+ const up=startU+rate*lag*(lag>0?1-Math.exp(-time/lag):0),bottom=minDrop===undefined?targetU:Math.min(targetU,top-minDrop);
+ return up+(bottom-up)*fall;
+}
+/** The pop-up's run down the face goes where the board points at the speed it's building, from the pop on, built up
+ * as its speed along the line is (POPUP_ALONG_BUILD; an early takeoff's over POPUP_EARLY_COMMIT as it pumps): the user,
+ * Nov 14 2026, "when the surfer stands up theres a pause of movement then a rush of downward momentum as the surfer
+ * takes off". The drop used to be scripted on top of the face's draw: held up the face as he got up, eased down it,
+ * then let go at the riding solver's full speed down the face at the hand-over. Now the face's draw (popupFaceU's
+ * climb) is only added to the board's own run, which the ride carries on with unchanged. */
+export const POPUP_EARLY_COMMIT=[TAKEOFF_PLANT_SECONDS,EARLY_TAKEOFF_DURATION] as const;
+/** The board's run this tick on the face: `along` the line and `down` it (m/s, as the riding solver's velocityAlong
+ * and velocityAcross), stepped onto x and u as the riding solver steps them (its face tangents, metres per u and
+ * x/u Jacobian), plus the face's own `lift` (u), and held off the flats at APRON_NEUTRAL_FLOOR_U as a neutral ride is,
+ * eased onto it over the last POPUP_FLOOR_EASE (u) rather than stopped dead there. */
+export const POPUP_FLOOR_EASE=.025;
+/** The face at (x, u): its tangents, x/u slant and metres per u, as the riding solver works them out. */
+function faceStep(x:number,u:number,time:number,s:WaveSettings){
+ const c=faceContact(x,u,time,s),d=1e-4,p=sampleTravellingWave(x,u+d,time,s),q=sampleTravellingWave(x,u-d,time,s);
+ const tx=(p[0]-q[0])/(2*d);
+ return {c,tx,scale:Math.max(1,tx*c.across.x+(p[1]-q[1])/(2*d)*c.across.y+(p[2]-q[2])/(2*d)*c.across.z)};
+}
+function popupRun(m:DynamicRide,along:number,down:number,lift:number,dt:number,time:number,s:WaveSettings){
+ const {c,tx,scale:faceScale}=faceStep(m.x,m.u,time,s);
+ const du=down/faceScale*(down<0?.2+.8*smooth(APRON_NEUTRAL_FLOOR_U,APRON_NEUTRAL_FLOOR_U+POPUP_FLOOR_EASE,m.u):1);
+ m.x+=(c.along.x*along+c.across.x*down-tx*du)*dt;
+ m.u=Math.max(APRON_NEUTRAL_FLOOR_U,m.u+du*dt+lift);
+}
 export interface PaddleEntry {
  phase:'paddling'|'popup'|'riding'|'missed';
  popBuffer:number;entryHeading:number;
@@ -137,6 +269,10 @@ export interface PaddleEntry {
  zoneId?:EntryZoneId;zoneProgress?:number;section?:string;
  /** Presses called TOO EARLY this paddle-in (TOO_EARLY_MESSAGE): the game calls and voices each new one. */tooEarly:number;
  /** Popped early (EARLY_TAKEOFF_SHARE): standing, then pumping; `pumps` counts the pump strokes made (fractional). */early?:boolean;pumps?:number;
+ /** Where on the wave the board is (u, any part of it from the forewater to its back; undefined off it), and how fast
+  * the face is drawing it up (u/s): the pop-up carries on from both (popupFaceU). */faceU?:number;climb?:number;
+ /** At the pop: how fast it was drawing him up (u/s) and his paddle's speed along the line (m/s). */popClimb?:number;popAlong?:number;
+ /** Drawn on up the face as he gets to his feet (POPUP_DRAW_U): over how long the pop-up's climb comes in (s). */popRise?:number;
 }
 /** A wave that simply passed the paddler: a calm retry, no wipeout to play out. */
 export const calmTakeoffMiss=(e:PaddleEntry|undefined)=>!!e&&e.phase==='missed'&&!e.wipedOut;
@@ -152,12 +288,17 @@ export function beginPaddleEntry(m:DynamicRide,zone?:SurfEntryZone,worldZ?:numbe
  * Atlas dot is the intended takeoff, with paddling taking place upstream.
  * Time and rider position stay continuous through the eventual pop-up. */
 export function startPaddleEntry(m:DynamicRide,entryClock:number,s:WaveSettings,zone?:SurfEntryZone){
- const time=Math.max(0,entryClock-PADDLE_ENTRY_LEAD_TIME);
+ const raw=entryClock-PADDLE_ENTRY_LEAD_TIME,time=Math.max(0,raw),deep=!!s.profile&&DEEP_TAKEOFF_BREAKS.has(s.profile.id)&&takeoffSpotShift(s)<-20;
  m.x=(zone?.x??m.x)-PADDLE_ENTRY_RUNUP;
  // The lineup is a place on the reef: measure it from the packet's
  // constant-speed travel, not from a heavy reef's faster-arriving swell.
- beginPaddleEntry(m,zone,waveLifecycle(time,s).travel+PADDLE_APPROACH_DISTANCE);
- return time;
+ // (A takeoff well behind the peak (Angourie's, TAKEOFF_SPOT_SHIFT) is out where the wave stood DEEP_TAKEOFF_LEAD s
+ // sooner: there the face reaches the paddler before the peak breaks, so even the latest pop is up and away; behind
+ // the peak, once it breaks the lip has overtaken the spot.)
+ beginPaddleEntry(m,zone,waveLifecycle(deep?Math.max(-DEEP_TAKEOFF_LEAD,raw):time,s).travel+PADDLE_APPROACH_DISTANCE);
+ // (And the wave held back by what the clamp cut off, as the set's next wave is, main.ts startNextSetWave: clamped,
+ // it was already breaking past the paddler as they arrived.)
+ return deep?Math.min(time,raw):time;
 }
 /** Seaward drain (m/s, >=0) at a waiting board. Under a heavy reef's draw-down
  * the water in front of the rising face runs back out toward it, so a paddler
@@ -292,6 +433,8 @@ function sampleCrestZ(x:number,time:number,s:WaveSettings){
 export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettings,input:PaddleEntryInput){
  const e=m.takeoff;if(!e||e.phase==='riding'||e.phase==='missed'||dt<=0)return;
  const state=waveLifecycle(time,s),nextState=waveLifecycle(time+dt,s);
+ // (Popping up, the board's run this tick along the line and down the face (m/s): what the ride carries on with.)
+ let run:number|undefined,down:number|undefined;
  if(e.worldZ===undefined){e.worldZ=state.travel+PADDLE_APPROACH_DISTANCE;e.initialWorldZ=e.worldZ;}
  const w=takeoffWindow(s),lip=peelPosition(state.peelTime,s);
  const lipNext=peelPosition(nextState.peelTime,s);
@@ -332,6 +475,11 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   e.worldZ+=(e.shoreSpeed-e.drain-e.suck)*dt;
   e.waveDistance=e.worldZ-nextState.z;
   const localWave=paddleLocalWaveState(m.x,e.worldZ,time+dt,s);
+  // Where on the wave he is now, and how fast it's drawing him up (smoothed over the contact's root-finding).
+  const onWave=e.faceSeen||localWave.wavePresent||e.waveDistance<PADDLE_EARLY_REACH+2?paddleBoardContact(m.x,e.worldZ,time+dt,s,e.faceU,PADDLE_BACK_MAX_U):undefined;
+  const faceU=onWave&&onWave.distance<=PADDLE_CONTACT_ROOT_TOLERANCE?onWave.u:undefined;
+  if(faceU!==undefined&&e.faceU!==undefined){const raw=(faceU-e.faceU)/dt;e.climb=(e.climb??raw)+(raw-(e.climb??raw))*(1-Math.exp(-dt/.08));}else e.climb=0;
+  e.faceU=faceU;
   // A paddle stroke can move the board across a narrow face edge during this
   // same tick. Preserve a contact that was physically present at the start of
   // the tick so a pop pressed in that window cannot be lost to integration
@@ -349,13 +497,14 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   e.faceSeen=e.faceSeen||wavePresent;
   e.surfaceLostTime=wavePresent?0:e.faceSeen?e.surfaceLostTime+dt:0;
   const shorewardTravel=e.initialWorldZ===undefined?0:e.worldZ-e.initialWorldZ;
-  const underLip=e.popBuffer>0&&catchable&&takeoffBehindLip(m.x,time+dt,s);
+  // (A late pop is his to make right up beside the pitching lip: only the lip landing on the board, TAKEOFF_LIP_LANDS.)
+  const underLip=e.popBuffer>0&&catchable&&takeoffLipLands(m.x,time+dt,s);
   const insideAtBreak=underLip||e.faceSeen&&breakingWater&&shorewardTravel>PADDLE_INSIDE_TRAVEL;
   // Keep u at the chosen offshore drop while the world-space packet closes;
   // local closure and the actual board world-Z decide when the rider can be
   // caught inside. A global packet arrival alone is never a wipeout.
   m.u=e.startU;
-  if(insideAtBreak){e.phase='missed';e.wipedOut=true;e.message=underLip?'Caught inside — take off beside the apex or farther toward the shoulder':'Caught inside — start farther out';m.reason=e.message;}
+  if(insideAtBreak){e.phase='missed';e.wipedOut=true;e.message=underLip?'Caught inside — the lip landed on you before you got up':'Caught inside — start farther out';m.reason=e.message;}
   // Drawn up near the lip before the pop (the suck winning over the paddling):
   // over the falls with it. A board out-paddling the suck lets the wave pass;
   // a pop going this very tick wins.
@@ -378,15 +527,29 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
     else if(e.speed<w.minSpeed){e.message='Not enough paddle speed · keep paddling';e.noticeUntil=e.elapsed+1;}
     else if(!catchable){e.message='Face has moved past · retry the wave';e.noticeUntil=e.elapsed+1;}
     else{
+     // Up on the press, wherever on the face he is (POPUP_DRAW_U). A press low on the face used to hold him paddling his
+     // "last strokes" till the face drew him up: up to 1.2 s after the press at Pipeline, .3-.4 s mid-face at Angourie
+     // and Desert Point. Now the face draws him up that far while he gets to his feet.
      e.phase='popup';e.popupTime=0;e.entryGap=e.gap;e.entryHeading=m.heading;e.popBuffer=0;
      // Up early (EARLY_TAKEOFF_SHARE): stood where the board is, on the forewater or low on the face, not put up at the crest.
      e.early=earlyTakeoffAllowed(s)&&takeoffFaceShare(e.worldZ,localWave)>EARLY_TAKEOFF_SHARE;e.pumps=e.early?0:undefined;
-     e.startU=e.early?clamp(renderedSurfaceContact(m.x,e.worldZ,time+dt,s,0,PADDLE_FRONT_FACE_MAX_U)?.u??PADDLE_FRONT_FACE_MIN_U,0,TAKEOFF_CREST_U):TAKEOFF_CREST_U;m.u=e.startU;
+     // Stood up where the board is on the wave (POPUP_CLIMB_SECONDS), still rising with it at the rate it drew him up.
+     const at=e.faceU!==undefined&&e.faceU<=PADDLE_FRONT_FACE_MAX_U?e.faceU:renderedSurfaceContact(m.x,e.worldZ,time+dt,s,0,PADDLE_FRONT_FACE_MAX_U)?.u;
+     e.startU=e.early?clamp(at??PADDLE_FRONT_FACE_MIN_U,0,TAKEOFF_CREST_U):clamp(at??TAKEOFF_CREST_U,0,PADDLE_FRONT_FACE_MAX_U);m.u=e.startU;
+     e.popClimb=clamp(e.climb??0,0,.4);e.popAlong=e.alongSpeed;
+     // (Drawn on up the face as he gets up, as far as his last strokes took him: POPUP_DRAW_U.)
+     if(popupDrawn(e,localWave,heavy,earlyTakeoffAllowed(s),breakingWater,tubeTakeoff(s),
+      takeoffBehindLip(m.x+e.alongSpeed*POPUP_DRAW_LIP_LOOK,time+dt+POPUP_DRAW_LIP_LOOK,s,true))){e.popClimb=popupDrawClimb(e.startU,e.popClimb);e.popRise=POPUP_DRAW_RISE;}
+     else e.popRise=undefined;
      // A chosen section should be legible in the handover: a shallow/early
      // pop remains catchable, but gives up enough timing quality to carry a
      // visibly different line into the real solver.
-     const timing=clamp(1-Math.abs(e.gap-w.sweet)/14,0,1)*(e.early?.8:1);
-     const angle=clamp(1-Math.abs(m.heading+.24)/1.1,0,1);
+     // (Later than the sweet spot, up to the apex, is a chosen late drop: LATE_TAKEOFF_TIMING.)
+     const timing=(e.gap<w.sweet?1-(1-LATE_TAKEOFF_TIMING)*clamp((w.sweet-e.gap)/w.sweet,0,1):clamp(1-(e.gap-w.sweet)/14,0,1))*(e.early?.8:1);
+     // (Any line from a trim along the face (-.24) round to straight at the beach is a full-marks drop: a straight-in
+     // one used to lose all of this. Flatter than the trim or turned on round past straight in, it falls off as before.)
+     const off=m.heading>-.24?m.heading+.24:m.heading<-Math.PI/2?-Math.PI/2-m.heading:0;
+     const angle=clamp(1-off/1.1,0,1);
      e.quality=timing*.78+angle*.22;
      // A heavy drop popped off the band of the face: taken part way down.
      const heavyPop=s.profile?HEAVY_TAKEOFF[s.profile.id]:undefined,share=takeoffFaceShare(e.worldZ,localWave);
@@ -399,7 +562,7 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
    e.phase='missed';e.message='Wave passed — paddle earlier and pop up before the lip';m.reason=e.message;
   }
  }else{
-  e.popupTime=Math.min(TAKEOFF_DURATION,e.popupTime+dt);
+  e.popupTime=Math.min(popupLength(e),e.popupTime+dt);
   const drop=takeoffDrop(e.popupTime),rush=takeoffRush(e.popupTime);
   // Keep the pop-up moving downhill on the open face. The body animation
   // plants its feet while momentum carries the board beside the moving apex.
@@ -409,42 +572,58 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   if(e.early){
    // An early takeoff (EARLY_TAKEOFF_SHARE): up on its feet where the board is, then pumping it along the face, each
    // pump a step more speed, while the wave lifts it onto its line. No drop to free-fall down.
-   const pumping=clamp((e.popupTime-TAKEOFF_PLANT_SECONDS)/(TAKEOFF_DURATION-TAKEOFF_PLANT_SECONDS),0,1)*EARLY_TAKEOFF_PUMPS;
+   const pumping=clamp((e.popupTime-TAKEOFF_PLANT_SECONDS)/(EARLY_TAKEOFF_DURATION-TAKEOFF_PLANT_SECONDS),0,1)*EARLY_TAKEOFF_PUMPS;
    const made=Math.min(EARLY_TAKEOFF_PUMPS-1,Math.floor(pumping)),stroke=pumping-made;e.pumps=pumping;
-   // (Getting up costs the stroke's drive, but the face carries the board along ahead of the curl: EARLY_TAKEOFF_CARRY.)
-   const carried=peelSpeed/Math.max(.5,Math.cos(m.heading))+EARLY_TAKEOFF_CARRY;
+   // (Getting up costs the stroke's drive, but the face carries the board along ahead of the curl, EARLY_TAKEOFF_CARRY,
+   // whichever way its nose points: the nose stays the rider's, POPUP_TURN_RATE.)
+   const carried=peelSpeed+EARLY_TAKEOFF_CARRY;
    const start=Math.max(Math.hypot(e.alongSpeed,e.shoreSpeed),carried,w.minSpeed),top=Math.max(target*EARLY_TAKEOFF_SPEED,start+EARLY_TAKEOFF_PUMP_GAIN);
    const goal=start+(top-start)*(made+smooth(.25,.75,stroke))/EARLY_TAKEOFF_PUMPS;
    m.speed+=(goal-m.speed)*(1-Math.exp(-dt/.12));
-   m.heading=m.course=e.entryHeading+(EARLY_TAKEOFF_LINE-e.entryHeading)*smooth(.25,1.2,e.popupTime)+rail*.55*smooth(0,TAKEOFF_PLANT_SECONDS,e.popupTime);
-   m.x+=m.speed*Math.cos(m.heading)*dt;
-   m.u=e.startU+(targetU-e.startU)*smooth(.1,TAKEOFF_DURATION,e.popupTime);
+   m.heading=m.course=popupHeading(m.heading,rail,e.popupTime,dt);
+   const built=smooth(EARLY_ALONG_BUILD[0],EARLY_ALONG_BUILD[1],e.popupTime);
+   // The wave lifting the board onto its line, and his run down it along the nose as he commits to it pumping
+   // (POPUP_EARLY_COMMIT): all of it by the hand-over, so the ride carries on at the same pace.
+   const lifted=(t:number)=>popupFaceU(e.startU,e.popClimb??0,t,targetU,smooth(.1,EARLY_TAKEOFF_DURATION,t));
+   run=Math.max(alongFrom(e,m.speed*Math.cos(m.heading),built),alongFrom(e,carried,built));
+   down=m.speed*Math.sin(m.heading)*smooth(POPUP_EARLY_COMMIT[0],POPUP_EARLY_COMMIT[1],e.popupTime);
+   popupRun(m,run,down,lifted(e.popupTime)-lifted(Math.max(0,e.popupTime-dt)),dt,time+dt,s);
    m.compression=.28+(pumping>0?.32*(.5-.5*Math.cos(2*Math.PI*stroke)):0);
    e.message=e.popupTime<TAKEOFF_PLANT_SECONDS?'EARLY TAKEOFF · not much wave under you yet':'PUMP IT · build speed along the face';
   }else{
    const launchSpeed=target*(.92+.08*drop)+3.5*smooth(.25,1.2,e.popupTime);
    m.speed+=(launchSpeed-m.speed)*(1-Math.exp(-dt/.14));
-   // The drop starts where the paddle pointed (paddleFacesBeach) and noses down the face from there.
-   const exitHeading=e.entryHeading;
-   // Nose down the face and kept there (photo: the lean straight down the face);
-   // it no longer flattens back along the shoulder half way down.
-   const noseDown=smooth(.35,.85,e.popupTime);
-   // Tube breaks drop steeper (the late, straight-down Teahupoo drop) so the pop-up
-   // doesn't run away from the curl along the line.
-   // Teahupoo is dropped straight down under the pitching lip.
-   const nose=tubeTakeoff(s)?-1.25:s.profile?.id==='teahupoo'||s.profile?.id==='desert-point'?-.78:-.62;
-   m.heading=m.course=exitHeading+(nose-exitHeading)*noseDown+rail*.55*rush;
-   m.x+=m.speed*Math.cos(m.heading)*dt;
-   // Accelerating descent: gravity takes over, no easing to a stop mid-face.
-   const fall=Math.pow(Math.max(0,Math.min(1,(e.popupTime-.12)/(TAKEOFF_DURATION-.12))),1.6);
-   m.u=TAKEOFF_CREST_U+(targetU-TAKEOFF_CREST_U)*fall;
+   // The drop goes the way the paddle pointed (paddleFacesBeach), straight at the beach or angled down the line, and
+   // only the rider's own steering turns it (POPUP_TURN_RATE): it used to swing every drop onto a preset nose ~35 deg
+   // down the line toward the shoulder.
+   m.heading=m.course=popupHeading(m.heading,rail,e.popupTime,dt);
+   // A late drop, in the pocket nearer the curl than takeoffApexGap, is carried down the line with it (the wave's push),
+   // built up from the paddle's speed as the drop's own is: the curl doesn't gain on the slot he chose. (Not Teahupoʻo's,
+   // dropped straight down under the lip it waits for.)
+   const built=smooth(POPUP_ALONG_BUILD[0],POPUP_ALONG_BUILD[1],e.popupTime),along=alongFrom(e,m.speed*Math.cos(m.heading),built);
+   if(tubeTakeoff(s)){
+    // (Teahupoʻo's tube takeoff stays up under the lip it waits for, not dropped to the flats ahead of it: its path is
+    // set as it was. What the ride carries on with is how the board is moving on it, not a dive down the face.)
+    const from=m.u,fall=Math.pow(Math.max(0,Math.min(1,(e.popupTime-POPUP_DROP_START)/(TAKEOFF_DURATION-POPUP_DROP_START))),1.5);
+    m.x+=along*dt;run=along;
+    m.u=popupFaceU(e.startU,e.popClimb??0,e.popupTime,targetU,fall,undefined,e.popRise);
+    down=(m.u-from)/dt*faceStep(m.x,m.u,time+dt,s).scale;
+   }else{
+    // The drop: down the face along the nose from the pop on, at the speed it builds (POPUP_EARLY_COMMIT's note), with
+    // the face's draw on him as he gets up on top.
+    run=e.gap<takeoffApexGap(s)?Math.max(along,alongFrom(e,peelSpeed,built)):along;down=m.speed*Math.sin(m.heading)*built;
+    const lifted=(t:number)=>popupFaceU(e.startU,e.popClimb??0,t,0,0,undefined,e.popRise);
+    popupRun(m,run,down,lifted(e.popupTime)-lifted(Math.max(0,e.popupTime-dt)),dt,time+dt,s);
+   }
    m.compression=.28+.18*rush;
-   e.message=e.popupTime<.48?'WAVE CAUGHT · angle along the shoulder':drop<.85?'DROP IN! · stay beside the curling lip':'CARRY THAT SPEED · lean into the turn';
+   e.message=e.popupTime<.48?'WAVE CAUGHT · your line, steer the drop':drop<.85?'DROP IN! · stay beside the curling lip':'CARRY THAT SPEED · lean into the turn';
   }
-  // Never snap a bad line back to safety. An advancing curl or deliberate
-  // turn underneath it ends the pop-up at the physical shoulder boundary.
-  if(takeoffBehindLip(m.x,time+dt,s,true)){
-   e.phase='missed';e.message='Caught inside — the lip overtook your takeoff';m.reason=e.message;
+  // (The board's spot on the water followed through the pop-up, for the handover from the paddle's (surfer-lab).)
+  e.worldZ=sampleTravellingWave(m.x,m.u,time+dt,s)[2];
+  // Never snap a bad line back to safety, but a late drop is no bad line: only the lip landing on the board
+  // (TAKEOFF_LIP_LANDS) ends the pop-up.
+  if(takeoffLipLands(m.x,time+dt,s)){
+   e.phase='missed';e.message='Caught inside — the lip landed on your board';m.reason=e.message;
   }else if(e.doomed&&e.popupTime>=PITCHED_AT){e.phase='missed';e.wipedOut=true;e.message=e.doomed;m.reason=e.message;}
   // Carry a dense rail wake through the drop using the existing water-bound
   // foam/spray system; it decays naturally after the entry.
@@ -453,14 +632,15 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
    m.path.push({x:m.x,u:m.u,age:m.age,bank:0,speed:m.speed,drive:rush,spray:.65*rush});
    if(m.path.length>128)m.path.shift();
   }
-  if(e.phase==='popup'&&e.popupTime>=TAKEOFF_DURATION){
+  if(e.phase==='popup'&&e.popupTime>=popupLength(e)){
    e.phase='riding';e.plantedAge=m.age+dt;
    e.blockAir=true;
-   // Hand over on the same line and speed: the physics carries the drop on.
+   // Hand over on the same line and speed: the physics carries the drop on (at the board's own run: POPUP_EARLY_COMMIT).
+   if(run!==undefined&&down!==undefined)m.speed=Math.hypot(run,down);
    if(s.profile?.id==='teahupoo'||s.profile?.id==='desert-point')m.barrelLine.u=m.u;
   }
  }
- m.velocityAlong=m.speed*Math.cos(m.heading);m.velocityAcross=m.speed*Math.sin(m.heading);
+ m.velocityAlong=run??m.speed*Math.cos(m.heading);m.velocityAcross=down??m.speed*Math.sin(m.heading);
  m.age+=dt;m.distance+=m.speed*dt;
  e.gap=m.x-lipNext;
 }

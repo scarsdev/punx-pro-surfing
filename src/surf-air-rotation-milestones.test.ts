@@ -7,6 +7,10 @@ import {createBreakProfile} from './break-profile';
 import {ridingDefaults} from './wave';
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 import {airSequenceDemoInput} from './surf-air-sequence-demo';
+import {setSuperAirGrade} from './surf-super-air';
+// (Multi-flip and linked-special super airs: the pro grade's long flight, surf-super-air.ts SUPER_AIR_GRADES, kept for the
+// unlock to come; a learner's flies 1.5x an ordinary air.)
+setSuperAirGrade('pro');
 const sample=(degrees=0,time=1,phase:RotationSoundSnapshot['phase']='flight',fire=true):RotationSoundSnapshot=>({phase,fire,flightTime:time,rotationDegrees:degrees});
 test('each exact requested milestone fires once during flight, not again after reversing or at contact',()=>{
  const tracker=createAirRotationMilestones(),calls:number[]=[];

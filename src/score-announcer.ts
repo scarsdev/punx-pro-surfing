@@ -31,7 +31,7 @@ interface ScoreAnnouncerOptions {
  load?:(context:AudioContext,url:string)=>Promise<AudioBuffer>;
 }
 /** Skip only quiet file edges; preserve interior pauses and soft consonants. */
-function speechWindow(buffer:AudioBuffer){
+export function speechWindow(buffer:AudioBuffer){
  const full={offset:0,duration:buffer.duration};
  if(!buffer.length||!buffer.numberOfChannels)return full;
  const size=Math.max(1,Math.round(buffer.sampleRate*.005));

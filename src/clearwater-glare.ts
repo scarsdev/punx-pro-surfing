@@ -1,11 +1,13 @@
 import * as T from 'three';
+import {FXAA_GLSL} from './fxaa';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {nameRenderTarget} from './render-pass-stats';
 import {DEPTH_TEXTURE_TYPE,depthDistanceGLSL} from './depth-distance';
 import {UNDERWATER_GLSL,underwaterUniforms} from './underwater';
 import {CINE_LENS_GLSL,type CineLens} from './cine-lens';
+import {POOL_DOF_GATHER,POOL_DOF_PREFILTER,POOL_LENS,POOL_LENS_GLSL,poolFilmedGrain} from './pool-lens';
 import {CAS_GLSL,casAmount} from './cas-sharpen';
-import {WEB_OCEAN_PICTURE,webOceanBalance,webOceanBloomDown,webOceanBloomUp,webOceanPictureGLSL} from './web-ocean-picture';
+import {WEB_OCEAN_PICTURE,WEB_OCEAN_SUNSET,webOceanBalance,webOceanBloomDown,webOceanBloomUp,webOceanPictureGLSL} from './web-ocean-picture';
 import type {TemporalUpscale} from './taa-upscale';
 
 /** Visibility is in view-space metres, not nonlinear depth-buffer units. */
@@ -31,15 +33,20 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  // Temporal upscaling (taa-upscale.ts, a prototype): the scene drawn smaller and jittered, rebuilt at full size for the composite.
  let upscale:TemporalUpscale|undefined;
  let targets:{scene:T.WebGLRenderTarget;bright:T.WebGLRenderTarget;blur:T.WebGLRenderTarget}|undefined;
+ // The wave pool's long lens (pool-lens.ts): its two quarter-resolution targets, made the first time it's on.
+ let dof:{source:T.WebGLRenderTarget;gather:T.WebGLRenderTarget}|undefined;
  const uniforms={tScene:{value:null as T.Texture|null},tBright:{value:null as T.Texture|null},tBlur:{value:null as T.Texture|null},tDepth:{value:null as T.Texture|null},texel:{value:new T.Vector2()},blurTexel:{value:new T.Vector2()},near:{value:camera.near},far:{value:camera.far},
   glareOn:{value:1},gradeTint:{value:new T.Vector3(1,1,1)},casAmount:{value:0},
+  // Water on the lens (lens-drops.ts): its drops' normal map, on, and a near splash's sheet (strength, how far down).
+  tLensWater:{value:null as T.Texture|null},lensWaterOn:{value:0},lensSheet:{value:0},lensSheetAt:{value:0},lensWet:{value:0},lensDrain:{value:0},
   // Water model E's picture (web-ocean's composite): on, exposure, bloom strength, the bloom chain's top level.
-  eoLook:{value:0},eoExposure:{value:WEB_OCEAN_PICTURE.exposure},eoBalance:{value:new T.Vector3(...webOceanBalance([1,1,1]))},eoBloom:{value:WEB_OCEAN_PICTURE.bloom},tBloom:{value:null as T.Texture|null},bloomTexel:{value:new T.Vector4()},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0}};
+  eoLook:{value:0},eoExposure:{value:WEB_OCEAN_PICTURE.exposure as number},eoBalance:{value:new T.Vector3(...webOceanBalance([1,1,1]))},eoVeil:{value:new T.Vector3()},eoBloom:{value:WEB_OCEAN_PICTURE.bloom as number},tBloom:{value:null as T.Texture|null},bloomTexel:{value:new T.Vector4()},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0},
+  cineGrainAll:{value:0},cineGrade:{value:0},cineDof:{value:0},cineDofFrom:{value:0},tDof:{value:null as T.Texture|null},tDofSource:{value:null as T.Texture|null},dofTexel:{value:new T.Vector2()},dofRadius:{value:1}};
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  Object.assign(uniforms,underwaterUniforms); // (the composite's underwater volume, underwater.ts)
  const extract=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
   varying vec2 vUv;uniform sampler2D tScene;uniform vec2 texel;${depthGLSL}
-  void main(){vec3 sum=vec3(0.);float depthSum=0.,energy=0.;
+  void main(){vec3 sum=vec3(0.);float depthSum=0.;
    for(int y=0;y<4;y++)for(int x=0;x<4;x++){
     vec2 uv=vUv+(vec2(float(x),float(y))-1.5)*texel;
     vec3 c=texture2D(tScene,uv).rgb;float peak=max(c.r,max(c.g,c.b));
@@ -48,38 +55,82 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
     // turn into a screen-sized white bloom after downsampling.
     light*=min(1.,48./max(peak,.001));
     float e=dot(light,vec3(.2126,.7152,.0722));
-    sum+=light;depthSum+=viewDepth(texture2D(tDepth,uv).r)*e;energy+=e;
+    sum+=light;depthSum+=viewDepth(texture2D(tDepth,uv).r)*e;
    }
-   gl_FragColor=vec4(sum/16.,energy>.00001?depthSum/energy:far);
+   // (Its depth carried weighted by its brightness, as a share of far: filtered between a lit texel and an empty one,
+   // a divided-out depth blended with far's and hid the glow in stripes 4 px apart, in blocks along a lip ~700 m off
+   // through Angourie's Carpark lens. The composite divides it out after filtering.)
+   gl_FragColor=vec4(sum/16.,depthSum/(16.*far));
   }`});
  const blur=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
-  varying vec2 vUv;uniform sampler2D tBright;uniform vec2 blurTexel;uniform float far;
-  void main(){vec3 sum=vec3(0.);float weight=0.,depthSum=0.,energy=0.;
+  varying vec2 vUv;uniform sampler2D tBright;uniform vec2 blurTexel;
+  void main(){vec3 sum=vec3(0.);float weight=0.,depthSum=0.;
    for(int i=-6;i<=6;i++){
     float f=float(i),w=exp(-f*f/8.);
     vec4 light=texture2D(tBright,vUv+vec2(f,0.)*blurTexel);
-    float e=dot(light.rgb,vec3(.2126,.7152,.0722))*w;
-    sum+=light.rgb*w;weight+=w;depthSum+=light.a*e;energy+=e;
+    sum+=light.rgb*w;weight+=w;depthSum+=light.a*w;
    }
-   gl_FragColor=vec4(sum/weight,energy>.00001?depthSum/energy:far);
+   gl_FragColor=vec4(sum/weight,depthSum/weight);
   }`});
+ const dofPrefilter=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
+  varying vec2 vUv;uniform sampler2D tScene;uniform vec2 texel;${depthGLSL}${POOL_LENS_GLSL}${POOL_DOF_PREFILTER}`});
+ const dofGather=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
+  varying vec2 vUv;${POOL_LENS_GLSL}${POOL_DOF_GATHER}`});
  const composite=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,fragmentShader:`
-  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 texel,blurTexel;uniform float glareOn;uniform vec3 gradeTint;${depthGLSL}${CAS_GLSL}${CINE_LENS_GLSL}${webOceanPictureGLSL}${UNDERWATER_GLSL}
+  varying vec2 vUv;uniform sampler2D tScene,tBlur,tLensWater;uniform vec2 texel,blurTexel;uniform float glareOn,lensWaterOn,lensSheet,lensSheetAt,lensWet,lensDrain;uniform vec3 gradeTint;${depthGLSL}${CAS_GLSL}${CINE_LENS_GLSL}${POOL_LENS_GLSL}${webOceanPictureGLSL}${UNDERWATER_GLSL}${FXAA_GLSL}
   void main(){
-   vec3 c=texture2D(tScene,vUv).rgb,glow=vec3(0.);float weight=0.;
+   // (Edge-smoothed: this target has no multisampling, fxaa.ts.)
+   vec3 c=fxaa(tScene,vUv,texel),glow=vec3(0.);float weight=0.;
    float receiver=viewDepth(texture2D(tDepth,vUv).r);
-   // Sharpened by what the browser's upscale will blur (cas-sharpen.ts).
-   c=casSharpen(tScene,vUv,texel,c);
+   // Sharpened by what the browser's upscale will blur (cas-sharpen.ts), but not an edge FXAA just smoothed (it hands
+   // back the very pixel where it found none): sharpened again, the stair-steps would come back.
+   if(c==texture2D(tScene,vUv).rgb)c=casSharpen(tScene,vUv,texel,c);
    // The filmed views' background, softened a little (cine-lens.ts).
    c=cineSoftAt(c,vUv,receiver,tScene,tDepth,texel);
+   // The wave pool's long lens (pool-lens.ts): the land behind the rider melted into a heavy blur.
+   c=poolDofAt(c,vUv,receiver);
    // Under the water (underwater.ts): its light dying along the ray, the sun's shafts, the waterline at the lens.
    c=underwaterVolume(c,vUv,receiver);
+   // Water on the lens (lens-drops.ts). Wet glass first: the whole picture a touch soft while the lens is streaming,
+   // and a near splash's sheet smearing and lifting it where it's washing down. Then each drop, out of focus on the
+   // glass: the world through it turned over (the sky in the bottom of a drop below the horizon), blurred, with faint
+   // colour fringes, gathering light in its middle and dark along its upper edge. (No outline and no glint: they read as
+   // bubbles.)
+   if(lensWaterOn>.5){
+    if(lensWet>.001){vec2 s=texel*2.5;c=mix(c,(texture2D(tScene,vUv+s).rgb+texture2D(tScene,vUv-s).rgb+texture2D(tScene,vUv+vec2(s.x,-s.y)).rgb+texture2D(tScene,vUv-vec2(s.x,-s.y)).rgb)*.25*1.02+.008,lensWet*.6);}
+    if(lensSheet>.001){
+     // (Or the lens's own water draining off as it comes up out of the sea: wet below an edge that runs down, ragged
+     // where it pulls away in runnels.)
+     float down=1.-vUv.y,edge=smoothstep(lensSheetAt-.3,lensSheetAt,down);
+     if(lensDrain>.5)edge=smoothstep(lensSheetAt-.12,lensSheetAt,down+.035*sin(vUv.x*37.)*sin(vUv.x*11.+lensSheetAt*3.));
+     float wash=lensSheet*(lensDrain>.5?edge:1.-edge);
+     if(wash>.001&&lensDrain>.5){
+      // (A film running down: the picture smeared smoothly along the fall, bent sideways in runnels.)
+      vec2 bend=vec2(.005*sin(vUv.x*67.+vUv.y*11.)*sin(vUv.x*23.-lensSheetAt*5.),0.);vec3 smear=vec3(0.);
+      for(int k=0;k<8;k++){float f=float(k)/7.-.5;smear+=texture2D(tScene,clamp(vUv+bend+vec2(f*.002,f*.022)*wash,vec2(0.),vec2(1.))).rgb;}
+      c=mix(c,smear*.125*1.03+.02,wash*.8);}
+     else if(wash>.001){vec2 s=vec2(.003,.016)*wash;
+      vec3 smear=(texture2D(tScene,vUv+s).rgb+texture2D(tScene,vUv-s).rgb+texture2D(tScene,vUv+s*vec2(-1.,2.)).rgb+texture2D(tScene,vUv-s*vec2(-1.,2.)).rgb)*.25;
+      c=mix(c,smear*1.04+.025,wash*.85);}
+    }
+    vec4 w=texture2D(tLensWater,vUv);float h=w.b;
+    if(h>.004){
+     vec2 n=(w.rg-.5)*2.;n.y=-n.y;float slope=length(n);
+     // (A fish-eye: toward its rim it sees far round, so the bottom of a drop below the horizon holds the bright sky.)
+     vec2 uv=clamp(vUv-n*(.16+.38*dot(n,n)),vec2(0.),vec2(1.)),blur=texel*(2.+4.*h),fringe=n*.006;
+     vec3 through=vec3(texture2D(tScene,uv+fringe).r,texture2D(tScene,uv).g,texture2D(tScene,uv-fringe).b)*2.;
+     for(int k=0;k<6;k++){float a=float(k)*1.0472;through+=texture2D(tScene,uv+vec2(cos(a),sin(a))*blur).rgb;}
+     through*=.125*(.95+.08*h-.3*smoothstep(.45,1.,slope)*smoothstep(-.1,.8,n.y));
+     c=mix(c,through,smoothstep(0.,.35,h));
+    }
+   }
    // Second separable axis is gathered continuously, unlike the previous
    // sparse aperture taps that made a constellation of white blobs.
    for(int i=-6;i<=6;i++){
     float f=float(i),w=exp(-f*f/8.);
     vec4 light=texture2D(tBlur,vUv+vec2(0.,f)*blurTexel);
-    glow+=light.rgb*w*glareVisibility(receiver,light.a);weight+=w;
+    float lit=dot(light.rgb,vec3(.2126,.7152,.0722));
+    glow+=light.rgb*w*glareVisibility(receiver,lit>1e-6?light.a/lit*far:far);weight+=w;
    }
    // The time of day's white balance (water.ts lightingPresets grade: golden hour's warm light), then the filmed
    // views' lens (cine-lens.ts): a vignette, then film grain over the finished picture.
@@ -94,6 +145,8 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    #include <tonemapping_fragment>
    }
    #include <colorspace_fragment>
+   // V6 · Reef's grade (reef-look.ts), before the grain.
+   gl_FragColor.rgb=cineGradeAt(gl_FragColor.rgb);
    gl_FragColor.rgb=cineGrainAt(gl_FragColor.rgb,gl_FragCoord.xy,receiver);
   }`});
  const quad=new FullScreenQuad(extract);
@@ -123,14 +176,17 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
   }
   renderer.autoClear=true;
  }
- function release(){releaseBloom();targets?.scene.dispose();targets?.bright.dispose();targets?.blur.dispose();targets=undefined;uniforms.tScene.value=uniforms.tBright.value=uniforms.tBlur.value=uniforms.tDepth.value=null;}
+ const releaseDof=()=>{dof?.source.dispose();dof?.gather.dispose();dof=undefined;uniforms.tDof.value=uniforms.tDofSource.value=null;};
+ function release(){releaseBloom();releaseDof();targets?.scene.dispose();targets?.bright.dispose();targets?.blur.dispose();targets=undefined;uniforms.tScene.value=uniforms.tBright.value=uniforms.tBlur.value=uniforms.tDepth.value=null;}
  const restore=()=>release();renderer.domElement.addEventListener('webglcontextrestored',restore);
  return {
-  /** `enabled`: the clearwater glare; `lens`: the filmed views' softening, vignette and grain (cine-lens.ts). Either runs the pass. */
+  /** `enabled`: the clearwater glare; `lens`: the filmed views' softening, vignette and grain (cine-lens.ts), and the
+   * wave pool's long lens (pool-lens.ts). Either runs the pass. */
   render(draw:()=>void,enabled:boolean,depthOverride?:()=>T.DepthTexture|undefined,lens?:CineLens){
-   const cine=!!lens&&(lens.vignette>0||lens.grain>0||lens.soften>0);
-   if(disposed||!enabled&&!cine){if(targets)release();draw();return;}
-   uniforms.glareOn.value=enabled?1:0;uniforms.cineVignette.value=lens?.vignette??0;uniforms.cineGrain.value=lens?.grain??0;uniforms.cineFocus.value=lens?.focus??0;uniforms.cineSoften.value=lens?.soften??0;
+   const cine=!!lens&&(lens.vignette>0||lens.grain>0||lens.soften>0||lens.dof>0||lens.grainAll>0||lens.grade>0),water=uniforms.lensWaterOn.value>.5;
+   if(disposed||!enabled&&!cine&&!water){if(targets)release();draw();return;}
+   uniforms.glareOn.value=enabled?1:0;uniforms.cineVignette.value=lens?.vignette??0;uniforms.cineGrain.value=lens?poolFilmedGrain(lens):0;uniforms.cineFocus.value=lens?.focus??0;uniforms.cineSoften.value=lens?.soften??0;
+   uniforms.cineGrainAll.value=lens?.grainAll??0;uniforms.cineGrade.value=lens?.grade??0;uniforms.cineDof.value=lens?.dof??0;uniforms.cineDofFrom.value=lens?.dofFrom??0;
    uniforms.cineFrame.value=(uniforms.cineFrame.value+1)%997; // (a new grain every frame)
    renderer.getDrawingBufferSize(size);
    if(!targets){
@@ -149,6 +205,16 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
     // During an airborne lens pass, its scene depth is authoritative: its
     // fullscreen colour composite intentionally does not write outer depth.
     uniforms.tDepth.value=depthOverride?.()??targets.scene.depthTexture;
+    if(uniforms.cineDof.value>0){
+     const w=Math.ceil(size.x/4),h=Math.ceil(size.y/4);
+     if(!dof){
+      const quarter=()=>nameRenderTarget(new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false}),'Pool lens');
+      dof={source:quarter(),gather:quarter()};uniforms.tDofSource.value=dof.source.texture;uniforms.tDof.value=dof.gather.texture;
+     }else if(dof.source.width!==w||dof.source.height!==h){dof.source.setSize(w,h);dof.gather.setSize(w,h);}
+     uniforms.dofTexel.value.set(1/w,1/h);uniforms.dofRadius.value=POOL_LENS.radius*h;
+     renderer.setRenderTarget(dof.source);quad.material=dofPrefilter;quad.render(renderer);
+     renderer.setRenderTarget(dof.gather);quad.material=dofGather;quad.render(renderer);
+    }else if(dof)releaseDof();
     if(uniforms.eoLook.value>.5)runBloom();
     else{
      if(bloom.length)releaseBloom();
@@ -165,11 +231,20 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
   },
   /** Temporal upscaling for the scene (taa-upscale.ts), or none. */
   setUpscale(u:TemporalUpscale|undefined){upscale=u;},
-  /** The time of day's white balance (linear rgb multipliers; 1,1,1 neutral), applied whenever this pass runs. */
-  setGrade(tint:readonly number[]){uniforms.gradeTint.value.fromArray(tint);uniforms.eoBalance.value.fromArray(webOceanBalance(tint));},
+  /** The time of day's white balance (linear rgb multipliers; 1,1,1 neutral), applied whenever this pass runs; `sunset`:
+   * E's sunset look in its place (WEB_OCEAN_SUNSET: gold, brighter, a little haze). */
+  setGrade(tint:readonly number[],sunset=false){uniforms.gradeTint.value.fromArray(tint);
+   uniforms.eoBalance.value.fromArray(sunset?WEB_OCEAN_SUNSET.balance:webOceanBalance(tint));
+   uniforms.eoExposure.value=WEB_OCEAN_PICTURE.exposure*(sunset?WEB_OCEAN_SUNSET.exposure:1);
+   uniforms.eoBloom.value=WEB_OCEAN_PICTURE.bloom*(sunset?WEB_OCEAN_SUNSET.bloom:1);
+   if(sunset)uniforms.eoVeil.value.fromArray(WEB_OCEAN_SUNSET.veil);else uniforms.eoVeil.value.set(0,0,0);},
+  /** Water on the lens (lens-drops.ts): its drops' map (none: a dry lens, and the pass needn't run for it), how wet the
+   * glass is (0-1: the picture softened), and a near splash's sheet washing down (strength 0-1; how far down, 0 top to 1
+   * bottom), or with `drain` the lens's own water draining off it as it comes up out of the sea (wet below that edge). */
+  lensWater(map:T.Texture|null,wet=0,sheet=0,sheetAt=0,drain=false){uniforms.tLensWater.value=map;uniforms.lensWaterOn.value=map?1:0;uniforms.lensWet.value=map?wet:0;uniforms.lensSheet.value=map?sheet:0;uniforms.lensSheetAt.value=sheetAt;uniforms.lensDrain.value=drain?1:0;},
   /** Water model E's picture (web-ocean's bloom, exposure and AgX) in place of the glare and tone mapping. */
   setWebOceanLook(on:boolean){uniforms.eoLook.value=on?1:0;},
-  get diagnostics(){return {passes:targets?3:0,targets:targets?3:0,textureMiB:targets?(targets.scene.width*targets.scene.height*12+targets.bright.width*targets.bright.height*16)/1048576:0};},
-  dispose(){if(disposed)return;disposed=true;release();extract.dispose();blur.dispose();composite.dispose();bloomDown.dispose();bloomUp.dispose();quad.dispose();renderer.domElement.removeEventListener('webglcontextrestored',restore);}
+  get diagnostics(){return {passes:targets?3+(dof?2:0):0,targets:targets?3+(dof?2:0):0,textureMiB:targets?(targets.scene.width*targets.scene.height*12+targets.bright.width*targets.bright.height*16+(dof?dof.source.width*dof.source.height*16:0))/1048576:0};},
+  dispose(){if(disposed)return;disposed=true;release();extract.dispose();blur.dispose();dofPrefilter.dispose();dofGather.dispose();composite.dispose();bloomDown.dispose();bloomUp.dispose();quad.dispose();renderer.domElement.removeEventListener('webglcontextrestored',restore);}
  };
 }

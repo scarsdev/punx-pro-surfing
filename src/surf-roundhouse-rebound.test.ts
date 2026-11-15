@@ -43,12 +43,13 @@ function roundhouse(backside:boolean,button:Button,climb:number){
  }finally{setRidePace('classic');}
 }
 
-/** At the lip, climbing at `heading`, the button held: the lip move from there to riding out. */
-function hit(backside:boolean,button:Button,heading:number){
+/** At the lip, climbing at `heading`, the button held: the lip move from there to riding out. `roundhouse`: a backside
+ * rider who carved round to the curl to get there (the rebound); without it the hit is backside whatever the heading. */
+function hit(backside:boolean,button:Button,heading:number,roundhouse=false){
  setRidePace('tight');
  try{
   const m=startDynamicRide(t,s);m.x=peelPosition(waveLifecycle(t,s).peelTime,s)+20;
-  Object.assign(m,{u:.24,heading,course:heading,speed:13,velocityAlong:13*Math.cos(heading),velocityAcross:13*Math.sin(heading),backside});
+  Object.assign(m,{u:.24,heading,course:heading,speed:13,velocityAlong:13*Math.cos(heading),velocityAcross:13*Math.sin(heading),backside,roundhouse});
   const path:{phase:string;heading:number;u:number;along:number;across:number;bank:number}[]=[];
   for(let i=0;i<2.5*120&&!m.reason;i++){
    m.square=button==='square';m.triangle=button==='triangle';
@@ -62,8 +63,9 @@ function hit(backside:boolean,button:Button,heading:number){
 }
 
 test('the rebound is only a backside rider pointing back at the curl past vertical',()=>{
- assert.equal(backsideRebound({backside:true,heading:2}),true);
- assert.equal(backsideRebound({backside:true,heading:-2.6}),true,'whichever way the angle is wrapped');
+ assert.equal(backsideRebound({backside:true,heading:2,roundhouse:true}),true);
+ assert.equal(backsideRebound({backside:true,heading:-2.6,roundhouse:true}),true,'whichever way the angle is wrapped');
+ assert.equal(backsideRebound({backside:true,heading:2}),false,'past 12 o\'clock without a roundhouse it is still a backside hit');
  assert.equal(backsideRebound({backside:true,heading:1.45}),false,'near vertical it is still a backside hit');
  assert.equal(backsideRebound({backside:true,heading:.6}),false,'climbing down the line it is still a backside hit');
  assert.equal(backsideRebound({backside:false,heading:2}),false,'frontside riders already hit it frontside');
@@ -86,7 +88,7 @@ test('out of a freestyle roundhouse, a backside rider rebounds off the lip front
 
 test('the rebound turns on round through pointing at the curl and comes down aimed down the line',()=>{
  for(const button of ['square','triangle'] as const)for(const heading of [1.8,2,2.2]){
-  const label=`${button} from ${heading}`,{m,path}=hit(true,button,heading);
+  const label=`${button} from ${heading}`,{m,path}=hit(true,button,heading,true);
   assert.equal(m.reason,'',`${label}: rides it out`);
   assert.equal(path.at(-1)?.phase,'landed',label);
   const turning=path.filter(p=>p.phase==='pivot'||p.phase==='slide');
@@ -109,14 +111,14 @@ test('the rebound is the frontside move reflected along the line',()=>{
   // Up to the top of the face for the hit (the first ~.14 s at 120 Hz): the same climb, on the other rail. Past it the
   // frontside snap pivots hung in the lip as long as Triangle holds (its gauge) and the rebound keeps its snap, hang and
   // whole release.
-  const back=hit(true,'triangle',heading).path.filter(p=>p.phase==='pivot').slice(0,16),front=hit(false,'triangle',Math.PI-heading).path.filter(p=>p.phase==='pivot').slice(0,16);
+  const back=hit(true,'triangle',heading,true).path.filter(p=>p.phase==='pivot').slice(0,16),front=hit(false,'triangle',Math.PI-heading).path.filter(p=>p.phase==='pivot').slice(0,16);
   assert.equal(back.length,front.length);
   for(let i=0;i<back.length;i++){
    assert.ok(Math.abs(back[i].u-front[i].u)<1e-4,'the same height on the face');assert.ok(Math.abs(back[i].bank+front[i].bank)<1e-9,'on the other rail of the board');
   }
   // The re-entry too, up to the hit (along the crest): past it each swings on round to its own exit, the rebound's
   // aimed down the line as the frontside one's is (the frontside re-entry's swing runs on down in its pivot, Oct 2026).
-  const reBack=hit(true,'square',heading).path,reFront=hit(false,'square',Math.PI-heading).path;
+  const reBack=hit(true,'square',heading,true).path,reFront=hit(false,'square',Math.PI-heading).path;
   for(const [i,p] of reBack.entries())if(p.phase==='pivot'&&reFront[i]?.heading>=0)assert.ok(Math.abs(wrap(p.heading-(Math.PI-reFront[i].heading)))<1e-9);
  }
 });
@@ -131,5 +133,18 @@ test('its board frame is the frontside frame reflected: nose and deck mirrored, 
   // Within the real lip's own unevenness along the line (the hull-clearance solve samples it).
   assert.ok(axis(b,[1,0,0]).distanceTo(reflect(axis(a,[1,0,0])))<.1,'nose');
   assert.ok(axis(b,[0,1,0]).distanceTo(reflect(axis(a,[0,1,0])))<.1,'deck: the rail rolled the reflected way');
+ }
+});
+
+test('a backside rider climbing into the lip past 12 o\'clock (no roundhouse) gets the backside snap and re-entry, never the frontside ones',()=>{
+ // (User, Oct 2026: "the surfer can go past twelve oclock and still bring the turn to be a very high risk backside
+ // snap/re-entry... it shouldnt be converted into a frontside turn if the surfer is on their backside ever".)
+ for(const heading of [1.62,1.85,2.1]){
+  const snap=hit(true,'triangle',heading).m.tailFlair,reentry=hit(true,'square',heading).m.tailFlair;
+  assert.equal(snap.mode,'reo',`Triangle at ${heading}: the backside snap (reo), not ${snap.mode}`);
+  assert.equal(snap.yawDir,-1,`Triangle at ${heading}: turning the backside way round`);
+  assert.equal(reentry.mode,'release',`Square at ${heading}: the re-entry`);
+  assert.equal(reentry.backside,true,`Square at ${heading}: the backside re-entry`);
+  assert.match(scoreTailFlair(reentry).name,/^Backside /,`Square at ${heading}`);
  }
 });

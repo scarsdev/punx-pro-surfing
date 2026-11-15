@@ -27,6 +27,8 @@ export const WEB_OCEAN_LAYERS=C*3;
 /** Whitecap injection (web-ocean writeFoamUniforms): Jacobian threshold, gain, growth (1/s) and decay (1/s). */
 export const WEB_OCEAN_FOAM=Object.freeze({threshold:.52+.16*WEB_OCEAN_DEFAULTS.foam,gain:2,growth:1,decay:.22});
 
+/** How many surfers E's sea lies calm round at once (eoCalm). */
+export const EO_CALM_POINTS=6;
 export function createWebOceanUniforms(){
  const blank=()=>{const t=new T.DataArrayTexture(new Uint8Array(4),1,1,1);t.needsUpdate=true;return t as T.Texture;};
  const d=WEB_OCEAN_DEFAULTS;
@@ -38,6 +40,10 @@ export function createWebOceanUniforms(){
   /** As D's (nagi-ocean.ts): a trade-wind sea's share, its inside share and the depth where it takes over, and the
    * surf sheet's seaward edge, so E's sea covers the same water D's does. */
   eoTrade:{value:0},eoInside:{value:1},eoTradeDeep:{value:7},eoBoundary:{value:-100},
+  /** The surfers on the water (world x, z; on 1/off 0): the player whenever shown, riding or waiting and paddling between
+   * waves, then heat rivals and paddlers in the lineup. The sea's swell and chop lie flat round each
+   * (web-ocean-shader.ts EO_RIDER_CALM), so its crests can't rise over them. */
+  eoCalm:{value:Array.from({length:EO_CALM_POINTS},()=>new T.Vector3())},
   /** web-ocean's water body: turbid coastal blue-green (turbidity 1.6), its light through the crests (rgb,
    * strength), its whitecap threshold and gain in the shading, and the unresolved slope variance. */
   eoBody:{value:new T.Vector3(.016,.08,.096).multiplyScalar(d.turbidity)},eoSss:{value:new T.Vector4(.035,.12,.085,2.6)},

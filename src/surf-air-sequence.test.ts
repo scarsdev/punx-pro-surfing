@@ -12,6 +12,10 @@ import { createSurfScoring, scoreAir, type TrickScore } from './surf-scoring';
 import { createSurfGamepad, type SurfPad } from './surf-gamepad';
 import { superAirDemoHeld, superAirPracticeSetup } from './surf-super-air-practice';
 import { defaults, ridingDefaults } from './wave';
+import {setSuperAirGrade} from './surf-super-air';
+// (Multi-flip and linked-special super airs: the pro grade's long flight, surf-super-air.ts SUPER_AIR_GRADES, kept for the
+// unlock to come; a learner's flies 1.5x an ordinary air.)
+setSuperAirGrade('pro');
 
 const DT = 1 / 120;
 const full = 2 * Math.PI;

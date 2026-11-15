@@ -1,3 +1,5 @@
+// (Remembers ?airspeed= for this tab before the menus take over: surf-carve-time.ts.)
+import './surf-carve-time';
 const query=new URLSearchParams(location.search);
 // Existing bookmarked lab URLs remain direct; a clean launch opens the game.
 if(query.has('screen')||(!query.has('graphics')&&!query.has('surfer')&&!query.has('break')&&!query.has('eventId'))){

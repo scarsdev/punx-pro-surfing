@@ -30,11 +30,16 @@ need about 70 m of forward travel with no backward movement. The best result fou
   can go a long way back into the whitewater without consequence.
 - **Options:** accept this and update the limits, or bring the peel pace or pocket pull back up.
 
-## KI-4 Hidden-wave practice starts inside the tube (Skeleton Bay, Temae, Beran Island, Waimea)
+## KI-4 Hidden-wave practice starts inside the tube (Skeleton Bay, Temae, Beran Island, Waimea, Nias, G-Land, Desert Point, Angourie, Sunset)
 `surf-hidden-path.test.ts`: "skeleton-bay: lip air in…", and "5m parent…" for skeleton-bay and temae.
 Beran Island fails both since its peel became 40% faster (8 Oct 2026). Waimea fails "5m parent…" since its peel
 became 40% faster too (9 Oct 2026: the foamball catches the scripted rider), and "lip air in…" since its
-backdoor ledge's long barrel (line-sections.ts, 9 Oct 2026) runs over the practice's launch spot. (The hidden wave is switched off in
+backdoor ledge's long barrel (line-sections.ts, 9 Oct 2026) runs over the practice's launch spot. Nias fails both since
+its peel became twice as fast (21 Oct 2026), and G-Land since its went 1.5x (expert only, 21 Oct 2026). Desert Point fails
+"5m parent…" (a sideways landing) since it became a grower, twice its takeoff size from 75% down the reef (22 Oct 2026). Angourie
+fails "5m parent…" the same way since its crest turns evenly round the point into Point Beach (break-profile.ts
+CREST_REFRACTION arc, 24 Oct 2026). Sunset fails "5m parent…" since its peel became real-speed, 1.85x (11 Nov
+2026: no entry). (The hidden wave is switched off in
 the game, `HIDDEN_WAVE.enabled=false`; these tests exercise its practice path only.)
 - **Cause:** `hiddenPracticeSetup` starts the rider a fixed 3 s after the peel passes the entrance.
   At fast or hollow breaks the barrel reaches the launch point first. Holding launch under the
@@ -60,11 +65,13 @@ redesign. **Options:** retune its scripted inputs, accept the new range, or reti
 minimum: the 3.3 carve leaves the upper face at 0.617 s, and the pose takes 0.43 s to load.
 **Options:** load the pose faster, or accept the shorter pose.
 
-## KI-8 Beran Island's and Waimea's fast peels outrun the air carry at first
+## KI-8 Beran Island's, Nias's, G-Land's and Waimea's fast peels outrun the air carry at first
 `surf-air-carry.test.ts` "vertical air keeps pace with beran…" and "…with waimea". The user asked for Beran's
 peel to be 40% faster ("really really fast", 8 Oct 2026), then Waimea's ("too slow for a huge big wave spot",
 9 Oct 2026), then Beran's 25% more again (1.75x, 9 Oct 2026). A straight-up air off the face now dips to 2.5 m
-ahead of the peel at Beran and 4.3 m at Waimea, against the test's 4.5 m.
+ahead of the peel at Beran and 4.3 m at Waimea, against the test's 4.5 m. Nias's peel became twice as fast (user, 21 Oct
+2026: "it needs to peel 2x as fast its a very fast wave irl"): 3.1 m. G-Land went 1.5x (user, 21 Oct 2026: "an expert only
+location - make it similar to skeleton bay just a tad slower"): 4.4 m.
 - **Cause:** carry adds down-line speed with capped acceleration (20 m/s², eased over 0.14 s). From a
   vertical launch it takes about half a second to match a peel this fast, and the curl gains on the rider
   meanwhile. The rider still lands in front of the curl.
@@ -84,6 +91,15 @@ the curl on the default wave, minLead 2 -> 2.7 s).
 - **Options:** accept the slower turn back (the clip's rider also comes out of the turn slow and
   drives into the foam); let the speed come back faster after the arc; or carve faster and shallower
   than the clip.
+
+## KI-10 Hidden-wave transfers into Teahupoʻo's bending West Bowl
+`surf-hidden-path.test.ts`: "teahupoo: lip air in…" and "teahupoo: 5m parent…" since Teahupoʻo's crest bends round
+through its last 200 m (crest-bend.ts, 29 Oct 2026). Both pass with the bend switched off. (The hidden wave is
+switched off in the game, `HIDDEN_WAVE.enabled=false`; these tests exercise its practice path only.)
+- **Cause:** the secret wave never bends, and its transfer and return airs are solved against a straight parent;
+  the return lands into the parent where it has turned and its cross-sections stand stretched along z.
+- **Fix when the hidden wave returns:** solve the return arc against the bent parent (its crest frame,
+  travellingWaveColumn bend/stretch), or keep the practice up the point of the bend.
 
 ## Other gameplay observations from the test repair (not failing)
 - **Stick-back brakes hard:** since 27 Sep, pulling the stick diagonally back while turning

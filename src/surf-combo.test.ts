@@ -45,7 +45,8 @@ test('zero scores and provisional moves cannot start a combo; multiplier is capp
 });
 test('scorer adds combo bonus to ride total once without fabricating extra trick events',()=>{
  const s=createSurfScoring(),m=startDynamicRide(26.125,defaults),dt=1/120;let base=0;
- m.u=.18;m.bank=.5;m.speed=12;m.heading=m.course=0;
+ // (Face carves: a bottom turn is the join between moves, not a move.)
+ m.u=.2;m.bank=.5;m.speed=12;m.heading=m.course=0;
  const tick=(delta=0)=>{m.age+=dt;m.heading=m.course+=delta;for(const e of s.step(m,dt))base+=e.points;};
  for(const direction of [1,-1]){
   m.pressure=direction*.8;m.bank=direction*.5;

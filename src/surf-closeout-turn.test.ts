@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createBreakProfile,setBreakVariant,type BreakId} from './break-profile';
-import {breakDistance,ridingDefaults,waveLifecycle,waveLineSections,type WaveSettings} from './wave';
+import {breakDistance,peelPosition,ridingDefaults,waveLifecycle,waveLineSections,type WaveSettings} from './wave';
 import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {setRidePace} from './ride-pace';
 import {CLOSEOUT_CLIP,CLOSEOUT_TURN,CLOSEOUT_WIPEOUT,closeoutCarry,closeoutClip,closeoutTiming,closeoutTurnEligible} from './surf-closeout-turn';
@@ -24,18 +24,20 @@ function pitchedAt(s:WaveSettings,o:LineSection,d:number,ahead=4){
  return pt+40/(s.waveSpeed/3.6)+29/s.speed;
 }
 const climber=(s:WaveSettings,x:number,t:number,backside=false)=>Object.assign(startDynamicRide(t,s),{x,u:.25,heading:1.15,course:1.15,speed:12,velocityAlong:12*Math.cos(1.15),velocityAcross:12*Math.sin(1.15),backside});
-type Run={started:boolean;timing?:string;landed:boolean;reason:string;landing?:{out:number;reach:number;verdict:string};exitSpeed:number;after:number;pastEnd:number};
+type Run={started:boolean;timing?:string;landed:boolean;reason:string;landing?:{out:number;reach:number;verdict:string};exitSpeed:number;after:number;pastEnd:number;fall?:{h:number;t:number};outRates:number[]};
 /** Climbing at the section with Square pressed as its lip there has pitched `d` m; once landed, steered on down the line. */
 function hit(s:WaveSettings,o:LineSection,d:number,ahead=4):Run{
  const t0=pitchedAt(s,o,d,ahead),m:DynamicRide=climber(s,o.peak+ahead,t0),[,end]=shoalExtent(o.shoal);
- const r:Run={started:false,landed:false,reason:'',exitSpeed:0,after:0,pastEnd:0};let landedAt=-1;
+ const r:Run={started:false,landed:false,reason:'',exitSpeed:0,after:0,pastEnd:0,outRates:[]};let landedAt=-1;
  for(let n=0;n<60*8&&!m.reason;n++){
-  const time=t0+m.age,f=m.tailFlair,before=f.phase;
+  const time=t0+m.age,f=m.tailFlair,before=f.phase,out0=f.out??0;
   m.square=n<8;m.squareBuffer=n<8?.3:0;
   const own=f.mode==='closeout'&&f.phase!=='landed';
   stepDynamicRide(m,own?0:Math.max(-1,Math.min(1,(.1-m.heading)*2)),dt,time,s,0,0,0,0,0,undefined,{stall:0,drive:0,armDrag:0});
   if(f.mode!=='closeout')continue;
   if(!r.started){r.started=true;r.timing=f.timing;}
+  if(f.phase==='slide'&&before==='slide')r.outRates.push(((f.out??0)-out0)/dt);
+  if(f.phase==='slide')r.fall={h:(f.extra??0)-(f.fallY??0),t:(r.fall?.t??0)+dt};
   if(before==='slide'&&f.phase==='reentry')r.landing={out:f.out??0,reach:lipReach(m.x,time,s),verdict:floaterLanding(m.x,f.out??0,time,s)};
   if(f.phase==='landed'&&landedAt<0){landedAt=m.age;r.landed=true;r.exitSpeed=m.speed;}
   if(landedAt>=0&&(r.after=m.age-landedAt)>4)break;
@@ -48,7 +50,9 @@ type Race={move?:string;climb:number;timing?:string;landed:boolean;reason:string
  * pressed (a tap; Triangle held until he is on the section, then .4 s along it) once he is `pressAt` m from its peak; steered on along the line after. */
 function race(s:WaveSettings,o:LineSection,button:'square'|'triangle'|'none',pressAt:number):Race{
  let t0=0;while(waveLifecycle(t0,s).peelTime<o.onset-2.5)t0+=.01;
- const [a]=shoalExtent(o.shoal),m:DynamicRide=Object.assign(startDynamicRide(t0,s),{x:a-20,u:.17,heading:.05,course:.05,speed:12,velocityAlong:12,velocityAcross:0});
+ // (On the open face ahead of the curl: a backdoor section pitches just ahead of it, line-sections.ts LINE_SECTIONS.join,
+ // and 20 m short of its ledge he'd be back in the curl's own tube.)
+ const [a]=shoalExtent(o.shoal),m:DynamicRide=Object.assign(startDynamicRide(t0,s),{x:Math.max(a-20,peelPosition(waveLifecycle(t0,s).peelTime,s)+3),u:.17,heading:.05,course:.05,speed:12,velocityAlong:12,velocityAcross:0});
  const r:Race={climb:0,landed:false,reason:''};let pressed=-1;
  for(let n=0;n<60*7&&!m.reason;n++){
   const f=m.tailFlair,own=f.phase!=='idle'&&f.phase!=='landed';
@@ -131,6 +135,24 @@ test('timed as it pitches, he lands out in front of the lip, clear of its explos
   assert.ok(r.landing&&r.landing.verdict==='clear'&&r.landing.out>r.landing.reach,`${id} at ${d}: lands beach side of the lip`);
   assert.ok(r.exitSpeed>=CLOSEOUT_TURN.minExit,'keeps his speed');
   assert.ok(r.after>4&&r.pastEnd>0,`${id} at ${d}: rides on past the section (${r.pastEnd.toFixed(0)} m)`);
+ }
+});
+
+test('off the lip he falls as heavily as the floater: quicker than a plain fall from rest',()=>{
+ // (Hit late, the lip barely throws him: he can ride its outer face down as it falls.)
+ const tall=runs.filter(x=>x.r.started&&!x.r.reason&&x.r.fall&&x.r.fall.h>2&&x.r.timing!=='sloppy');
+ assert.ok(tall.length>=5,`${tall.length} off a tall lip`);
+ for(const {id,d,r} of tall)assert.ok(r.fall!.t<.9*Math.sqrt(2*r.fall!.h/9.81),`${id} at ${d}: ${r.fall!.h.toFixed(1)} m in ${r.fall!.t.toFixed(2)} s`);
+});
+
+test('off the apex he goes out toward the beach at one speed all the way down, never pulled out first',()=>{
+ // (User, 4 Nov 2026: "the game pulls the surfer fwd like a magnet 1m-1.5m and then ... pushed the surfer down".)
+ const timed=runs.filter(x=>x.r.started&&x.r.outRates.length>5&&x.d>=-7.5&&x.d<=-2.5);
+ assert.ok(timed.length>=10);
+ for(const {id,d,r} of timed){
+  const lo=Math.min(...r.outRates),hi=Math.max(...r.outRates);
+  assert.ok(hi-lo<.05,`${id} at ${d}: out toward the beach at ${lo.toFixed(1)}-${hi.toFixed(1)} m/s`);
+  assert.ok(lo>=CLOSEOUT_TURN.outMin-1e-9,'at least his own projection');
  }
 });
 

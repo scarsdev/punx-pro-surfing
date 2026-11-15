@@ -8,6 +8,7 @@ import {createRanchBuildings} from './wave-pool-buildings';
 import {addHaze, type HazeUniforms} from './real-coast';
 import {coastLightUniforms} from './coast-light';
 import type {ImpostorPlant} from './coast-impostors';
+import {WAVE_POOL_LEAD} from './wave-pool-wedge';
 
 /**
  * The wave pool, built to match its satellite plate on the map (a California surf ranch among farmland):
@@ -21,8 +22,9 @@ export const WAVE_POOL_DIMENSIONS = Object.freeze({
   deckHeight: 1.1,
 });
 /** Seconds before the peel starts (the lab's entryTime) at which the wave comes off the top end wall: the
- * surfer paddles out at entryTime - 11 s, a little ahead of it, so the wave forms at the wall behind them. */
-export const WAVE_POOL_LEAD = 13;
+ * surfer paddles out at entryTime - 11 s, a little ahead of it, so the wave forms at the wall behind them. (In
+ * wave-pool-wedge.ts, which places the pool's wedge down the pool by it.) */
+export {WAVE_POOL_LEAD};
 /** The ride is over this many metres short of the far end wall (the wave runs into it), or of a side wall
  * (the face ends there: a surfer racing the shoulder runs out of wave). */
 export const WAVE_POOL_END_MARGIN = 24, WAVE_POOL_SIDE_MARGIN = 5;

@@ -225,3 +225,11 @@ body.lab-panel-hidden #surf-score-hud{right:max(24px,env(safe-area-inset-right))
 @media(max-width:900px) and (min-width:651px){#surf-score-hud .surf-score-total{min-height:132px;padding:9px 17px 10px 14px}#surf-score-hud .score-total-value{font-size:55px}#surf-score-hud .score-total-side-stamp{top:38px;font-size:8px}}
 @media(max-width:650px){#surf-score-hud .surf-score-total{min-height:118px;padding:8px 15px 9px 14px;gap:4px 8px}#surf-score-hud .score-total-value{font-size:49px}#surf-score-hud .score-total-side-stamp{top:34px;right:8px;font-size:7px}#surf-score-hud .score-total-track{height:6px}}
 :where(html.motion-reduced) #surf-score-hud .surf-score-total{animation:none}:where(html.motion-reduced) #surf-score-hud .surf-score-total:after,:where(html.motion-reduced) #surf-score-hud .score-total-live i,:where(html.motion-reduced) #surf-score-hud .score-total-scan:after,:where(html.motion-reduced) #surf-score-hud .score-total-track i{animation:none}
+/* AIR SPEED (air-speed.ts): the level's logo (GROM / RIPPER / QS / CT) right below the ride score's points, on screen
+ * whenever the score is. Plain black, no outline (the user, Oct 19 2026). */
+.score-total-readout{position:relative}
+.air-speed-badge{position:absolute;right:0;top:calc(100% + 2px);pointer-events:none;line-height:0}
+.air-speed-logo{display:block;height:43.5px;width:auto}
+/* CHAMP110, ICON125 and LEGEND150 show the CT's mark (no marks of their own yet) and write 110, 125 or 150 beside it,
+ * in the score's type, plain black. */
+.air-speed-badge:is([data-tier="champ"],[data-tier="icon"],[data-tier="legend"])::before{content:attr(data-speed);position:absolute;right:100%;bottom:2px;margin-right:2px;font:italic 900 19px/1 Impact,'Arial Black',sans-serif;color:#000;letter-spacing:.01em}

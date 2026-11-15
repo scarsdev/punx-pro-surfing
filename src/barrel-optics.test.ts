@@ -107,7 +107,9 @@ test("V4 · LV curtain: a barrel's lip carries its water in falling streaks with
  assert.ok(f.includes('lvFalling(vec2(lane,y*.3),6.*.3,t)')&&f.includes('lvFalling(sp,9.*4.,t)'),'threads and droplets falling down it');
  assert.ok(f.includes('float lvHash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031)'),'(hashed without sine: it stays exact at the arguments falling reaches)');
  assert.ok(f.includes('float thrown=smoothstep(-6.,barrelBounds.x,behind)')&&f.includes('width=mix(.3,1.4,thrown)*uPerMetre')&&f.includes('float lipLine=(1.-landed)*'),'whitewater along its falling lip line, thickening as it falls');
- assert.ok(f.indexOf('vec2 barrelZones=')<f.indexOf('float lv=density*'),'(the curtain is known before its threads are drawn)');
+ assert.ok(f.indexOf('vec2 barrelZones=')<f.indexOf('lv=density*'),'(the curtain is known before its threads are drawn)');
+ // (V5's own curtain at the heavy reefs, water-v5.ts V5_CURTAIN: drops and froth, not V4's threads and lip line.)
+ assert.ok(f.includes('if(surfaceStyle>2.5){')&&f.indexOf('float drop=step(1.-dens,')<f.indexOf('float fallen=1.-smoothstep(.57,.71,vFlow.y);'),'V5 draws its own curtain');
  assert.equal(water.reef.reefLipStreaks.value,0,'off unless V4 turns it on (main.ts), so no other water art direction changes');
 });
 
@@ -119,7 +121,7 @@ test("V4 · LV curtain: the face's ripples fall with gravity, crowd toward its f
  const shader={uniforms:{},vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader};
  water.material.onBeforeCompile(shader as never,undefined as never);
  const f=shader.fragmentShader;
- assert.ok(f.includes('float rsWall=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.145,.16,vFlow.y)'),'the face only, only in V4');
+ assert.ok(f.includes('float rsWall=reefLipStreaks*(1.-step(2.5,surfaceStyle))*vFlow.z*lipState.y*smoothstep(.145,.16,vFlow.y)'),'the face only, only in V4 (not V5 at the heavy reefs)');
  assert.ok(f.includes('fallTime=fallen<1.8?sqrt(2.*fallen/9.81):.6058+(fallen-1.8)/5.943'),'falling from rest at its top, gathering speed');
  assert.ok(f.includes('pow(smoothstep(.3,.95,down),1.1)'),'none in the top 30%, crowding toward the foot');
  assert.ok(f.includes('float sheltered=smoothstep(-5.,2.,wallBehind)')&&f.includes('mix(1.,.18,sheltered)'),'sparse under the lip');

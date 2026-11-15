@@ -1,5 +1,6 @@
 import {startAllocatedSource,connectAllocatedSource,allocatedBuffer} from './audio-allocations';
 import {createPraiseShuffle} from './surf-feedback-audio';
+import {gameAudioOut} from './game-audio-tape';
 
 export const BEACH_AMBIENCE=[
  {url:'/audio/beach/cruise-ship-horn.mp3',title:'Distant ship horn',gain:.65},
@@ -61,7 +62,7 @@ export function createBeachAmbience(options:{seed?:number;random?:()=>number}={}
   loading=(async()=>{
    try{
     ctx??=new AudioContext();
-    if(!gain){gain=ctx.createGain();gain.gain.value=muted?0:volume;gain.connect(ctx.destination);}
+    if(!gain){gain=ctx.createGain();gain.gain.value=muted?0:volume;gain.connect(gameAudioOut(ctx));}
     // Invoke resume in the gesture call stack, before any fetch or await.
     await ctx.resume();if(disposed)return;
     unlocked=true;blocked=false;error='';syncContext();

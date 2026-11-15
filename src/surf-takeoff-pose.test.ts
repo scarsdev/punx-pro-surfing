@@ -43,10 +43,28 @@ async function fixture(){
 
 
 
-test('crest-drop arms flare aft and up, then release completely to the riding pose',async()=>{
+test('frontside down the drop, the front arm hangs relaxed by his side and the rear one reaches out from his chest',async()=>{
  const f=await fixture();try{
   f.sample('PaddleToStand',3.25);const before=f.snapshot();
-  const entry=createPaddleEntry();entry.phase='popup';entry.popupTime=1.25;
+  // (Down the drop: riding by .8 s now, surf-takeoff TAKEOFF_DURATION, the user Nov 14 2026: "its a very fast process
+  // irl". It was 1.7 s into a 1.95 s pop-up.)
+  const entry=createPaddleEntry();entry.phase='riding';entry.plantedAge=5;
+  f.overlay.update(entry,5.3,true,true);assert.ok(f.overlay.metrics.weight>.9);
+  const lateral=f.point('upperarm_l').sub(f.point('upperarm_r')).normalize();
+  const level=new T.Vector3(0,1,0),span=lateral.clone().addScaledVector(level,-lateral.y).normalize(),chest=new T.Vector3().crossVectors(span,level).normalize();
+  const front=f.point('hand_l').sub(f.point('upperarm_l')),rear=f.point('hand_r').sub(f.point('upperarm_r'));
+  assert.ok(front.y<-.35,`front arm not down by his side: ${front.y.toFixed(3)}`);
+  assert.ok(rear.clone().normalize().dot(chest)>.6,`rear arm not out from his chest: ${rear.clone().normalize().dot(chest).toFixed(2)}`);
+  assert.ok(f.point('hand_l').distanceTo(f.point('hand_r'))<.9,'still a spread-wing scarecrow');
+  f.overlay.update(entry,6,true,true);assert.deepEqual(f.snapshot(),before);
+ }finally{f.animation.dispose();f.rig.dispose();}
+});
+
+test('backside down the drop: the front arm hanging low and relaxed, the back one bent to the toe-side rail, never up over the head, then release completely to the riding pose',async()=>{
+ const f=await fixture();try{
+  f.sample('PaddleToStand',3.25);const before=f.snapshot();
+  // (Riding by .8 s now, surf-takeoff TAKEOFF_DURATION; it was 1.25 s into the 1.95 s pop-up.)
+  const entry=createPaddleEntry();entry.phase='riding';entry.plantedAge=4.8;
   f.overlay.update(entry,5);
   assert.ok(f.overlay.metrics.weight>.99);
   const lateral=f.point('upperarm_l').sub(f.point('upperarm_r')).normalize();
@@ -54,12 +72,27 @@ test('crest-drop arms flare aft and up, then release completely to the riding po
   const back=new T.Vector3().crossVectors(up,lateral).normalize();
   for(const side of ['l','r']){
    const reach=f.point(`hand_${side}`).sub(f.point(`upperarm_${side}`));
-   assert.ok(reach.dot(back)>.15,'hands trail behind the chest');
-   assert.ok(reach.dot(up)>.15,'arms lift under the drop, not a level-ground balance');
+   // (User, Nov 9 2026: the back arm "bent and pointed toward the toe side rail", in front of his chest, not to the tail.)
+   // (Against gravity: the board here is level, so the rig's own up. And "lets relax the front arm lower".)
+   if(side==='l')assert.ok(reach.dot(back)>-.05&&reach.y<-.2&&reach.y>-.6,`front arm hangs low by his side: ${reach.y.toFixed(3)} down, ${reach.dot(back).toFixed(3)} back`);
+   else assert.ok(reach.dot(back)<-.1&&reach.y>-.3&&reach.y<.2,`back hand out in front of his chest, to the toe-side rail, about chest high: ${reach.dot(back).toFixed(3)}, ${reach.y.toFixed(3)}`);
   }
-  assert.ok(f.point('hand_l').distanceTo(f.point('hand_r'))>.9,'readable spread-wing silhouette');
+  assert.ok(f.point('hand_l').distanceTo(f.point('hand_r'))>.45,'hands apart, not clasped');
+  // (User, Nov 9 2026: "bend the back arm at elbow and lower the front arm a little".)
+  const bend=(side:string)=>{const sh=f.point(`upperarm_${side}`),e=f.point(`lowerarm_${side}`),h=f.point(`hand_${side}`);return e.clone().sub(sh).angleTo(h.clone().sub(e))*180/Math.PI;};
+  assert.ok(bend('r')>60,`back arm bent at the elbow: ${bend('r').toFixed(0)}°`);
+  // The front forearm relaxed (a soft elbow), its palm in to his leg: it faced back toward his heels ("palm of hand should
+  // be rotated 180 degrees"), then flat out forward, broadside behind him ("why is the front hand so huge"). The back
+  // palm down over the water.
+  assert.ok(bend('l')>12&&bend('l')<60,`front elbow soft: ${bend('l').toFixed(0)}°`);
+  const backOfHand=(side:string)=>{const r=f.rig.rests.get(`hand_${side}`)!,m=f.rig.rests.get(`middle_01_${side}`)!;
+   const restFrame=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(...(()=>{const y=m.p.clone().sub(r.p).normalize(),z=new T.Vector3(0,1,0).addScaledVector(y,-y.y).normalize();return [new T.Vector3().crossVectors(y,z),y,z] as const;})()));
+   const now=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().extractRotation(new T.Matrix4().multiplyMatrices(f.rig.root.matrixWorld.clone().invert(),r.bone.matrixWorld)));
+   return new T.Vector3(0,0,1).applyQuaternion(now.multiply(r.q.clone().invert()).multiply(restFrame));};
+  assert.ok(backOfHand('l').dot(lateral)>.35,`front palm in to his leg: back of the hand ${backOfHand('l').dot(lateral).toFixed(2)} out`);
+  assert.ok(backOfHand('r').y>.5,`back palm faces down: ${backOfHand('r').y.toFixed(2)}`);
   const frozen=f.snapshot();f.overlay.update(entry,5);assert.deepEqual(f.snapshot(),frozen);
-  entry.phase='riding';entry.plantedAge=5;f.overlay.update(entry,5.4);assert.deepEqual(f.snapshot(),before);
-  entry.phase='popup';f.overlay.update(entry,5);f.overlay.update(entry,5,false);assert.deepEqual(f.snapshot(),before);
+  f.overlay.update(entry,5.8);assert.deepEqual(f.snapshot(),before);
+  f.overlay.update(entry,5);f.overlay.update(entry,5,false);assert.deepEqual(f.snapshot(),before);
  }finally{f.animation.dispose();f.rig.dispose();}
 });

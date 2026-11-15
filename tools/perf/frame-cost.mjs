@@ -19,7 +19,8 @@ await page.addInitScript(()=>{
  const raf=window.requestAnimationFrame.bind(window);
  window.requestAnimationFrame=cb=>raf(t=>{
   let q=null;if(ext&&gl){q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);}
-  const t0=performance.now();cb(t);window.__cpu.push(performance.now()-t0);
+  // (The game's own loop only: tickAudio runs a second one, which doubled the frame rate counted.)
+  const t0=performance.now();cb(t);if(cb.name==='frame')window.__cpu.push(performance.now()-t0);
   if(q){gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push(q);}
   for(let i=pending.length-1;i>=0;i--){const p=pending[i];if(gl.getQueryParameter(p,gl.QUERY_RESULT_AVAILABLE)){if(!gl.getParameter(ext.GPU_DISJOINT_EXT))window.__gpu.push(gl.getQueryParameter(p,gl.QUERY_RESULT)/1e6);gl.deleteQuery(p);pending.splice(i,1);}}
  });
