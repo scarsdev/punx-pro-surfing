@@ -260,6 +260,9 @@ export function createSurfActionAudio(seed=0xc4ee12){
    * (sfx:faceplant-shock, its next variation), on the voices; then his face-plant in the sand (sfx:faceplant), apart
    * from them so the yelp plays on through it. */
   faceplantShock(){if(!disposed)playAssigned('yell','sfx:faceplant-shock');},
+  /** One of these events' lines is playing now (or about to start, its offset still to run): the surfer's own after a
+   * wipeout, which the wave's end waits for (wipe-voice-hold.ts). */
+  talking(ids:readonly string[]){return Object.values(replayGroups).some(cue=>!!cue.event&&ids.includes(cue.event));},
   faceplant(){if(!disposed)playAssigned('wildlife','sfx:faceplant');},
   runCue(id:'sfx:combo-letter'|'sfx:combo-complete'|'sfx:combo-lost'|'sfx:run-target'|'sfx:run-horn'|'sfx:stat-point'|'sfx:cheat'|'sfx:ig-boost'|'sfx:secret-tape'|'sfx:park-gap'|'sfx:park-new-gap'|'sfx:stack-bonus'|'sfx:stack-gnarly'|'sfx:stack-crazy'){if(!disposed)playAssigned('run',id);},
   flowFull(){if(!disposed)playAssigned('flowFull','sfx:flowmeter-full');},

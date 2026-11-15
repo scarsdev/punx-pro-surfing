@@ -102,6 +102,7 @@ import {createSurfLandingImpact} from './surf-landing-impact-view';
 import {createImpactRings,type ImpactKind} from './impact-rings';
 import {layWaveFootprint,UNDERWATER,underwaterUniforms,updateUnderwater,waterAbove} from './underwater';
 import {createHoldDownCamera} from './holddown-camera';
+import {SURFER_WIPEOUT_LINES,createWipeVoiceHold} from './wipe-voice-hold';
 import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,type FlowEvent,type FlowStepInput} from './surf-flowmeter';
 import {setPerfectWindowScale} from './surf-hold-gauge';
 import {createComboLetters,createLetterMisses,placeComboLetters,letterHint,COMBO_LETTERS,type LetterRider} from './combo-letters';
@@ -848,6 +849,9 @@ const clearwaterUniforms=createClearwaterUniforms();
 const impactRings=createImpactRings(clearwaterUniforms),impactAt=new THREE.Vector3();
 // The wipeout's hold-down, filmed from under the water (holddown-camera.ts).
 const holdDown=createHoldDownCamera();
+/** His own line after the wipeout still playing as the wave would end: the end waits for it (wipe-voice-hold.ts), the
+ * world running on meanwhile. */
+const wipeVoice=createWipeVoiceHold();
 let ringAirPhase='grounded',ringWiped=false;const ringBreaches=new WeakMap<object,number>();
 /** A ring where a wildlife member (the whale, the kayakers) is now. */
 function ringAtMember(species:Species,kind:ImpactKind,strength=1){const o=wildlifeView.members(species)[0];if(o)impactRings.add(o.getWorldPosition(impactAt),kind,time,strength);}
@@ -4513,7 +4517,7 @@ function frame(now:number){
   // caught-inside impact and real riding/aerial failures.
   const calmEntryMiss=calmTakeoffMiss(surfMotion?.takeoff);
   const animateFailure=surferLab.visual==='authored'&&surferLab.animationReady&&!calmEntryMiss;
-  if(surfMotion?.reason&&animateFailure&&!surferLab.wipeout.finished)surfMotion.age+=advance;
+  if(surfMotion?.reason&&animateFailure&&(!surferLab.wipeout.finished||wipeVoice.holding))surfMotion.age+=advance;
   if(surfMotion&&surferLab.visual==='authored')time=surfStartTime+surfMotion.age;else time+=advance;
   // The resort has its own animated lagoon. Do not rebuild hidden gameplay
   // waves and spray while the broadcast camera is on the island ceremony.
@@ -4526,7 +4530,9 @@ function frame(now:number){
   dryReef=teahupooDryReef(settings);
   updateSurfer();
   if(!superAirReplay.waiting&&!rideFinish.active&&!waveCloseout.active&&surfMotion&&!carvingTest){
-   const failed=!!surfMotion.reason&&(!animateFailure||surferLab.wipeout.finished);
+   const ended=!!surfMotion.reason&&animateFailure&&surferLab.wipeout.finished;
+   const voiceHeld=wipeVoice.update(ended,ended&&actionAudio.talking(SURFER_WIPEOUT_LINES),dt);
+   const failed=!!surfMotion.reason&&(!animateFailure||ended&&!voiceHeld);
    // The wave pool: the wave runs into the far end wall, or the surfer runs out of face at a side wall: the ride is over.
    if(wavePoolStage&&!failed&&surfMotion.takeoff?.phase==='riding'&&wavePoolStage.rideOver(waveWorld.localToWorld(poolRider.copy(surferLab.position)))){rideLog.ended('wall');surfScoring.endSection();surfScoring.finishRide();recordFinishedWave(waveSummary());startFreeSurfRide();}
    const settled=!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded'&&!surfScoring.awaitingRideOut;
@@ -4587,7 +4593,7 @@ function frame(now:number){
    }
   }
   if(secretInspect&&hiddenPath.phase==='riding'&&hiddenPath.remaining<25){secretInspect=false;togglePause();}
-  if(!superAirReplay.waiting&&!paused&&!rideFinish.active&&!waveCloseout.active&&(hiddenReplay&&hiddenPath.phase==='complete'&&surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||superAirDemo&&surfMotion&&(surfScoring.last?.kind==='air'||surfMotion.age>=6*(isDynamic(surfMotion)?superAirAirtimeScale(surfMotion.aerial.superAir):1))||!surfMotion&&time>=Number((byId('timeline') as HTMLInputElement).max)||surfMotion?.reason&&(!animateFailure||surferLab.wipeout.finished)||carvingTest&&surfMotion&&!surfMotion.reason&&(lineDemo?lineDemo.finished:surfMotion.age>=9)))togglePause();
+  if(!superAirReplay.waiting&&!paused&&!rideFinish.active&&!waveCloseout.active&&(hiddenReplay&&hiddenPath.phase==='complete'&&surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||superAirDemo&&surfMotion&&(surfScoring.last?.kind==='air'||surfMotion.age>=6*(isDynamic(surfMotion)?superAirAirtimeScale(surfMotion.aerial.superAir):1))||!surfMotion&&time>=Number((byId('timeline') as HTMLInputElement).max)||surfMotion?.reason&&(!animateFailure||surferLab.wipeout.finished&&!wipeVoice.holding)||carvingTest&&surfMotion&&!surfMotion.reason&&(lineDemo?lineDemo.finished:surfMotion.age>=9)))togglePause();
  }
  // A replay can pause on the same fixed step as touchdown. Clear the air clock
  // on contact as well as at the next frame, so no slow-motion state leaks out.

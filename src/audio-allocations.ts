@@ -282,19 +282,21 @@ export function assignedVariations(id:string){const a=assignmentFor(id);return a
 /** Short additional event cues use a single voice and never bypass gameplay mute or pause. A play may carry its own
  * `gain` (0-1, under the event's level) and `rate` (playback speed, pitch with it): the flow meter's hits by size. */
 export function createAssignedCues(){
- let voice:HTMLAudioElement|undefined,muted=false,volume=1,hidden=false,removeLevelListener:(()=>void)|undefined,cancelPlayback:(()=>void)|undefined;
- function stop(){cancelPlayback?.();cancelPlayback=undefined;removeLevelListener?.();removeLevelListener=undefined;voice?.pause();if(typeof document!=='undefined')voice?.remove();voice=undefined;}
+ let voice:HTMLAudioElement|undefined,muted=false,volume=1,hidden=false,removeLevelListener:(()=>void)|undefined,cancelPlayback:(()=>void)|undefined,event:string|undefined;
+ function stop(){cancelPlayback?.();cancelPlayback=undefined;removeLevelListener?.();removeLevelListener=undefined;voice?.pause();if(typeof document!=='undefined')voice?.remove();voice=undefined;event=undefined;}
  return {play(id:string,fallback?:string,options:{timingHandled?:boolean;gain?:number;rate?:number}={}){
   const key=assignmentFor(id)?id:fallback,a=key?assignmentFor(key):undefined;if(!a)return false;
   stop();const clip=a.clip&&a.clips&&a.clips.length>1?nextVariation(key!,a.clips):a.clip;
   if(!clip||muted||hidden||typeof Audio==='undefined')return true;const url=clipUrl(clip);if(!url)return true;
   const gain=Number.isFinite(options.gain)?Math.max(0,Math.min(1,options.gain!)):1;
-  const current=voice=new Audio(url),update=()=>{current.volume=audioEventLevel(key!)*volume*gain;};update();removeLevelListener=onAudioLevelsChanged(update);
+  const current=voice=new Audio(url),update=()=>{current.volume=audioEventLevel(key!)*volume*gain;};update();removeLevelListener=onAudioLevelsChanged(update);event=id;
   if(Number.isFinite(options.rate)&&options.rate!==1){current.preservesPitch=false;current.playbackRate=Math.max(.5,Math.min(2,options.rate!));}
   current.onended=()=>{if(voice===current)stop();};
   if(typeof document!=='undefined'){current.hidden=true;current.dataset.audioRole='assigned-event';current.dataset.audioEvent=id;document.body.append(current);}
   cancelPlayback=playTimedMedia(current,audioTiming(options.timingHandled?0:audioEventOffset(key!)),()=>{},()=>{if(voice===current)stop();});return true;
- },stop,setMuted(v:boolean){muted=v;if(v)stop();},setVolume(v:number){volume=Math.max(0,Math.min(1,v));notifyAudioLevels();},setHidden(v:boolean){hidden=v;if(v)stop();}};
+ },stop,setMuted(v:boolean){muted=v;if(v)stop();},setVolume(v:number){volume=Math.max(0,Math.min(1,v));notifyAudioLevels();},setHidden(v:boolean){hidden=v;if(v)stop();},
+  /** The event whose line is playing now (or about to start, its offset still to run; undefined: none). */
+  get event(){return voice?event:undefined;}};
 }
 /** The board a menu control picks, as its selection sound: the quiver's buttons carry `data-board` (surf-session-desk.ts). */
 export function boardChoiceEvent(element:{tagName:string;value?:string;getAttribute(name:string):string|null}){
