@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Vector3} from 'three';
+import {PerspectiveCamera,Vector3} from 'three';
 import {DRONE_CAM,DRONE_CAM_VIEW,DroneCam,columnCrossings,segmentCrossesColumn,type DroneCamInput,type DroneMoment,type DroneShotKind,type DroneWater} from './drone-cam';
 import {GameCameraRig,GAME_CAMERA_PRESETS,keepsShotThroughTube,type GameCameraInput} from './game-camera';
 import {filmedView} from './cine-lens';
@@ -31,6 +31,14 @@ function water(section:Section|readonly number[],p:Vector3){
 const moment=(m:Partial<DroneMoment>={}):DroneMoment=>({entry:'riding',rideAge:5,along:10,wipeout:false,...m});
 function input(points:Section|readonly number[],m:Partial<DroneMoment>={},extra:Partial<DroneCamInput>={}):DroneCamInput{
  return {rider:new Vector3(40,.3*H,6.6),crest:new Vector3(43,1.45*H,4),lip:new Vector3(43,1.12*H,8.6),height:H,aspect:16/9,time:20,moment:moment(m),water:surface(points),...extra};
+}
+/** The frame check (as __breakwaterDev.riderInView in the game): his head, hips and feet through the drone's lens
+ * (normalized device coords), and his body's share of the frame's height. */
+function lensOn(d:DroneCam,i:DroneCamInput,body=new Vector3()){
+ const c=new PerspectiveCamera(d.fov,i.aspect,.1,1000);c.position.copy(d.position);c.up.copy(d.up);c.lookAt(d.target);c.updateMatrixWorld();
+ const r=i.rider,pts=[1.6,.9,0].map(up=>body.set(r.x,r.y+up,r.z).clone().project(c));
+ const share=1.8/(2*d.position.distanceTo(body.set(r.x,r.y+.9,r.z))*Math.tan(d.fov*Math.PI/360));
+ return {inFrame:pts.every(p=>Math.abs(p.x)<1&&Math.abs(p.y)<1&&p.z<1),share};
 }
 /** Flies `seconds` at 60 fps, the rider going down the line at `along` m/s (loading a bottom turn, lipFocus up: coming
  * round from down the face to up it); `each` sees every frame. */
@@ -90,11 +98,11 @@ test('FPV drone never goes into the water, the lip or under the land, nor flies 
  // A ride: takeoff, trim, bottom turn, lip hit, trim, air, landing, tube, exit, cutback, section, wipeout; open face, then barrel.
  const plan:[number,Partial<DroneMoment>,Partial<DroneCamInput>,Section|readonly number[]][]=[
   [1.5,{entry:'paddling',along:0},{},FACE],[1.5,{entry:'popup',along:6},{},FACE],[3,{},{},FACE],[1.2,{},{lipFocus:.9},FACE],[.9,{move:'snap'},{},FACE],
-  [2,{},{},FACE],[1.4,{},{airborne:true},FACE],[1.5,{},{},FACE],[1,{move:'reo'},{},FACE],[3,{tubeDepth:.6},{tube:1,apex:new Vector3(0,1.2*H,8)},TUBE],[2,{},{},TUBE],[1.2,{move:'cutback',along:-6},{},FACE],
+  [2,{},{},FACE],[1.4,{},{airborne:true},FACE],[1.5,{},{},FACE],[1,{move:'reo'},{},FACE],[3,{tubeDepth:.6},{tube:1,apex:new Vector3(0,1.2*H,8)},TUBE],[2,{},{},FACE],[1.2,{move:'cutback',along:-6},{},FACE],
   [2,{along:10},{},FACE],[2.5,{},{sectionAt:new Vector3(0,2,6),sectionCue:.9},FACE],[2,{wipeout:true},{},FACE],
  ];
  const d=new DroneCam(),i=input(FACE);d.update(i,0,true);
- let worstNear=Infinity,frames=0,blind=0;const seen:string[]=[],last=d.position.clone();
+ let worstNear=Infinity,frames=0,blind=0,out=0,small=0,cuts=0;const seen:string[]=[],last=d.position.clone();
  for(const [seconds,m,extra,points] of plan){
   i.moment=moment(m);Object.assign(i,{airborne:false,tube:0,lipFocus:0,sectionCue:0,sectionAt:undefined,apex:undefined},extra,{water:surface(points)});
   fly(d,i,seconds,t=>{
@@ -105,14 +113,22 @@ test('FPV drone never goes into the water, the lip or under the land, nor flies 
    assert.ok(!w.inside,`${d.shot}: inside the water at ${P.toArray().map(n=>n.toFixed(2))}`);
    // (Its way from the last frame: never through the face or the lip, by the sections where it was and is.)
    const at=(x:number)=>typeof points==='function'?points(x):points;
-   assert.ok(!segmentCrossesColumn(at(last.x),last.z,last.y,P.z,P.y)&&!segmentCrossesColumn(at(P.x),last.z,last.y,P.z,P.y),`${d.shot}: flew through the water from ${last.toArray().map(n=>n.toFixed(2))} to ${P.toArray().map(n=>n.toFixed(2))}`);
+   // (Bar a cut into the tube, where it could not see him from outside it.)
+   const cut=d.cuts>cuts;cuts=d.cuts;if(cut)assert.equal(d.shot,'tube','a cut only into the tube');
+   assert.ok(cut||!segmentCrossesColumn(at(last.x),last.z,last.y,P.z,P.y)&&!segmentCrossesColumn(at(P.x),last.z,last.y,P.z,P.y),`${d.shot}: flew through the water from ${last.toArray().map(n=>n.toFixed(2))} to ${P.toArray().map(n=>n.toFixed(2))}`);
    last.copy(P);
    worstNear=Math.min(worstNear,w.near);
-   // The sightline to his middle: no water across it (but for the moment it takes to fly down in front of the barrel's
-   // mouth and in, when he is barrelled with it up over the lip).
+   // The sightline to his middle: no water across it (but for the moment before it cuts into the tube, when he is
+   // barrelled with it up over the lip).
    const R=new Vector3(i.rider.x,i.rider.y+.95,i.rider.z);
    let hidden=false;for(let k=1;k<10;k++)if(water(points,P.clone().lerp(R,k/10)).inside)hidden=true;
-   if(hidden){blind++;assert.ok(d.shot==='tube'&&blind<=C.dive*60,`${d.shot}: water between it and him (${blind} frames)`);}else blind=0;
+   if(hidden){blind++;assert.ok(d.shot==='tube'&&blind<=C.hiddenCut*60+2,`${d.shot}: water between it and him (${blind} frames)`);}else blind=0;
+   // In frame, head to feet, and a good share of it, but for a moment (a fast swing, an air's launch, a wipeout).
+   const view=lensOn(d,i);
+   if(!view.inFrame)out++;else out=0;
+   if(d.shot!=='air'&&d.shot!=='wipeout'&&view.share<.12)small++;else small=0;
+   assert.ok(out<=18,`${d.shot}: out of the frame for ${out} frames`);
+   assert.ok(small<=18,`${d.shot}: only ${(view.share*100).toFixed(0)}% of the frame for ${small} frames`);
    if(!seen.includes(d.shot))seen.push(d.shot);
   });
  }

@@ -2242,6 +2242,48 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   surfMotion.reason=reason;return reason;},
  /** Under the water now (underwater.ts): on, and the surface's height above the camera. */
  underwater(){return {on:underwaterUniforms.uwOn.value>.5,level:+underwaterUniforms.uwLevel.value.toFixed(2),camera:camera.position.toArray().map(n=>+n.toFixed(2))};},
+ /** The FPV drone's frame check (drone-cam.ts; dev): the rider's head, hips and feet as the lens sees them (normalized
+  * device coords: in frame while |x| and |y| are under 1, in front of the lens while z is), whether the drawn wave (its
+  * grid, wave-local) is between the lens and his head or his hips, whether his hips are inside the water (swallowed by
+  * the lip: no lens sees him), and whether the lens is under the water. */
+ riderInView(){
+  const h=handedness,eye=camera.position,bones:{head?:THREE.Vector3;hips?:THREE.Vector3}={};
+  surferLab.root.updateWorldMatrix(true,true);
+  surferLab.root.traverse(o=>{if(!(o as THREE.Bone).isBone)return;const n=o.name.toLowerCase();
+   if(!bones.head&&/head$/.test(n))bones.head=o.getWorldPosition(new THREE.Vector3());
+   if(!bones.hips&&/pelvis|hips$/.test(n))bones.hips=o.getWorldPosition(new THREE.Vector3());});
+  const feet=previousRider.clone(),head=bones.head??feet.clone().setY(feet.y+1.7),hips=bones.hips??feet.clone().setY(feet.y+.9);
+  camera.updateMatrixWorld();
+  const ndc=(p:THREE.Vector3)=>p.clone().project(camera).toArray().map(n=>+n.toFixed(3));
+  const ray=new THREE.Ray(),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),hit=new THREE.Vector3();
+  const corner=(out:THREE.Vector3,i:number,j:number)=>out.fromArray(positions,(i*(nu+1)+j)*3);
+  const blocked=(p:THREE.Vector3)=>{
+   const o=new THREE.Vector3(eye.x*h,eye.y,eye.z),t=new THREE.Vector3(p.x*h,p.y,p.z),length=o.distanceTo(t);
+   ray.set(o,t.clone().sub(o).normalize());
+   const lo=Math.min(o.x,t.x)-.5,hi=Math.max(o.x,t.x)+.5,near=(q:THREE.Vector3)=>q.distanceTo(o)<length-.15;
+   for(let i=0;i<nx;i++){
+    const x0=positions[i*(nu+1)*3],x1=positions[(i+1)*(nu+1)*3];if(Math.max(x0,x1)<lo||Math.min(x0,x1)>hi)continue;
+    for(let j=0;j<nu;j++){
+     corner(a,i,j);corner(b,i+1,j);corner(c,i,j+1);if(ray.intersectTriangle(a,b,c,false,hit)&&near(hit))return true;
+     corner(a,i+1,j);corner(b,i+1,j+1);corner(c,i,j+1);if(ray.intersectTriangle(a,b,c,false,hit)&&near(hit))return true;
+    }
+   }
+   return false;
+  };
+  // (Inside the water: an odd number of the sheet's crossings straight up from his hips.)
+  const inside=(p:THREE.Vector3)=>{
+   const o=new THREE.Vector3(p.x*h,p.y,p.z);ray.set(o,new THREE.Vector3(0,1,0));let n=0;
+   for(let i=0;i<nx;i++){
+    const x0=positions[i*(nu+1)*3],x1=positions[(i+1)*(nu+1)*3];if(Math.max(x0,x1)<o.x-.01||Math.min(x0,x1)>o.x+.01)continue;
+    for(let j=0;j<nu;j++){
+     corner(a,i,j);corner(b,i+1,j);corner(c,i,j+1);if(ray.intersectTriangle(a,b,c,false,hit))n++;
+     corner(a,i+1,j);corner(b,i+1,j+1);corner(c,i,j+1);if(ray.intersectTriangle(a,b,c,false,hit))n++;
+    }
+   }
+   return n%2===1;
+  };
+  return {head:ndc(head),hips:ndc(hips),feet:ndc(feet),blocked:{head:blocked(head),hips:blocked(hips)},engulfed:inside(hips),under:underwaterUniforms.uwOn.value>.5,distance:+eye.distanceTo(hips).toFixed(2),fov:+camera.fov.toFixed(1)};
+ },
  /** The live rings: [x, y, z, seconds since] and [size, height] of each. */
  rings(){return clearwaterUniforms.cwImpacts.value.map((v,i)=>[...v.toArray().map(n=>+n.toFixed(2)),...clearwaterUniforms.cwImpactLook.value[i].toArray().map(n=>+n.toFixed(3))]).filter(r=>r[5]>0);},
  async bench(frames=300,what:'draw'|'frame'='draw'){
