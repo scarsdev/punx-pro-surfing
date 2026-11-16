@@ -34,6 +34,8 @@ import {menuMotionEnabled,mountMenuLoopBackdrop,pickMenuLoop,setMenuMotion,type 
 import './menu-loop-backdrop.css';
 import {createBroadcast,preloadSlate,type Broadcast} from './broadcast';
 import {nextSlateKind,prerenderStage,stageAlive,stageIsReady,stageSearch,writeHandoff,PRELOAD_PARAM} from './stage-preload';
+import {readHighScores,syncHighScores} from './high-scores';
+import {breakHighScores} from './high-score-table';
 import './game-front-end.css';
 import './live-rankings.css';
 import './front-menus.css';
@@ -220,12 +222,17 @@ const destinationCoords=(id:FreeVenue)=>{
  const {lat}=STOPS[id],lon=((STOPS[id].lon+540)%360)-180;
  return `${dm(lat)}${lat<0?'S':'N'}  ${dm(lon)}${lon<0?'W':'E'}`;
 };
+/** The break's best 2-MINUTE RUN from the high scores (high-scores.ts), under the judges' words; hidden until there is one. */
+const bestRunMarkup=(id:FreeVenue)=>{const best=breakHighScores(readHighScores(storage),id)[0];return `<span class="sm-quote-label sm-best-run" data-dest-best${best?'':' hidden'}>BEST 2-MINUTE RUN<b>${best?`${Math.round(best.score).toLocaleString('en-US')} PTS`:''}</b></span>`;};
+const showBestRun=(id:FreeVenue)=>{const slot=host.querySelector<HTMLElement>('.sm-atlas [data-dest-best]');if(slot)slot.outerHTML=bestRunMarkup(id);};
+// The high scores' save file (dev server) into this browser's copy, then the break's best shown from it.
+void syncHighScores(storage,{server:import.meta.env.DEV}).then(()=>showBestRun(selected));
 const destinationMeta=(id:FreeVenue)=>`${String(FREE_VENUES.indexOf(id)+1).padStart(2,'0')} / ${FREE_VENUES.length}  ·  ${STOPS[id].country.toUpperCase()}  ·  ${STOPS[id].tag}`;
 function updateMapPreview(id:FreeVenue=selected){
  const stop=STOPS[id];
  if(!host.querySelector('.sm-atlas'))return;
  const text=(selector:string,value:string)=>{const el=host.querySelector<HTMLElement>(selector);if(el&&el.textContent!==value)el.textContent=value;};
- text('[data-dest-meta]',destinationMeta(id));text('[data-dest-coords]',destinationCoords(id));text('[data-dest-name]',stop.name.toUpperCase());text('[data-dest-kana]',DESTINATION_KANA[id]??'');text('[data-dest-words]',`“${JUDGES_WORDS[id]}”`);
+ text('[data-dest-meta]',destinationMeta(id));text('[data-dest-coords]',destinationCoords(id));text('[data-dest-name]',stop.name.toUpperCase());text('[data-dest-kana]',DESTINATION_KANA[id]??'');text('[data-dest-words]',`“${JUDGES_WORDS[id]}”`);showBestRun(id);
  const image=host.querySelector<HTMLImageElement>('[data-map-preview-image]');if(image){image.src=freeSurfAerialPlate(id);image.alt=`${stop.name} aerial view`;}
  freeSurfPreview?.setDestination(id);
 }
@@ -266,7 +273,7 @@ function chart(){
   +`<div class="sm-atlas" role="group" aria-label="Map of ${FREE_VENUES.length} Free Surf destinations"></div>`
   +`<div class="sm-map-lower"><div class="sm-dest-copy" aria-live="polite" aria-atomic="true"><span class="sm-coords" data-dest-coords>${destinationCoords(selected)}</span>`
   +`<span class="sm-eyebrow" data-dest-meta>${destinationMeta(selected)}</span><span class="sm-dest-title" data-dest-name>${esc(stop.name.toUpperCase())}</span><span class="sm-kana" data-dest-kana>${DESTINATION_KANA[selected]??''}</span>`
-  +`<span class="sm-quote-label">THE JUDGES</span><p class="sm-copy" data-dest-words>“${esc(JUDGES_WORDS[selected])}”</p></div>`
+  +`<span class="sm-quote-label">THE JUDGES</span><p class="sm-copy" data-dest-words>“${esc(JUDGES_WORDS[selected])}”</p>${bestRunMarkup(selected)}</div>`
   +`<nav class="sm-list" aria-label="Free surf">${smItem({id:'surf-here',label:'PADDLE OUT',desc:'CHOOSE YOUR WAVE HEIGHT'})}${smItem({id:'run-here',label:'2-MINUTE RUN',desc:'C-O-M-B-O · BEAT THE SCORES'})}</nav></div>`;
 }
 // The World Tour career (career-ladder.ts): GROM → RIPPER → QS → CT (user, Oct 2026: "Career mode is World Tour

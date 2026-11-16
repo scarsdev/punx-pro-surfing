@@ -71,7 +71,18 @@ body:has(.play-location-tag):has(#run-clock:not([hidden])) #social-gain{top:calc
 @keyframes run-call-fade{0%,80%{opacity:1}100%{opacity:0}}
 
 /* Results: over the water, dark glass, the run's count and the targets. */
-#run-results{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,#04121ccc,#020a10ee);color:#fff;padding:16px}
+#run-results{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,#04121ccc,#020a10ee);color:#fff;padding:16px;overflow-y:auto}
+/* The break's high scores (high-scores.ts): this run's row lit. */
+.run-results-hiscores{display:flex;flex-direction:column;gap:6px;width:100%}
+.run-results-hiscores>span{font:800 11px/1.2 system-ui,sans-serif;letter-spacing:.16em;color:#ffffffa6}
+.run-results-hiscores ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.run-results-hiscores li{display:grid;grid-template-columns:22px minmax(92px,auto) 1fr auto;gap:12px;align-items:baseline;padding:4px 8px;color:#ffffffa6;font:700 12px/1.2 system-ui,sans-serif;letter-spacing:.08em}
+.run-results-hiscores li span{font-weight:900;color:#ffffff73}
+.run-results-hiscores li b{font:italic 900 15px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff;text-align:right}
+.run-results-hiscores li em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.run-results-hiscores li time{font-variant-numeric:tabular-nums;color:#ffffff73}
+.run-results-hiscores li[data-this=true]{background:var(--hud-accent,#ffe45c);color:#10161a;transform:skewX(-10deg)}
+.run-results-hiscores li[data-this=true]>*{transform:skewX(10deg);color:#10161a}
 #run-results[hidden]{display:none}
 .run-results-card{display:flex;flex-direction:column;align-items:flex-start;gap:12px;width:min(520px,100%)}
 .run-results-kicker{font:800 12px/1.2 system-ui,sans-serif;letter-spacing:.16em;color:var(--hud-accent,#ffe45c)}

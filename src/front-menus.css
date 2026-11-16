@@ -197,6 +197,10 @@ html[data-submerged-type=on] img[data-gl-img]{filter:opacity(0)}
 .sm-dest-title{font:400 22px var(--sm-mark);letter-spacing:.3em}
 .sm-dest-copy .sm-kana{margin:0}
 .sm-quote-label{margin-top:10px;font:500 9px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-3)}
+/* The break's best 2-minute run (high-scores.ts), under the judges' words. */
+.sm-best-run{display:flex;align-items:center;gap:10px}
+.sm-best-run[hidden]{display:none}
+.sm-best-run b{font:600 9px var(--sm-ui);letter-spacing:.3em;padding:3px 6px 3px 8px;border:1px solid var(--sm-cream-2);color:var(--sm-cream)}
 .sm-map .sm-dest-copy .sm-copy{margin:0;max-width:46ch;text-align:left;color:var(--sm-cream)}
 .sm-map .sm-map-lower>.sm-list{align-items:flex-end;padding-bottom:6px}
 .sm-map .sm-map-lower>.sm-list .sm-item{align-items:flex-end}

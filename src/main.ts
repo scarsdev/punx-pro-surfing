@@ -112,6 +112,8 @@ import {createSocialStatusHud} from './social-status-hud';
 import {SECRET_TAPE,SECRET_TAPES,findTape,placeTape,readTapes,tapeAt,tapeHit,type TapePickup,type TapeRider} from './secret-tapes';
 import {createTimedRun,comboBonusPoints,saveRunRecord,TIMED_RUN,type TimedRun} from './timed-run';
 import {createTimedRunHud,type RunHudView} from './timed-run-hud';
+import {recordRunScore,runScoreFrom,syncHighScores} from './high-scores';
+import {breakHighScores} from './high-score-table';
 import {setRiderUpgrades} from './rider-upgrades';
 import {setAirTrickPacing} from './air-trick-pace';
 import {STAT_POINTS,findPickup,pickupHit,placeStatPickups,readStatPoints,unspent,STAT_VENUES,pickupId,type PickupRider,type StatPickup} from './stat-points';
@@ -2911,6 +2913,9 @@ const timedRunMode=isFreeSurf&&routeQuery.get('run')==='1';
 let timedRun:TimedRun|undefined,runLettersLaid=false,runWipedFor=0,runNextScore=-1,runNextWaves=-1,runNext:ReturnType<TimedRun['next']>;
 /** A ride of this run has begun: the next ride banks it (not the wave before the run, nor the last run's horn wave). */
 let runRideBegun=false;
+// The high-score table (high-scores.ts): this browser's copy and the dev server's save file merged before the run, so its
+// BEST is the best saved anywhere.
+if(timedRunMode)void syncHighScores((()=>{try{return localStorage;}catch{return undefined;}})(),{server:import.meta.env.DEV});
 const comboLetters=createComboLetters(),runHud=timedRunMode?createTimedRunHud():undefined,lettersView=timedRunMode||ladderVenue?createComboLettersView(scene,{camera}):undefined;
 const runRider:LetterRider={x:0,u:0,grounded:true,airHeight:0,inBarrel:false};
 const runView:RunHudView={visible:false,remaining:TIMED_RUN.seconds,score:0,combo:false,over:false};
@@ -3006,13 +3011,15 @@ function endTimedRun(){
  const summary=run.finish(surfScoring.total);comboLetters.clear();runHud?.clearCall();
  let storage:Storage|undefined;try{storage=localStorage;}catch{}
  const {record,newBest}=saveRunRecord(storage,summary);if(newBest)actionAudio.newHighScore();
+ // Into the break's high scores, kept in the browser and the dev server's save file (high-scores.ts).
+ const row=runScoreFrom(summary,{surferId:riderId,board:settings.equipment,height:settings.height}),scores=row?recordRunScore(storage,row,{server:import.meta.env.DEV}):undefined;
  if(import.meta.env.DEV)void fetch('/__run-log',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...summary,height:settings.height,board:settings.equipment,flow:flowmeter.difficulty})}).catch(()=>{});
  clearRideKeys();
  runHud?.showResults(summary,record,newBest,settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',{
   again:()=>{timedRun=undefined;startFreeSurfRide();},
   freeSurf:()=>{const url=new URL(location.href);url.searchParams.delete('run');location.href=url.toString();},
   menu:()=>{location.href='/?screen=home';},
- });
+ },scores&&{runs:breakHighScores(scores.table,summary.breakId),rank:scores.rank});
 }
 /** Stat points (stat-points.ts): this wave's pickups for the surfer being ridden (the ones he hasn't found), laid out as
  * the wave is first ridden; one found goes straight into his save. Not in heats, practice or demos. */

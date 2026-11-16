@@ -2,6 +2,8 @@ import {COMBO_WORD,type ComboLetter} from './combo-letters';
 import {TIMED_RUN,type RunRecord,type RunSummary,type RunTarget,type RunWave} from './timed-run';
 import {createSelectPadInput} from './player-select-input';
 import {createConfiguredScreenMusic} from './screen-music';
+import {riderProfile} from './surf-roster';
+import type {RunScore} from './high-score-table';
 import './timed-run-hud.css';
 
 export interface RunHudView {
@@ -16,6 +18,21 @@ export interface RunHudView {
 }
 export type RunCallTone='target'|'letter'|'combo'|'lost'|'horn';
 export interface RunResultsActions {again:()=>void;freeSurf:()=>void;menu:()=>void}
+/** The break's high scores (high-scores.ts), best first, and this run's place in them (-1: not in them). */
+export interface RunHighScores {runs:readonly RunScore[];rank:number}
+/** Rows of the results' HIGH SCORES list: the top five, and this run under them when it placed lower. */
+export const HIGH_SCORES_SHOWN=5;
+const MONTHS=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+/** "15 NOV" (with the year when it isn't this one); none for a best carried over from an old record (no date of its own). */
+function runDate(r:RunScore,now=new Date()){
+ if(!r.waves.length)return '';
+ const d=new Date(r.at);return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear()!==now.getFullYear()?` ${d.getFullYear()}`:''}`;
+}
+function highScoreRows(scores:RunHighScores){
+ const row=(r:RunScore,i:number)=>`<li data-this="${i===scores.rank}"><span>${i+1}</span><b>${points(r.score)}</b><em>${r.surferId?esc(riderProfile(r.surferId).name.toUpperCase()):''}</em><time>${runDate(r)}</time></li>`;
+ const top=scores.runs.slice(0,HIGH_SCORES_SHOWN).map(row),own=scores.rank>=HIGH_SCORES_SHOWN?scores.runs[scores.rank]:undefined;
+ return top.join('')+(own?row(own,scores.rank):'');
+}
 
 const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]!));
 const points=(n:number)=>Math.round(n).toLocaleString('en-US');
@@ -85,7 +102,7 @@ export function createTimedRunHud(){
   /** A try for a letter missed: why ("C · 6M SHORT OF IT"), flashed in the hint's place under the letters. */
   miss(reason:string){missText=reason;missAge=0;hintEl.classList.remove('run-miss-on');void hintEl.offsetWidth;hintEl.classList.add('run-miss-on');},
   /** The run is over: its count, the break's record, and what next. */
-  showResults(summary:RunSummary,record:RunRecord,newBest:boolean,where:string,actions:RunResultsActions){
+  showResults(summary:RunSummary,record:RunRecord,newBest:boolean,where:string,actions:RunResultsActions,scores?:RunHighScores){
    clearCall();
    const tiers=summary.targets.map(t=>{const made=summary.tiers.includes(t.id);return `<li data-made="${made}"><span>${esc(t.label)}</span><b>${points(t.score)}</b><i>${made?'✓':''}</i></li>`;}).join('');
    // Every wave, in order, the two that count marked: a heat's wave list.
@@ -96,6 +113,7 @@ export function createTimedRunHud(){
     +`<span class="run-results-rule">BEST TWO WAVES${pair?` · ${pair}`:''}</span>`
     +(waves?`<ol class="run-results-waves" aria-label="Every wave, the two that count marked">${waves}</ol>`:'')
     +(newBest?'<span class="run-results-best">NEW BEST RUN</span>':`<span class="run-results-record">BEST ${points(record.best)}</span>`)
+    +(scores?.runs.length?`<div class="run-results-hiscores"><span>HIGH SCORES${scores.rank>0?` · #${scores.rank+1}`:''}</span><ol aria-label="High scores at this break, best first">${highScoreRows(scores)}</ol></div>`:'')
     +`<ol class="run-results-tiers">${tiers}</ol>`
     +`<p class="run-results-line"><span data-made="${summary.combo}">C-O-M-B-O ${summary.combo?'✓':'—'}</span><span>${summary.scoringWaves} SCORING WAVE${summary.scoringWaves===1?'':'S'} · BEST ${TIMED_RUN.counting} COUNT</span><span>BEST WAVE ${points(summary.bestWave)}</span></p>`
     +`<nav class="run-results-actions"><button type="button" data-act="again">RUN IT AGAIN</button><button type="button" data-act="free">FREE SURF HERE</button><button type="button" data-act="menu">MAIN MENU</button></nav></div>`;
