@@ -149,6 +149,33 @@ test('FPV drone films the tube from inside it, ahead of him looking back up into
  assert.ok(Math.max(...heights)-Math.min(...heights)>.15,'weaving with the lip');
 });
 
+test('FPV drone gets into a long tube from over the lip: down the line to its mouth and in, never sitting on top of the barrel',()=>{
+ // (The user, Nov 16 2026: "fpv view shows above the barrel and you cant see where the surfer is". Its spot outside the
+ // tube was kept within 12.5 m of him: under the lip of a longer tube, where it is held up over the lip's top, so it sat
+ // on top of the barrel and never lined up. Now its spot is in the open, on down the line past the lip.)
+ const d=new DroneCam(),i=input(FACE);d.update(i,0,true);
+ const run=(seconds:number,section:Section,m:Partial<DroneMoment>,extra:Partial<DroneCamInput>,each?:(n:number)=>void)=>{
+  i.moment=moment(m);Object.assign(i,{airborne:false,tube:0,lipFocus:0,apex:undefined},extra,{water:surface(section)});
+  for(let n=0;n<Math.round(seconds*60);n++){
+   const a=10/60;i.time+=1/60;i.rider.x+=a;i.crest.x+=a;if(i.lip)i.lip.x+=a;mouth.x=i.rider.x+22;if(i.apex)i.apex.x=mouth.x;
+   d.update(i,1/60);each?.(n);
+  }
+ };
+ run(2,along(FACE),{},{});run(.9,along(FACE),{move:'snap'},{});
+ let blind=0,most=0,inAir=-1;const last=d.position.clone();
+ run(5,TUBE,{tubeDepth:.6},{tube:1,apex:new Vector3(0,1.2*H,8)},n=>{
+  const P=d.position,R=new Vector3(i.rider.x,i.rider.y+.95,i.rider.z),w=water(TUBE,P);
+  assert.ok(!w.inside,`inside the water at ${P.toArray().map(v=>v.toFixed(2))}`);
+  assert.ok(!segmentCrossesColumn(TUBE(last.x),last.z,last.y,P.z,P.y)&&!segmentCrossesColumn(TUBE(P.x),last.z,last.y,P.z,P.y),'flew through the water');last.copy(P);
+  let hidden=false;for(let k=1;k<10;k++)if(water(TUBE,P.clone().lerp(R,k/10)).inside)hidden=true;
+  blind=hidden?blind+1:0;most=Math.max(most,blind);
+  if(inAir<0&&w.covered)inAir=n/60;
+ });
+ assert.ok(most<=96,`hidden from him ${(most/60).toFixed(2)} s at most, flying round to the mouth`);
+ assert.ok(inAir>=0&&inAir<3,`in the tube's air ${(inAir).toFixed(2)} s after it formed`);
+ assert.equal(d.shot,'tube');
+});
+
 test('FPV drone flies, never cuts: capped orbit, capped turn, smooth through every change of shot',()=>{
  const d=new DroneCam(),i=input(FACE);d.update(i,0,true);
  let last=d.position.clone(),look=d.target.clone().sub(d.position).normalize(),worstTurn=0,worstJump=0;

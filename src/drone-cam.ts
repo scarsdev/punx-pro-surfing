@@ -100,8 +100,10 @@ export const DRONE_CAM={
  jolt:90,glide:.1,tubeOut:.15,tubeWet:.3,
  /** Into the tube: lined up `mouth` m outside its mouth (looked for every `mouthEvery` frames, as far as `mouthScan` m down
   * the line of where the lip starts to pitch, but no more than `mouthFar` m ahead of him) and `mouthOut` m in front of his
-  * line, then in up it, over `dive` s. */
- mouth:2.5,mouthOut:1.2,dive:.8,mouthEvery:4,mouthScan:24,mouthFar:10,
+  * line, then in up it, over `dive` s. That spot is in the open and sees him: with the lip thrown on over it (a long tube)
+  * or the face there in the way, on down the line (as far as `spotScan` m more), out from the face (as far as `spotOut` m
+  * more) to the first open air there (up to `spotRise` m over his height, kept off the water), never the curtain's front. */
+ mouth:2.5,mouthOut:1.2,dive:.8,mouthEvery:4,mouthScan:24,mouthFar:10,spotScan:30,spotOut:8,spotRise:1,
  /** Hidden from him by the water in the tube's shot (from outside it: over the lip, the curtain between): it hurries to
   * where it sees him, at this share more of its pace (flown, never cut). */
  hiddenPace:2.2,
@@ -224,7 +226,7 @@ export class DroneCam {
  /** This frame's cross-sections, by x (to a quarter metre), and spare arrays for them. */
  private columns=new Map<number,number[]>();private spare:number[][]=[];
  /** In the tube's open air (under the lip) rather than the open air over the water. */
- private cavity=false;private uncovered=0;private dive=0;private shut=false;private mouthX=NaN;private mouthAge=0;
+ private cavity=false;private uncovered=0;private dive=0;private shut=false;private mouthX=NaN;private mouthAge=0;private spotKnown=false;private spot=new Vector3();private spotAt=new Vector3();private spotProbe=new Vector3();
  private C1=new Vector3();private C2=new Vector3();private C3=new Vector3();
  private rel=new Vector3();private tubeAge=0;private glideBy=new Vector3();private glideVel=new Vector3();private lastStep=new Vector3();private stepped=false;private wipeDist=0;private wipeY=0;
  reset(){this.ready=false;}
@@ -320,17 +322,20 @@ export class DroneCam {
    // Into the barrel by its mouth, as a pilot flies it: first lined up just outside the mouth (where the lip starts to
    // throw: the apex) at his height on his line, then back up the tube toward him (over `dive` s), never in through the
    // curtain; backing out to line up again if the way in is shut.
-   // (A long tube's mouth may be far off down the line: never further than `mouthFar` m ahead of him.)
-   const mouth=Math.max(r.x+Math.cos(az)*dist,Math.min(this.mouth(i,r,first),r.x+C.mouthFar)+C.mouth),P0=this.position;
    // (Not seen from there, the curtain or the barrel's curve between: straight on in, on his line, flown, never cut.)
-   const hidden=!first&&!this.cavity&&this.hidden(i,P0,r);hurry=hidden;
+   const P0=this.position,hidden=!first&&!this.cavity&&this.hidden(i,P0,r);hurry=hidden;
    // (Its tube bent round with the crest where that turns toward land, Teahupoʻo's: measured from his line there.)
-   const bend=(x:number)=>this.faceZ(i,x)-this.faceZ(i,r.x);
-   const lined=P0.x>mouth-C.mouth-.3&&Math.abs(P0.y-yGoal)<1.2&&P0.z-bend(P0.x)<r.z+C.mouthOut+1;
+   const bend=(x:number)=>this.faceZ(i,x)-this.faceZ(i,r.x),out=hidden?0:C.mouthOut;
+   // (A long tube's mouth may be far off down the line: never further than `mouthFar` m ahead of him, but in the open and
+   // seeing him: under the lip or the face it is held up over their top (it gets under a lip only from inside the tube), so
+   // it sat on top of the barrel with him hidden under it, never lined up.)
+   const spot=this.openSpot(i,r,Math.min(this.mouth(i,r,first),r.x+C.mouthFar)+C.mouth,yGoal,out,bend,H,first);
+   const inTube=r.x+Math.cos(az)*dist,mouth=Math.max(inTube,spot.x),wait=mouth>inTube?spot.z-r.z:out+bend(mouth);
+   const lined=P0.x>mouth-C.mouth-.3&&Math.abs(P0.y-yGoal)<1.2&&P0.z-r.z<wait+1;
    this.dive=first||this.cavity?1:clamp(this.dive+(lined&&!this.shut?1:-1)*dt/C.dive,0,1);
    // (Outside the mouth a little in front of his line, the barrel's opening square to the lens; then in up the tube.)
-   const out=hidden?0:C.mouthOut,x=r.x+Math.cos(az)*dist,z=Math.sin(az)*dist,w=this.dive<1?smooth(0,1,this.dive):1;
-   const along=this.dive<1?mouth+(x-mouth)*w:x,across=(this.dive<1?out+(z-out)*w:z)+bend(along);
+   const x=r.x+Math.cos(az)*dist,z=Math.sin(az)*dist,w=this.dive<1?smooth(0,1,this.dive):1;
+   const along=this.dive<1?mouth+(x-mouth)*w:x,across=this.dive<1?wait+(z+bend(along)-wait)*w:z+bend(along);
    az=Math.atan2(across,along-r.x);dist=Math.hypot(along-r.x,across);
   }else{this.dive=0;this.shut=false;}
   if(i.apex&&kind!=='tube'&&kind!=='air'&&kind!=='wipeout'&&kind!=='over-lip'){
@@ -464,6 +469,32 @@ export class DroneCam {
    this.mouthX=(Number.isFinite(last)?last+1.5:a)-a;
   }
   return a+this.mouthX;
+ }
+ /** Where it waits at the barrel's mouth (wave-local; y given): from x on down the line (every 1.5 m, at most `spotScan` m
+  * on), the first spot in the open at height y that sees him: out from `out` m in front of his line (bent with the crest)
+  * every metre, as far as `spotOut` m more, to the first open air there (off the face, nothing over it), never out from
+  * under the lip (the curtain's front). None: the nearest open air. Looked for with the mouth (every `mouthEvery` frames, not
+  * from inside the tube), kept relative to him in between. */
+ private openSpot(i:DroneCamInput,r:Vector3,x:number,y:number,out:number,bend:(x:number)=>number,H:number,first:boolean){
+  const C=DRONE_CAM,S=this.spot;
+  if(!i.water||!Number.isFinite(x))return S.set(x,y,r.z+out);
+  if(first||!this.spotKnown||(!this.cavity&&this.mouthAge===C.mouthEvery)){
+   const clearance=C.clear+C.clearH*H;let found=false,open=false;
+   for(let on=0;on<=C.spotScan&&!found;on+=1.5){
+    const sx=x+on,z0=r.z+out+bend(sx);let lip=false;
+    for(let dz=0;dz<=C.spotOut;dz++){
+     // (Off the face out to the open air: from under the lip, it is the curtain's front there, on down the line.)
+     if(this.waterUnder(i,sx,z0+dz,-Infinity)+clearance>y+C.spotRise){if(!lip){let over=0;for(const h of this.crossings(i,sx,z0+dz))if(h>y)over++;lip=over>=2&&over%2===0;}continue;}
+     if(lip)break;
+     const sees=!this.hidden(i,this.spotProbe.set(sx,y,z0+dz),r);
+     if(sees||!open){this.spotAt.set(sx-r.x,0,z0+dz-r.z);open=true;found=sees;}
+     break;
+    }
+   }
+   if(!open)this.spotAt.set(x-r.x,0,out+bend(x));
+   this.spotKnown=true;
+  }
+  return S.set(r.x+this.spotAt.x,y,r.z+this.spotAt.z);
  }
  /** Where the wave's face is at x, as z (its first rise to half its height, from the water in front): the tube runs
   * along it, bent where the crest turns toward land. */
