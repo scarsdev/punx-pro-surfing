@@ -3,7 +3,8 @@
  * barrel the harder the button combination required gets").
  *
  * Once he is covered, short phrases of button prompts (△ ○ ✕ □ and the d-pad's ← →) slide along a lane to a hit gate on
- * a steady beat. Hitting them on the beat keeps his balance; a miss, a wrong button or a hold let go too soon costs some,
+ * a steady beat. Hitting them on the beat keeps his balance; a sloppy press (the right button, off the beat) costs a
+ * little, a miss, a wrong button or a hold let go too soon more,
  * and with none left the lip takes him (main.ts sets the ride's wipeout reason). Phrases take their level from how long
  * he has been in the tube (and how deep): the first second or two is a welcome (a count-in, two of the same button,
  * slow); deep, long tubes ask for long mixed phrases, d-pad and face buttons together, held notes, off-beats, a faster
@@ -15,9 +16,10 @@
 
 export type BeatButton='triangle'|'circle'|'cross'|'square'|'left'|'right';
 export const BEAT_BUTTONS:readonly BeatButton[]=['triangle','circle','cross','square','left','right'];
-export type BeatGrade='perfect'|'good'|'miss'|'wrong'|'dropped';
-/** The per-hit grades, in our own words (surf talk): dead on the beat, near it, missed, the wrong button, a hold let go. */
-export const BEAT_WORDS:Record<BeatGrade,string>={perfect:'DIALLED',good:'SOLID',miss:'WOBBLE',wrong:'WRONG RAIL',dropped:'LET GO'};
+export type BeatGrade='perfect'|'good'|'sloppy'|'miss'|'wrong'|'dropped';
+/** The per-hit grades, in our own words (surf talk): dead on the beat, near it, the right button well off it (the user's
+ * word, Nov 21 2026), missed, the wrong button, a hold let go. */
+export const BEAT_WORDS:Record<BeatGrade,string>={perfect:'DIALLED',good:'SOLID',sloppy:'SLOPPY',miss:'WOBBLE',wrong:'WRONG RAIL',dropped:'LET GO'};
 /** A phrase hit all dead on the beat. */
 export const BEAT_PHRASE_WORD='IN THE POCKET';
 
@@ -27,7 +29,8 @@ export interface BeatLevel {
  /** Face buttons it draws from (1: the same one all phrase; 4: all of them), and whether the d-pad joins them. */faces:number;dpad:boolean;
  /** Chances per prompt: half a beat after the last (an eighth), two buttons at once, a held prompt, half a beat late (off the beat). */
  eighths:number;doubles:number;holds:number;offbeat:number;
- /** Timing windows either side of the beat (s): dead on (`perfect`) and near it (`good`, the most a hit can be off). */
+ /** Timing windows either side of the beat (s): dead on (`perfect`) and near it (`good`, the most a clean hit can be off;
+  * out to TUBE_RHYTHM.sloppy.window × it the right button is a sloppy press). */
  perfect:number;good:number;
  /** Balance a miss or a wrong button costs (a full balance is 1). */cost:number;
  /** Beats of rest after a phrase. */rest:number;
@@ -59,8 +62,11 @@ export const TUBE_RHYTHM={
  /** Balance gained by a dead-on hit, a near one and a hold kept to its end (capped at full). A hold let go early costs
   * this share of the level's miss cost. */
  gain:{perfect:.08,good:.04,hold:.03},dropShare:.5,
+ /** A sloppy press: the right button out to `window` × the level's near window off the beat. It gains nothing and costs
+  * `share` of a miss, so a press that's off still answers (its sound, its word: EARLY or LATE) and beats no press. */
+ sloppy:{window:1.6,share:.35},
  /** Points (× (1 + levelStep × level)): a hit dead on, near, a hold kept to its end, a phrase all dead on. */
- points:{perfect:75,good:35,hold:50,phrase:150,levelStep:.3},
+ points:{perfect:75,good:35,sloppy:10,hold:50,phrase:150,levelStep:.3},
  /** Seconds a press is taken back for the screen's own lag (presses land a touch late of what's drawn). */
  inputLag:.03,
  /** Never ask for a third ✕ inside this many seconds: three ✕ taps that quick are the pull-off (pull-off.ts PULL_OFF). */
@@ -97,7 +103,7 @@ export interface TubeRhythm {
  active:boolean;fallen:boolean;seed:number;rng:()=>number;
  /** Ride time the tube began, the clock's last step. */started:number;now:number;
  balance:number;streak:number;bestStreak:number;points:number;
- counts:{perfect:number;good:number;miss:number;wrong:number;dropped:number;held:number};
+ counts:{perfect:number;good:number;sloppy:number;miss:number;wrong:number;dropped:number;held:number};
  level:BeatLevel;maxLevel:number;
  notes:BeatNote[];phrases:BeatPhrase[];
  /** Beat ticks to come (ride times) and whether each opens a phrase. */ticks:{at:number;accent:boolean;beat:number}[];
@@ -117,11 +123,11 @@ export function beatLevel(tubeTime:number,depth=0):BeatLevel{
  return TUBE_RHYTHM.levels[Math.min(i,TUBE_RHYTHM.levels.length-1)];
 }
 /** What a prompt hit at `level` pays. */
-export const beatPoints=(kind:'perfect'|'good'|'hold'|'phrase',level:number)=>Math.round(TUBE_RHYTHM.points[kind]*(1+TUBE_RHYTHM.points.levelStep*level));
+export const beatPoints=(kind:'perfect'|'good'|'sloppy'|'hold'|'phrase',level:number)=>Math.round(TUBE_RHYTHM.points[kind]*(1+TUBE_RHYTHM.points.levelStep*level));
 
 export function createTubeRhythm():TubeRhythm{
  return {active:false,fallen:false,seed:1,rng:mulberry32(1),started:0,now:0,balance:1,streak:0,bestStreak:0,points:0,
-  counts:{perfect:0,good:0,miss:0,wrong:0,dropped:0,held:0},level:TUBE_RHYTHM.levels[0],maxLevel:0,notes:[],phrases:[],ticks:[],
+  counts:{perfect:0,good:0,sloppy:0,miss:0,wrong:0,dropped:0,held:0},level:TUBE_RHYTHM.levels[0],maxLevel:0,notes:[],phrases:[],ticks:[],
   nextStart:0,nextBeat:60/TUBE_RHYTHM.levels[0].bpm,crosses:[],events:[],nextId:1,phraseId:1};
 }
 /** A tube begins at ride time `now`: a fresh balance, the count-in ticking. `carry`: picked up from a tube he slipped
@@ -129,7 +135,7 @@ export function createTubeRhythm():TubeRhythm{
 export function startTubeRhythm(r:TubeRhythm,now:number,seed:number,carry?:{time:number;balance:number}){
  const carried=Math.max(0,carry?.time??0),level=beatLevel(carried),beat=60/level.bpm;
  Object.assign(r,{active:true,fallen:false,seed,rng:mulberry32(seed),started:now-carried,now,balance:carry?clamp(carry.balance):1,streak:0,bestStreak:0,points:0,
-  counts:{perfect:0,good:0,miss:0,wrong:0,dropped:0,held:0},level,maxLevel:level.level,nextStart:now+TUBE_RHYTHM.countIn*beat,nextBeat:beat,nextId:1,phraseId:1});
+  counts:{perfect:0,good:0,sloppy:0,miss:0,wrong:0,dropped:0,held:0},level,maxLevel:level.level,nextStart:now+TUBE_RHYTHM.countIn*beat,nextBeat:beat,nextId:1,phraseId:1});
  r.notes.length=0;r.phrases.length=0;r.ticks.length=0;r.crosses.length=0;r.events.length=0;
  for(let i=0;i<TUBE_RHYTHM.countIn;i++)r.ticks.push({at:now+i*beat,accent:i===0,beat});
  return r;
@@ -138,17 +144,18 @@ export function startTubeRhythm(r:TubeRhythm,now:number,seed:number,carry?:{time
 export function endTubeRhythm(r:TubeRhythm){r.active=false;r.events.length=0;return tubeRhythmSummary(r);}
 export function tubeRhythmSummary(r:TubeRhythm){
  // (A held prompt is judged twice: its press, then whether it was held to its end.)
- const c=r.counts,judged=c.perfect+c.good+c.miss+c.wrong+c.dropped+c.held;
- return {judged,perfect:c.perfect,good:c.good,hits:c.perfect+c.good+c.held,missed:c.miss+c.wrong+c.dropped,
-  /** Dead-on hits and holds kept count whole, near ones .6. */accuracy:judged?clamp((c.perfect+.6*c.good+c.held)/judged):0,
+ const c=r.counts,judged=c.perfect+c.good+c.sloppy+c.miss+c.wrong+c.dropped+c.held;
+ return {judged,perfect:c.perfect,good:c.good,sloppy:c.sloppy,hits:c.perfect+c.good+c.held,missed:c.miss+c.wrong+c.dropped,
+  /** Dead-on hits and holds kept count whole, near ones .6, sloppy ones .2. */accuracy:judged?beatAccuracy(c,judged):0,
   points:r.points,maxLevel:r.maxLevel,bestStreak:r.bestStreak,fallen:r.fallen};
 }
 export type TubeRhythmSummary=ReturnType<typeof tubeRhythmSummary>;
+const beatAccuracy=(c:TubeRhythm['counts'],judged:number)=>clamp((c.perfect+.6*c.good+.2*c.sloppy+c.held)/judged);
 /** The tally the barrel keeps while it runs (surf-barrel.ts BarrelRhythm), written into `into` (no allocation per step). */
 export function tallyTubeRhythm(r:TubeRhythm,into:{points:number;accuracy:number;judged:number;hits:number;level:number}){
- const c=r.counts,judged=c.perfect+c.good+c.miss+c.wrong+c.dropped+c.held;
+ const c=r.counts,judged=c.perfect+c.good+c.sloppy+c.miss+c.wrong+c.dropped+c.held;
  into.points=r.points;into.judged=judged;into.hits=c.perfect+c.good+c.held;into.level=r.maxLevel;
- into.accuracy=judged?clamp((c.perfect+.6*c.good+c.held)/judged):0;
+ into.accuracy=judged?beatAccuracy(c,judged):0;
  return into;
 }
 /** His ride's reason when his balance is gone (surf-wipeout.ts reads "lip" as a heavy one). */
@@ -204,6 +211,10 @@ function resolve(r:TubeRhythm,n:BeatNote,grade:BeatGrade,at:number){
   n.state=n.hold>0?'held':'hit';r.counts[grade]++;r.streak++;r.bestStreak=Math.max(r.bestStreak,r.streak);
   points=beatPoints(grade,n.level);r.balance=clamp(r.balance+TUBE_RHYTHM.gain[grade]);
   if(phrase&&grade==='perfect')phrase.perfect++;
+ }else if(grade==='sloppy'){
+  // (Taken, but off: no gain, a little balance, the streak gone; a held one still has to be held.)
+  n.state=n.hold>0?'held':'hit';r.counts.sloppy++;r.streak=0;points=beatPoints('sloppy',n.level);
+  r.balance=clamp(r.balance-level.cost*TUBE_RHYTHM.sloppy.share);
  }else{
   n.state='missed';r.counts[grade]++;r.streak=0;
   r.balance=clamp(r.balance-level.cost*(grade==='dropped'?TUBE_RHYTHM.dropShare:1));
@@ -221,16 +232,19 @@ function finishNote(r:TubeRhythm,phrase:BeatPhrase){
  }
 }
 
-/** The prompt a press at `t` is for: of those whose window holds it, the first that wants that button, else the first. */
+/** How far off the beat a press can be and still be taken (sloppily) for a prompt. */
+const reachFor=(n:BeatNote)=>windowFor(n).good*TUBE_RHYTHM.sloppy.window;
+/** The prompt a press at `t` is for: the nearest open one in reach that wants that button, else (a wrong button) the
+ * first whose near window holds it. */
 function noteFor(r:TubeRhythm,button:BeatButton,t:number){
- let first:BeatNote|undefined;
+ let best:BeatNote|undefined,bestOff=Infinity,wrong:BeatNote|undefined;
  for(const n of r.notes){
   if(n.state!=='open')continue;
-  if(Math.abs(t-n.at)>windowFor(n).good)continue;
-  if(n.buttons.includes(button)&&!n.pressed.includes(button))return n;
-  first??=n;
+  const off=Math.abs(t-n.at);if(off>reachFor(n))continue;
+  if(n.buttons.includes(button)&&!n.pressed.includes(button)){if(off<bestOff){best=n;bestOff=off;}}
+  else if(off<=windowFor(n).good)wrong??=n;
  }
- return first;
+ return best??wrong;
 }
 
 /** One step of the ride's clock to `now`: lay out phrases ahead, take the presses, grade what's due, tick the beat.
@@ -263,8 +277,8 @@ export function stepTubeRhythm(r:TubeRhythm,now:number,presses:readonly BeatPres
  for(const p of presses)tryPress(r,p.button,p.at-TUBE_RHYTHM.inputLag);
  const down=autoHeld??held;
  for(const n of r.notes){
-  // Missed: its window gone by with it not (fully) pressed.
-  if(n.state==='open'&&now-TUBE_RHYTHM.inputLag>n.at+windowFor(n).good)resolve(r,n,'miss',n.at+windowFor(n).good);
+  // Missed: its reach gone by with it not (fully) pressed.
+  if(n.state==='open'&&now-TUBE_RHYTHM.inputLag>n.at+reachFor(n))resolve(r,n,'miss',n.at+reachFor(n));
   // A held prompt: let go before its end costs; held to it, it pays.
   else if(n.state==='held'){
    const end=n.at+n.hold;
@@ -286,7 +300,8 @@ function tryPress(r:TubeRhythm,button:BeatButton,t:number){
  if(!n.buttons.includes(button)||n.pressed.includes(button)){resolve(r,n,'wrong',t);return;}
  n.pressed.push(button);n.offset=Math.abs(t-n.at)>Math.abs(n.offset)?t-n.at:n.offset;
  if(n.pressed.length<n.buttons.length)return;
- resolve(r,n,Math.abs(n.offset)<=windowFor(n).perfect?'perfect':'good',t);
+ const off=Math.abs(n.offset),lv=windowFor(n);
+ resolve(r,n,off<=lv.perfect?'perfect':off<=lv.good?'good':'sloppy',t);
 }
 
 /** Where a prompt sits on the lane: 1 at the far end as it shows, 0 at the hit gate, below 0 past it. */

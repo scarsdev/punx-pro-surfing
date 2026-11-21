@@ -1952,11 +1952,12 @@ function stepTubeRhythmRide(m:DynamicRide,scripted:boolean){
   tubeRhythmHud.event(e,m.age);
   if(e.kind==='beat')actionAudio.tubeBeat(e.accent);
   else if(e.kind==='grade'){
-   const hit=e.grade==='perfect'||e.grade==='good';actionAudio.tubeNote(hit?e.grade as 'perfect'|'good':'miss');
-   // (And the pad's tick, a double tick dead on, or a dull thud: pad-haptics.ts, gated there.)
-   padHaptics.pulse(e.grade==='perfect'?'rhythm-perfect':hit?'rhythm-hit':'rhythm-miss');
-   // A miss rocks him on his line: a twitch the tube's line steadies.
-   if(!hit)m.yawRate+=(e.note.id%2?1:-1)*.35;
+   // Every press answers by ear: a bell dead on, a mallet note near it, a dull flam when sloppy, a bwomp for a miss.
+   const hit=e.grade==='perfect'||e.grade==='good',sloppy=e.grade==='sloppy';actionAudio.tubeNote(hit||sloppy?e.grade as 'perfect'|'good'|'sloppy':'miss');
+   // (And the pad's tick, a double tick dead on, or a dull thud: pad-haptics.ts, gated there. Sloppy was still taken.)
+   padHaptics.pulse(e.grade==='perfect'?'rhythm-perfect':hit||sloppy?'rhythm-hit':'rhythm-miss');
+   // A miss rocks him on his line: a twitch the tube's line steadies (a sloppy press, a smaller one).
+   if(!hit)m.yawRate+=(e.note.id%2?1:-1)*(sloppy?.15:.35);
   }
   else if(e.kind==='phrase')actionAudio.tubeCall('sfx:tube-pocket');
  }

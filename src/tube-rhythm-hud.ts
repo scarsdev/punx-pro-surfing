@@ -11,7 +11,7 @@ import './tube-rhythm-hud.css';
 export const BEAT_COLOURS:Record<BeatButton,string>={triangle:'#6bf4dc',circle:'#ffe45c',cross:'#8fbcf0',square:'#f4a6dc',left:'#ffffff',right:'#ffffff'};
 /** The keyboard's keys for them (the face buttons' own keys in the ride: T, E, Shift, Q; the arrows). */
 export const BEAT_KEYS:Record<BeatButton,string>={triangle:'T',circle:'E',cross:'⇧',square:'Q',left:'←',right:'→'};
-const NAVY='#061c38',INK='#03152f',GRADE_COLOURS:Record<string,string>={perfect:'#fff27a',good:'#6bf4dc',miss:'#ffffff',wrong:'#ffffff',dropped:'#ffffff'};
+const NAVY='#061c38',INK='#03152f',GRADE_COLOURS:Record<string,string>={perfect:'#fff27a',good:'#6bf4dc',sloppy:'#9fc4ff',miss:'#ffffff',wrong:'#ffffff',dropped:'#ffffff'};
 const SEGMENTS=12;
 
 export function createTubeRhythmHud(){
@@ -75,7 +75,8 @@ export function createTubeRhythmHud(){
  function draw(r:TubeRhythm,now:number,keyboard:boolean){
   if(!g||!size())return;
   g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
-  const mid=h*.5,band=h*.62,slant=band*.32,gate=w*.13,end=w-slant-8,span=end-gate,rad=Math.min(band*.42,h*.3);
+  // (Prompts a tad bigger, the user Nov 21 2026: the plate's radius ~.28 of the lane, which grew 82 → 96 px.)
+  const mid=h*.5,band=h*.64,slant=band*.32,gate=w*.13,end=w-slant-8,span=end-gate,rad=Math.min(band*.44,h*.3);
   // The lane: a slanted navy band, aqua edge on top.
   g.beginPath();g.moveTo(slant+2,mid-band/2);g.lineTo(w-2,mid-band/2);g.lineTo(w-2-slant,mid+band/2);g.lineTo(2,mid+band/2);g.closePath();
   g.fillStyle=fill??'rgba(6,28,56,.85)';g.fill();
@@ -140,10 +141,11 @@ export function createTubeRhythmHud(){
    if(root.hidden)return;
    if(e.kind==='beat'){lastBeat=e.at;return;}
    if(e.kind==='grade'){
-    const hit=e.grade==='perfect'||e.grade==='good';
-    say(BEAT_WORDS[e.grade],hit?e.streak>=4?`×${e.streak}`:e.note.offset>.02?'LATE':e.note.offset<-.02?'EARLY':'':'',GRADE_COLOURS[e.grade]);
+    const hit=e.grade==='perfect'||e.grade==='good',sloppy=e.grade==='sloppy',side=e.note.offset>.02?'LATE':e.note.offset<-.02?'EARLY':'';
+    say(BEAT_WORDS[e.grade],hit?e.streak>=4?`×${e.streak}`:side:sloppy?side:'',GRADE_COLOURS[e.grade]);
     if(hit)bursts.push({at:now,colour:e.grade==='perfect'?'#fff27a':'#6bf4dc',size:e.grade==='perfect'?1.3:.8});
-    else restart(balanceBox,'shake');
+    else if(sloppy)bursts.push({at:now,colour:'#9fc4ff',size:.4});
+    if(!hit)restart(balanceBox,'shake');
     return;
    }
    if(e.kind==='hold'){bursts.push({at:now,colour:'#a0ffb1',size:1});return;}

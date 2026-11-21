@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BEAT_WORDS,BEAT_PHRASE_WORD,TUBE_RHYTHM,beatLevel,createTubeRhythm,endTubeRhythm,laneSpot,startTubeRhythm,stepTubeRhythm,tubeRhythmSummary,type BeatAuto,type BeatButton,type BeatEvent,type BeatNote} from './tube-rhythm';
+import {BEAT_WORDS,BEAT_PHRASE_WORD,TUBE_RHYTHM,beatLevel,beatPoints,createTubeRhythm,endTubeRhythm,laneSpot,startTubeRhythm,stepTubeRhythm,tubeRhythmSummary,type BeatAuto,type BeatButton,type BeatEvent,type BeatNote} from './tube-rhythm';
 
 const none=new Set<BeatButton>();
 /** A tube ridden from t=0 for `seconds` at 120 steps a second; the notes it asked for and every event. */
@@ -78,6 +78,46 @@ test('presses: on the beat is dialled, near it solid; a wrong button is a miss; 
  const wrong=stepTubeRhythm(r,w.at,[{button:(['triangle','circle','cross','square','left','right'] as BeatButton[]).find(x=>!w.buttons.includes(x))!,at:w.at+lag}],none).find(e=>e.kind==='grade');
  assert.ok(wrong&&wrong.kind==='grade'&&wrong.grade==='wrong');
  assert.ok(r.balance<before);void other;
+});
+
+test('a sloppy press (the right button, well off the beat) is taken: SLOPPY, no gain, a little balance, never a miss',()=>{
+ const lag=TUBE_RHYTHM.inputLag;
+ for(const side of [1,-1]){
+  const r=startTubeRhythm(createTubeRhythm(),0,9);
+  stepTubeRhythm(r,.5,[],none);
+  const n=r.notes[0],lv=TUBE_RHYTHM.levels[n.level],off=side*lv.good*(1+TUBE_RHYTHM.sloppy.window)/2;
+  const ev=stepTubeRhythm(r,Math.max(r.now,n.at+off)+.001,[{button:n.buttons[0],at:n.at+off+lag}],none).find(e=>e.kind==='grade');
+  assert.ok(ev&&ev.kind==='grade'&&ev.grade==='sloppy',side>0?'late':'early');
+  assert.equal(BEAT_WORDS.sloppy,'SLOPPY');
+  const cost=lv.cost*TUBE_RHYTHM.sloppy.share;
+  assert.ok(Math.abs(r.balance-(1-cost))<1e-9&&cost<lv.cost,'costs less than a miss');
+  assert.equal(r.streak,0);assert.ok(ev.points>0&&ev.points<beatPoints('good',n.level));
+  // (Taken: the prompt's window going by is no miss as well.)
+  stepTubeRhythm(r,n.at+lv.good*TUBE_RHYTHM.sloppy.window+.05,[],none);assert.equal(n.grade,'sloppy');assert.equal(r.counts.miss,0);assert.equal(r.counts.sloppy,1);
+  const s=tubeRhythmSummary(r);assert.equal(s.hits,0);assert.equal(s.sloppy,1);assert.ok(s.accuracy>0&&s.accuracy<.6);
+ }
+ // Further off than that is no press for it at all; the prompt goes by as a miss.
+ const r=startTubeRhythm(createTubeRhythm(),0,9);stepTubeRhythm(r,.5,[],none);
+ const n=r.notes[0],far=TUBE_RHYTHM.levels[n.level].good*TUBE_RHYTHM.sloppy.window+.02;
+ stepTubeRhythm(r,n.at-far+.001,[{button:n.buttons[0],at:n.at-far+lag}],none);assert.equal(n.state,'open');
+ stepTubeRhythm(r,n.at+1,[],none);assert.equal(n.grade,'miss');
+ // Two prompts close together: a press goes to the nearer, so a sloppy reach never steals the next one's clean hit.
+ let checked=false;
+ for(let seed=1;seed<60&&!checked;seed++){
+  const q=startTubeRhythm(createTubeRhythm(),0,seed);
+  for(let t=0;t<12&&!checked;t+=1/120){
+   stepTubeRhythm(q,t,[],none,0,'perfect');
+   const open=q.notes.filter(x=>x.state==='open');
+   for(let i=0;i+1<open.length;i++){
+    const a=open[i],b=open[i+1],shared=b.buttons.length===1&&a.buttons.includes(b.buttons[0]);
+    if(!shared||b.at-a.at>TUBE_RHYTHM.levels[a.level].good*TUBE_RHYTHM.sloppy.window*1.5||a.at-t>.05)continue;
+    const press=b.at-TUBE_RHYTHM.levels[b.level].perfect*.5;
+    stepTubeRhythm(q,Math.max(t,press),[{button:b.buttons[0],at:press+lag}],none);
+    assert.ok(b.grade==='perfect'||b.grade==='good',`seed ${seed}: ${b.grade}`);checked=true;break;
+   }
+  }
+ }
+ assert.ok(checked,'found two close prompts of one button');
 });
 
 test('a held prompt let go too soon costs; held to its end it pays',()=>{

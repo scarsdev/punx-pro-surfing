@@ -1,3 +1,4 @@
+import {TUBE_SOUNDS,renderTubeSound,type TubeSound} from './tube-rhythm-sounds';
 import {startAllocatedSource,connectAllocatedSource,allocatedBuffer,allocatedBuffers,createAssignedCues,audioSlug,assignedVariations,nextVariationIndex} from './audio-allocations';
 import {SCORE_BANDS,scoreBandClips,scoreBandEvent,scoreBandFor,type ScoreBandKind} from './score-bands';
 import {HIGH_SCORE_URL,NEW_HIGH_SCORE_TAKES} from './sound-takes';
@@ -124,15 +125,15 @@ export function createSurfActionAudio(seed=0xc4ee12){
  const replayEvents:SurfActionReplayEvent[]=[];
  const recordReplayEvent=(event:SurfActionReplayInput)=>{if(replayRecording)replayEvents.push({...event,time:replayClock} as SurfActionReplayEvent);};
  const replayGroups:Record<SurfActionReplayGroup,ReturnType<typeof createAssignedCues>>={assigned,score:scoreReplacement,superAirCue,superAirSfx,orb:orbFilling,flowFull,flowSpend,flowDemerit,run:runCue,wildlife:wildlifeCues,yell:kayakerYells,rotation:rotationCue,section:sectionCalls,gauge:gaugeCue,moveSfx,moveFollow,hazardAlert:hazardAlerts,hazardBeep:hazardBeeps,tubeBeat,tubeNote,tubeCall};
- /** The tube rhythm's built-in sounds, until a slot has one (tube-rhythm.ts): short and soft, on the effects master. */
- function synthTube(kind:'beat'|'accent'|'perfect'|'good'|'miss'){
-  if(!ctx||!master||muted||hidden||blocked||ctx.state!=='running')return;
-  const t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();
-  const [type,f0,f1,level,length]:[OscillatorType,number,number,number,number]=kind==='beat'?['triangle',1500,1100,.07,.05]:kind==='accent'?['triangle',2100,1500,.1,.06]
-   :kind==='perfect'?['sine',1320,1980,.12,.16]:kind==='good'?['sine',990,1180,.09,.1]:['square',190,110,.05,.16];
-  o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+length*.8);
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.004);g.gain.exponentialRampToValueAtTime(.0005,t+length);
-  o.connect(g);g.connect(master);o.start(t);o.stop(t+length+.02);o.onended=()=>{o.disconnect();g.disconnect();};
+ /** The tube rhythm's built-in sounds, until a slot has one (tube-rhythm-sounds.ts): drawn once per kind, then each
+  * press plays the frame it lands, on the effects master. */
+ const tubeBuffers=new Map<TubeSound,AudioBuffer>();
+ function synthTube(kind:TubeSound){
+  if(!ctx||!master||muted||hidden||blocked||disposed||!volume||ctx.state!=='running')return;
+  let buffer=tubeBuffers.get(kind);
+  if(!buffer){const data=renderTubeSound(kind,ctx.sampleRate);buffer=ctx.createBuffer(1,data.length,ctx.sampleRate);buffer.getChannelData(0).set(data);tubeBuffers.set(kind,buffer);}
+  const source=ctx.createBufferSource(),g=ctx.createGain();source.buffer=buffer;g.gain.value=TUBE_SOUNDS[kind].gain;
+  source.connect(g);g.connect(master);source.onended=()=>{source.disconnect();g.disconnect();};source.start();
  }
  function playAssigned(group:SurfActionReplayGroup,id:string,fallback?:string,timingHandled=false,expression?:{gain:number;rate:number}){
   if(group==='rotation'&&(disposed||muted||hidden||!volume))return false;
@@ -294,11 +295,11 @@ export function createSurfActionAudio(seed=0xc4ee12){
    * the hazard is, on its own voice too. */
   hazardBeep(expression:{gain:number;rate:number}){if(!disposed)playAssigned('hazardBeep','sfx:hazard-beep',undefined,false,expression);},
   /** The tube rhythm's beat (tube-rhythm.ts; `accent`: the first of a phrase), on a voice of its own: its slot's sound,
-   * else a soft built-in tick so the prompts can be hit in time. */
+   * else a built-in woodblock tick (tube-rhythm-sounds.ts) so the prompts can be hit in time. */
   tubeBeat(accent:boolean){if(!disposed&&!playAssigned('tubeBeat','sfx:tube-beat',undefined,false,{gain:accent?1:.7,rate:accent?1.12:1}))synthTube(accent?'accent':'beat');},
-  /** A prompt hit dead on (DIALLED), near the beat (SOLID) or missed (WOBBLE: missed, a wrong button, a hold let go), on
-   * its own voice: its slot's sound, else a soft built-in blip. */
-  tubeNote(grade:'perfect'|'good'|'miss'){if(!disposed&&!playAssigned('tubeNote',grade==='perfect'?'sfx:tube-perfect':grade==='good'?'sfx:tube-hit':'sfx:tube-miss'))synthTube(grade);},
+  /** A prompt hit dead on (DIALLED), near the beat (SOLID), the right button well off it (SLOPPY) or missed (WOBBLE:
+   * missed, a wrong button, a hold let go), on its own voice: its slot's sound, else its built-in one (tube-rhythm-sounds.ts). */
+  tubeNote(grade:'perfect'|'good'|'sloppy'|'miss'){if(!disposed&&!playAssigned('tubeNote',grade==='perfect'?'sfx:tube-perfect':grade==='good'?'sfx:tube-hit':grade==='sloppy'?'sfx:tube-sloppy':'sfx:tube-miss'))synthTube(grade);},
   /** A phrase all dialled (IN THE POCKET), or his balance gone (the lip takes him): their slots only. */
   tubeCall(id:'sfx:tube-pocket'|'sfx:tube-knocked'){if(!disposed)playAssigned('tubeCall',id);},
   /** A held move let go dead on the centre bar of its gauge's PERFECT zone (surf-hold-gauge.ts): the gauge's celebration
