@@ -38,7 +38,7 @@ export type SurfActionSound=keyof typeof SURF_ACTION_SOUNDS;
 const BUILT_IN_TRICKS:readonly string[]=['shoveit','rodeo','superman'];
 /** The wildlife and hazard sound slots (audio-allocations.ts). */
 export type WildlifeSound='sfx:dolphins'|'sfx:turtle'|'sfx:whale'|'sfx:orca'|'sfx:wildlife-bonus'|'sfx:shark-warning'|'sfx:shark-bail'|'sfx:bluebottles'|'sfx:jellyfish-sting'|'sfx:drop-in'|'sfx:jetski'|'sfx:kayaker-angry'|'sfx:dinghy'|'sfx:obstacle-hit'|'sfx:hurdle'|'sfx:kayak-air'|'sfx:kayak-spray'|'sfx:kayak-hit';
-export type SurfActionReplayGroup='assigned'|'score'|'superAirCue'|'superAirSfx'|'orb'|'flowFull'|'flowSpend'|'flowDemerit'|'run'|'wildlife'|'yell'|'rotation'|'section'|'gauge'|'moveSfx'|'moveFollow'|'hazardAlert'|'hazardBeep';
+export type SurfActionReplayGroup='assigned'|'score'|'superAirCue'|'superAirSfx'|'orb'|'flowFull'|'flowSpend'|'flowDemerit'|'run'|'wildlife'|'yell'|'rotation'|'section'|'gauge'|'moveSfx'|'moveFollow'|'hazardAlert'|'hazardBeep'|'tubeBeat'|'tubeNote'|'tubeCall';
 export type SurfActionReplayEvent=
  |{time:number;target:'cue';id:SurfActionSound}
  |{time:number;target:'assigned';group:SurfActionReplayGroup;id:string;fallback?:string;timingHandled?:boolean;gain?:number;rate?:number}
@@ -105,7 +105,7 @@ export function moveSoundEvents(before:ReturnType<typeof moveSoundSnapshot>,afte
 export function createSurfActionAudio(seed=0xc4ee12){
  const rotationCue=createAssignedCues(),rotationMilestones=createAirRotationMilestones();rotationCue.setVolume(.8);
  let lastRotation=0;
- const assigned=createAssignedCues(),scoreReplacement=createAssignedCues(),superAirCue=createAssignedCues(),superAirSfx=createAssignedCues(),orbFilling=createAssignedCues(),flowFull=createAssignedCues(),flowSpend=createAssignedCues(),flowDemerit=createAssignedCues(),runCue=createAssignedCues(),wildlifeCues=createAssignedCues(),kayakerYells=createAssignedCues(),sectionCalls=createAssignedCues(),gaugeCue=createAssignedCues(),moveSfx=createAssignedCues(),moveFollow=createAssignedCues(),hazardAlerts=createAssignedCues(),hazardBeeps=createAssignedCues();hazardAlerts.setVolume(.8);hazardBeeps.setVolume(.8);assigned.setVolume(.8);moveSfx.setVolume(.8);moveFollow.setVolume(.8);sectionCalls.setVolume(.8);gaugeCue.setVolume(.8);scoreReplacement.setVolume(.8);superAirCue.setVolume(.8);superAirSfx.setVolume(.8);orbFilling.setVolume(.8);flowFull.setVolume(.8);flowSpend.setVolume(.8);flowDemerit.setVolume(.8);runCue.setVolume(.8);wildlifeCues.setVolume(.8);kayakerYells.setVolume(.8);
+ const assigned=createAssignedCues(),scoreReplacement=createAssignedCues(),superAirCue=createAssignedCues(),superAirSfx=createAssignedCues(),orbFilling=createAssignedCues(),flowFull=createAssignedCues(),flowSpend=createAssignedCues(),flowDemerit=createAssignedCues(),runCue=createAssignedCues(),wildlifeCues=createAssignedCues(),kayakerYells=createAssignedCues(),sectionCalls=createAssignedCues(),gaugeCue=createAssignedCues(),moveSfx=createAssignedCues(),moveFollow=createAssignedCues(),hazardAlerts=createAssignedCues(),hazardBeeps=createAssignedCues(),tubeBeat=createAssignedCues(),tubeNote=createAssignedCues(),tubeCall=createAssignedCues();hazardAlerts.setVolume(.8);hazardBeeps.setVolume(.8);assigned.setVolume(.8);moveSfx.setVolume(.8);moveFollow.setVolume(.8);sectionCalls.setVolume(.8);gaugeCue.setVolume(.8);scoreReplacement.setVolume(.8);superAirCue.setVolume(.8);superAirSfx.setVolume(.8);orbFilling.setVolume(.8);flowFull.setVolume(.8);flowSpend.setVolume(.8);flowDemerit.setVolume(.8);runCue.setVolume(.8);wildlifeCues.setVolume(.8);kayakerYells.setVolume(.8);
  let ctx:AudioContext|undefined,master:GainNode|undefined,loading:Promise<void>|undefined,resuming:Promise<void>|undefined;
  const buffers=new Map<SurfActionSound,AudioBuffer[]>();
  const chooseCheer=createPraiseShuffle(PERFECT_CHEER_URLS.length,seed);
@@ -123,7 +123,17 @@ export function createSurfActionAudio(seed=0xc4ee12){
  let replayRecording=false,replayClock=0;
  const replayEvents:SurfActionReplayEvent[]=[];
  const recordReplayEvent=(event:SurfActionReplayInput)=>{if(replayRecording)replayEvents.push({...event,time:replayClock} as SurfActionReplayEvent);};
- const replayGroups:Record<SurfActionReplayGroup,ReturnType<typeof createAssignedCues>>={assigned,score:scoreReplacement,superAirCue,superAirSfx,orb:orbFilling,flowFull,flowSpend,flowDemerit,run:runCue,wildlife:wildlifeCues,yell:kayakerYells,rotation:rotationCue,section:sectionCalls,gauge:gaugeCue,moveSfx,moveFollow,hazardAlert:hazardAlerts,hazardBeep:hazardBeeps};
+ const replayGroups:Record<SurfActionReplayGroup,ReturnType<typeof createAssignedCues>>={assigned,score:scoreReplacement,superAirCue,superAirSfx,orb:orbFilling,flowFull,flowSpend,flowDemerit,run:runCue,wildlife:wildlifeCues,yell:kayakerYells,rotation:rotationCue,section:sectionCalls,gauge:gaugeCue,moveSfx,moveFollow,hazardAlert:hazardAlerts,hazardBeep:hazardBeeps,tubeBeat,tubeNote,tubeCall};
+ /** The tube rhythm's built-in sounds, until a slot has one (tube-rhythm.ts): short and soft, on the effects master. */
+ function synthTube(kind:'beat'|'accent'|'perfect'|'good'|'miss'){
+  if(!ctx||!master||muted||hidden||blocked||ctx.state!=='running')return;
+  const t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();
+  const [type,f0,f1,level,length]:[OscillatorType,number,number,number,number]=kind==='beat'?['triangle',1500,1100,.07,.05]:kind==='accent'?['triangle',2100,1500,.1,.06]
+   :kind==='perfect'?['sine',1320,1980,.12,.16]:kind==='good'?['sine',990,1180,.09,.1]:['square',190,110,.05,.16];
+  o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+length*.8);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.004);g.gain.exponentialRampToValueAtTime(.0005,t+length);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+length+.02);o.onended=()=>{o.disconnect();g.disconnect();};
+ }
  function playAssigned(group:SurfActionReplayGroup,id:string,fallback?:string,timingHandled=false,expression?:{gain:number;rate:number}){
   if(group==='rotation'&&(disposed||muted||hidden||!volume))return false;
   const mixer=replayGroups[group],played=mixer.play(id,fallback,timingHandled||expression?{...(timingHandled?{timingHandled:true}:{}),...expression}:undefined);
@@ -145,7 +155,7 @@ export function createSurfActionAudio(seed=0xc4ee12){
   voice.stopping=true;voice.source.onended=()=>{voice.source.disconnect();voice.gain.disconnect();if(loopVoices.get(key)===voice){loopVoices.delete(key);if(loopRequests.has(key))startRequestedLoops();}};
   voice.source.stop(now+fade+.02);
  }
- function reset(){rotationMilestones.reset();rotationCue.stop();lastRotation=0;replayRecording=false;replayEvents.length=0;assigned.stop();scoreReplacement.stop();superAirCue.stop();superAirSfx.stop();orbFilling.stop();flowFull.stop();flowSpend.stop();flowDemerit.stop();runCue.stop();wildlifeCues.stop();kayakerYells.stop();sectionCalls.stop();gaugeCue.stop();moveSfx.stop();moveFollow.stop();hazardAlerts.stop();hazardBeeps.stop();kinds.forEach(stop);for(const key of [...loopVoices.keys()])stopLoopVoice(key);loopRequests.clear();}
+ function reset(){rotationMilestones.reset();rotationCue.stop();lastRotation=0;replayRecording=false;replayEvents.length=0;assigned.stop();scoreReplacement.stop();superAirCue.stop();superAirSfx.stop();orbFilling.stop();flowFull.stop();flowSpend.stop();flowDemerit.stop();runCue.stop();wildlifeCues.stop();kayakerYells.stop();sectionCalls.stop();gaugeCue.stop();moveSfx.stop();moveFollow.stop();hazardAlerts.stop();hazardBeeps.stop();tubeBeat.stop();tubeNote.stop();tubeCall.stop();kinds.forEach(stop);for(const key of [...loopVoices.keys()])stopLoopVoice(key);loopRequests.clear();}
  function resume(){
   if(!ctx||hidden||disposed||blocked||ctx.state==='running')return Promise.resolve();
   if(resuming)return resuming;
@@ -283,6 +293,14 @@ export function createSurfActionAudio(seed=0xc4ee12){
   /** A beat of the hazard warning on the face, as loud and as high as hazard-face-mark.ts faceBeep has it for how near
    * the hazard is, on its own voice too. */
   hazardBeep(expression:{gain:number;rate:number}){if(!disposed)playAssigned('hazardBeep','sfx:hazard-beep',undefined,false,expression);},
+  /** The tube rhythm's beat (tube-rhythm.ts; `accent`: the first of a phrase), on a voice of its own: its slot's sound,
+   * else a soft built-in tick so the prompts can be hit in time. */
+  tubeBeat(accent:boolean){if(!disposed&&!playAssigned('tubeBeat','sfx:tube-beat',undefined,false,{gain:accent?1:.7,rate:accent?1.12:1}))synthTube(accent?'accent':'beat');},
+  /** A prompt hit dead on (DIALLED), near the beat (SOLID) or missed (WOBBLE: missed, a wrong button, a hold let go), on
+   * its own voice: its slot's sound, else a soft built-in blip. */
+  tubeNote(grade:'perfect'|'good'|'miss'){if(!disposed&&!playAssigned('tubeNote',grade==='perfect'?'sfx:tube-perfect':grade==='good'?'sfx:tube-hit':'sfx:tube-miss'))synthTube(grade);},
+  /** A phrase all dialled (IN THE POCKET), or his balance gone (the lip takes him): their slots only. */
+  tubeCall(id:'sfx:tube-pocket'|'sfx:tube-knocked'){if(!disposed)playAssigned('tubeCall',id);},
   /** A held move let go dead on the centre bar of its gauge's PERFECT zone (surf-hold-gauge.ts): the gauge's celebration
    * sound, on its own voice so it never cuts off the move's call. */
   holdBullseye(){if(!disposed)playAssigned('gauge',HOLD_BULLSEYE_EVENT);},
@@ -329,12 +347,12 @@ export function createSurfActionAudio(seed=0xc4ee12){
   // Existing UI score stamps can appear when a replay auto-pauses. Let an
   // already-triggered one-shot finish then; hidden tabs suspend all tails.
   update(nextHidden:boolean){
-   if(disposed)return;const wasHidden=hidden;hidden=nextHidden;assigned.setHidden(hidden);scoreReplacement.setHidden(hidden);superAirCue.setHidden(hidden);superAirSfx.setHidden(hidden);orbFilling.setHidden(hidden);flowFull.setHidden(hidden);flowSpend.setHidden(hidden);flowDemerit.setHidden(hidden);runCue.setHidden(hidden);wildlifeCues.setHidden(hidden);kayakerYells.setHidden(hidden);sectionCalls.setHidden(hidden);gaugeCue.setHidden(hidden);moveSfx.setHidden(hidden);moveFollow.setHidden(hidden);hazardAlerts.setHidden(hidden);hazardBeeps.setHidden(hidden);rotationCue.setHidden(hidden);
+   if(disposed)return;const wasHidden=hidden;hidden=nextHidden;assigned.setHidden(hidden);scoreReplacement.setHidden(hidden);superAirCue.setHidden(hidden);superAirSfx.setHidden(hidden);orbFilling.setHidden(hidden);flowFull.setHidden(hidden);flowSpend.setHidden(hidden);flowDemerit.setHidden(hidden);runCue.setHidden(hidden);wildlifeCues.setHidden(hidden);kayakerYells.setHidden(hidden);sectionCalls.setHidden(hidden);gaugeCue.setHidden(hidden);moveSfx.setHidden(hidden);moveFollow.setHidden(hidden);hazardAlerts.setHidden(hidden);hazardBeeps.setHidden(hidden);tubeBeat.setHidden(hidden);tubeNote.setHidden(hidden);tubeCall.setHidden(hidden);rotationCue.setHidden(hidden);
    if(hidden&&ctx?.state==='running')void ctx.suspend();else if(wasHidden&&!hidden)void resume();
   },
   reset,
-  setMuted(value:boolean){muted=value;assigned.setMuted(value);scoreReplacement.setMuted(value);superAirCue.setMuted(value);superAirSfx.setMuted(value);orbFilling.setMuted(value);flowFull.setMuted(value);flowSpend.setMuted(value);flowDemerit.setMuted(value);runCue.setMuted(value);wildlifeCues.setMuted(value);kayakerYells.setMuted(value);sectionCalls.setMuted(value);gaugeCue.setMuted(value);moveSfx.setMuted(value);moveFollow.setMuted(value);hazardAlerts.setMuted(value);hazardBeeps.setMuted(value);rotationCue.setMuted(value);if(master)master.gain.value=value?0:volume;if(value)reset();},
-  setVolume(value:number){volume=Number.isFinite(value)?Math.max(0,Math.min(1,value)):.8;assigned.setVolume(volume);scoreReplacement.setVolume(volume);superAirCue.setVolume(volume);superAirSfx.setVolume(volume);orbFilling.setVolume(volume);flowFull.setVolume(volume);flowSpend.setVolume(volume);flowDemerit.setVolume(volume);runCue.setVolume(volume);wildlifeCues.setVolume(volume);kayakerYells.setVolume(volume);sectionCalls.setVolume(volume);gaugeCue.setVolume(volume);moveSfx.setVolume(volume);moveFollow.setVolume(volume);hazardAlerts.setVolume(volume);hazardBeeps.setVolume(volume);rotationCue.setVolume(volume);if(master)master.gain.value=muted?0:volume;if(!volume)reset();},
+  setMuted(value:boolean){muted=value;assigned.setMuted(value);scoreReplacement.setMuted(value);superAirCue.setMuted(value);superAirSfx.setMuted(value);orbFilling.setMuted(value);flowFull.setMuted(value);flowSpend.setMuted(value);flowDemerit.setMuted(value);runCue.setMuted(value);wildlifeCues.setMuted(value);kayakerYells.setMuted(value);sectionCalls.setMuted(value);gaugeCue.setMuted(value);moveSfx.setMuted(value);moveFollow.setMuted(value);hazardAlerts.setMuted(value);hazardBeeps.setMuted(value);tubeBeat.setMuted(value);tubeNote.setMuted(value);tubeCall.setMuted(value);rotationCue.setMuted(value);if(master)master.gain.value=value?0:volume;if(value)reset();},
+  setVolume(value:number){volume=Number.isFinite(value)?Math.max(0,Math.min(1,value)):.8;assigned.setVolume(volume);scoreReplacement.setVolume(volume);superAirCue.setVolume(volume);superAirSfx.setVolume(volume);orbFilling.setVolume(volume);flowFull.setVolume(volume);flowSpend.setVolume(volume);flowDemerit.setVolume(volume);runCue.setVolume(volume);wildlifeCues.setVolume(volume);kayakerYells.setVolume(volume);sectionCalls.setVolume(volume);gaugeCue.setVolume(volume);moveSfx.setVolume(volume);moveFollow.setVolume(volume);hazardAlerts.setVolume(volume);hazardBeeps.setVolume(volume);tubeBeat.setVolume(volume);tubeNote.setVolume(volume);tubeCall.setVolume(volume);rotationCue.setVolume(volume);if(master)master.gain.value=muted?0:volume;if(!volume)reset();},
   get muted(){return muted;},get volume(){return volume;},
   get status(){return {ready:buffers.size===kinds.length,unlocked:ctx?.state==='running',error,lastRotation,starts:{...starts},
    fireState:!voices.has('fire')?'off':voices.get('fire')!.stopAt!==undefined?'release':(ctx?.currentTime??0)-voices.get('fire')!.started<FIRE_AUDIO_FADE.in?'attack':'sustain',

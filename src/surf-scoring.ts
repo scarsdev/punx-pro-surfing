@@ -3,7 +3,7 @@ import {FACE_TRICKS} from './surf-face-trick';
 import type {ArcMoveId} from './surf-arc-moves';
 import {SCORE_DIFFICULTY as D,createScoreDiscipline,createRideScoreTelemetry,formulaPoints,type ScoreBasis,type ScoreFactors} from './surf-score-formula';
 import {scoreForPlaystyle,type SurfPlaystyle} from './surf-playstyle';
-import {barrelDisciplinePoints} from './surf-barrel';
+import {barrelDisciplinePoints,type BarrelRhythm} from './surf-barrel';
 import {isExtensionAir} from './surf-air-tricks';
 import {isLipBlast,tailFlairActive,type TailFlairState} from './surf-tail-flair';
 import {qualifiesForMermaidKiss,MERMAID_KISS_POINTS} from './surf-mermaid-reward';
@@ -34,6 +34,8 @@ export interface TrickScore {
  /** For the judges (surf-wave-judging.ts): the kind of move, an authored execution (CPU rides), ride time when it banked,
   * the wave's height, a barrel's depth and time near its limit, and a Plan B move performed but lost to a wipeout. */
  maneuver?:ManeuverClass;execution?:Execution;at?:number;waveHeight?:number;depth?:number;riskSeconds?:number;flowLost?:boolean;
+ /** A barrel's tube rhythm (tube-rhythm.ts): how well its prompts were hit (0-1), how many, the hardest level. */
+ rhythm?:{accuracy:number;judged:number;level:number};
  /** The flow meter's zone multiplier on this move's arcade points when it banked (surf-flowmeter.ts). Never judge marks. */
  flowMultiplier?:number;
 }
@@ -170,12 +172,16 @@ export function shouldPlayHighSpinCue(score:Pick<TrickScore,'id'|'kind'|'status'
  return score.id!==handledId&&isHighSpinAir(score);
 }
 
-export interface BarrelPerformance {duration:number;danger:number;slip:number;exitSpeed:number;clean:boolean;depth?:number;stallTime?:number;pumpCycles?:number;exitQuality?:number;riskSeconds?:number;riskPoints?:number}
+export interface BarrelPerformance {duration:number;danger:number;slip:number;exitSpeed:number;clean:boolean;depth?:number;stallTime?:number;pumpCycles?:number;exitQuality?:number;riskSeconds?:number;riskPoints?:number;
+ /** The tube rhythm's tally (tube-rhythm.ts), when it ran. */rhythm?:BarrelRhythm}
 export function scoreBarrel(b:BarrelPerformance):TrickScore {
  const quality=.35*(1-clamp(b.danger))+.2*(1-clamp(b.slip/.8))+.3*clamp(b.duration/5)+.15*clamp(b.exitSpeed/12);
- const depth=clamp(b.depth??0),stall=b.stallTime??0,pumps=b.pumpCycles??0;
- return card({basis:{difficulty:barrelDisciplinePoints(b.duration,depth,stall,pumps,b.exitQuality??quality,b.riskPoints??0),input:clamp(.35+pumps*.1+stall*.15),risk:Math.max(depth,clamp(b.danger)),fullness:clamp(b.exitQuality??quality),section:'barrel'},barrelRiskBase:clamp(b.riskPoints??0,0,27000),maneuver:'barrel',depth,riskSeconds:b.riskSeconds??0,kind:'barrel',name:depth>=.65?'Deep barrel':'Barrel ride',quality,status:'building',duration:b.duration,held:b.duration,rotation:0,landingAngle:null,
-  detail:`${b.duration.toFixed(1)} s · ${Math.round(depth*100)}% deep · ${stall.toFixed(1)} s precision stall · ${pumps} pumps${b.riskSeconds?` · ${b.riskSeconds.toFixed(1)} s near the limit`:''} · ${b.clean?'Clean exit':'Exit to bank'}`});
+ const depth=clamp(b.depth??0),stall=b.stallTime??0,pumps=b.pumpCycles??0,rhythm=b.rhythm?.judged?b.rhythm:undefined;
+ // (Prompts hit on the beat are control: up to .35 more of it, in full from a dozen judged.)
+ const beat=rhythm?.35*clamp(rhythm.accuracy)*clamp(rhythm.judged/12):0;
+ return card({basis:{difficulty:barrelDisciplinePoints(b.duration,depth,stall,pumps,b.exitQuality??quality,b.riskPoints??0,rhythm?.points??0),input:clamp(.35+pumps*.1+stall*.15+beat),risk:Math.max(depth,clamp(b.danger)),fullness:clamp(b.exitQuality??quality),section:'barrel'},barrelRiskBase:clamp(b.riskPoints??0,0,27000),maneuver:'barrel',depth,riskSeconds:b.riskSeconds??0,kind:'barrel',name:depth>=.65?'Deep barrel':'Barrel ride',quality,status:'building',duration:b.duration,held:b.duration,rotation:0,landingAngle:null,
+  ...rhythm?{rhythm:{accuracy:clamp(rhythm.accuracy),judged:rhythm.judged,level:rhythm.level}}:{},
+  detail:`${b.duration.toFixed(1)} s · ${Math.round(depth*100)}% deep · ${stall.toFixed(1)} s precision stall · ${pumps} pumps${rhythm?` · ${rhythm.hits}/${rhythm.judged} on the beat`:''}${b.riskSeconds?` · ${b.riskSeconds.toFixed(1)} s near the limit`:''} · ${b.clean?'Clean exit':'Exit to bank'}`});
 }
 
 /** The risk share of the actual scored card, including its judging factors.
@@ -439,11 +445,11 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
     if(input?.backdoor)tube.backdoor=true;
     tube.duration+=elapsed;tube.dangerSum+=b.danger*elapsed;tube.slipSum+=Math.abs(angle(m.course))*elapsed;
     tube.danger=tube.dangerSum/tube.duration;tube.slip=tube.slipSum/tube.duration;tube.exitSpeed=m.speed;
-    tube.depth=b.maxDepth;tube.stallTime=b.stallTime;tube.pumpCycles=b.pumpCycles;tube.exitQuality=b.exitWindow;tube.riskPoints=b.riskPoints;tube.riskSeconds=b.riskSeconds;
+    tube.depth=b.maxDepth;tube.stallTime=b.stallTime;tube.pumpCycles=b.pumpCycles;tube.exitQuality=b.exitWindow;tube.riskPoints=b.riskPoints;tube.riskSeconds=b.riskSeconds;tube.rhythm=b.rhythm;
     active=scoreTube(tube);
    }else if(tube){
     tube.clean=exited;tube.exitSpeed=m.speed;
-    if(exited&&b?.lastExit){tube.duration=b.lastExit.time;tube.depth=b.lastExit.depth;tube.stallTime=b.lastExit.stallTime;tube.pumpCycles=b.lastExit.pumpCycles;tube.exitQuality=b.lastExit.exitQuality;tube.riskPoints=b.lastExit.riskPoints;tube.riskSeconds=b.lastExit.riskSeconds;}
+    if(exited&&b?.lastExit){tube.duration=b.lastExit.time;tube.depth=b.lastExit.depth;tube.stallTime=b.lastExit.stallTime;tube.pumpCycles=b.lastExit.pumpCycles;tube.exitQuality=b.lastExit.exitQuality;tube.riskPoints=b.lastExit.riskPoints;tube.riskSeconds=b.lastExit.riskSeconds;tube.rhythm=b.lastExit.rhythm;}
     if(tube.duration>=.35)add(settle(scoreTube(tube),!exited,exited?undefined:'Left cover · no clean barrel exit'));
     tube=undefined;
    }

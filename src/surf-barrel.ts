@@ -6,7 +6,12 @@ const clamp=(x:number,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(x)?x:0));
 export interface BarrelControl {stall:number;drive?:number;armDrag:number;handContact?:number;curtainDrag?:number;curtainContact?:number;pump?:number}
 export interface BarrelExit {id:number;time:number;points:number;depth:number;stallTime:number;pumpCycles:number;exitQuality:number;riskSeconds?:number;riskPoints?:number;
  /** Spat out of Teahupoʻo's end bowl as it shut (break-profile.ts TEAHUPOO_SPIT). */
- spat?:boolean}
+ spat?:boolean;
+ /** How its tube rhythm went (tube-rhythm.ts), when it ran. */
+ rhythm?:BarrelRhythm}
+/** The tube rhythm's tally for the tube he's in (tube-rhythm.ts; the game keeps it up to date while it runs): its
+ * points, how well its prompts were hit (0-1), how many were judged and hit, and the hardest level it reached. */
+export interface BarrelRhythm {points:number;accuracy:number;judged:number;hits:number;level:number}
 export interface BarrelState {
  stall:number;stallHold:number;drive:number;drag:number;dragRequest:number;curtainRequest:number;clearance:number;headClearance:number;inside:boolean;time:number;danger:number;score:number;completed:number;
  distance:number;cue:string;result:string;resultTime:number;release:number;
@@ -19,6 +24,8 @@ export interface BarrelState {
  /** Seconds left riding out of a floater's landing (surf-floater.ts): its section's whitewater can't knock
   * the rider off, and it is not a tube to be inside. */
  floatGrace?:number;
+ /** The tube rhythm's tally for this tube (tube-rhythm.ts), while it runs. */
+ rhythm?:BarrelRhythm;
 }
 export const TUBE_MIN_TIME=1.2;
 /** Floating over a fast section's whitewater (line-sections.ts) instead of running into it: up high on the face
@@ -121,9 +128,10 @@ export function tryFoamballPush(b:BarrelState,distance:number,closure:number){
  return true;
 }
 /** Pure breakdown shared by telemetry and the authoritative trick scorer. */
-export function barrelDisciplinePoints(time:number,depth:number,stallTime:number,pumpCycles:number,exitQuality=1,riskPoints=0){
+/** (`rhythmPoints`: the tube rhythm's, tube-rhythm.ts, paid when the tube banks.) */
+export function barrelDisciplinePoints(time:number,depth:number,stallTime:number,pumpCycles:number,exitQuality=1,riskPoints=0,rhythmPoints=0){
  const duration=clamp(time,0,30),deep=clamp(depth),precision=clamp(stallTime,0,6),pumps=clamp(pumpCycles,0,8);
- return Math.round((250+duration*190)*(1+deep*.65)+precision*160+pumps*45+250*clamp(exitQuality)+clamp(riskPoints,0,27000));
+ return Math.round((250+duration*190)*(1+deep*.65)+precision*160+pumps*45+250*clamp(exitQuality)+clamp(riskPoints,0,27000)+clamp(rhythmPoints,0,60000));
 }
 export function foamballAcceleration(b:BarrelState,along:number){
  return b.foamPush>0?9*Math.min(1,b.foamPush/.2)*clamp((17-along)/3):0;
@@ -144,9 +152,9 @@ export function barrelBrake(along:number,across:number,stall:number,drag:number,
  * `label`), and the barrel's over. */
 function bankTubeExit(b:BarrelState,label:string,spat=false){
  if(b.time>=TUBE_MIN_TIME&&b.exitWindow>=.35){
-  const points=barrelDisciplinePoints(b.time,b.maxDepth,b.stallTime,b.pumpCycles,b.exitWindow,b.riskPoints);
+  const points=barrelDisciplinePoints(b.time,b.maxDepth,b.stallTime,b.pumpCycles,b.exitWindow,b.riskPoints,b.rhythm?.points??0);
   b.score+=points;b.completed++;b.bestTime=Math.max(b.bestTime,b.time);b.totalTime+=b.time;
-  b.lastExit={id:b.encounterId,time:b.time,points,depth:b.maxDepth,stallTime:b.stallTime,pumpCycles:b.pumpCycles,exitQuality:b.exitWindow,riskSeconds:b.riskSeconds,riskPoints:b.riskPoints,...spat?{spat:true}:{}};
+  b.lastExit={id:b.encounterId,time:b.time,points,depth:b.maxDepth,stallTime:b.stallTime,pumpCycles:b.pumpCycles,exitQuality:b.exitWindow,riskSeconds:b.riskSeconds,riskPoints:b.riskPoints,...spat?{spat:true}:{},...b.rhythm?{rhythm:{...b.rhythm}}:{}};
   b.result=`${label} ${b.time.toFixed(1)} s · +${points}`;
  }else b.result=b.time<TUBE_MIN_TIME?'Quick cover — hold the tube longer for a score':'Missed exit — straighten and carry more speed';
  b.resultTime=4;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;
@@ -194,7 +202,7 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  const covered=!spat&&!backingOff&&!floating&&!fastSection&&formed&&grounded&&d>=1&&d<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
  if(!b.inside&&covered){
   b.inside=true;b.time=0;b.depthPressure=b.riskSeconds=b.riskPoints=0;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.result='';b.foamRolled=false;b.foamPush=0;
-  b.depth=b.maxDepth=b.stallTime=b.pumpQuality=b.pumpCycles=b.pumpBoost=b.pumpPeak=b.pumpLoad=0;b.pumpLoaded=false;b.exitWindow=0;b.encounterId++;
+  b.depth=b.maxDepth=b.stallTime=b.pumpQuality=b.pumpCycles=b.pumpBoost=b.pumpPeak=b.pumpLoad=0;b.pumpLoaded=false;b.exitWindow=0;b.encounterId++;b.rhythm=undefined;
   // A rider who enters from already-broken water has no open entry line.
   if(d>shape.closure+1){m.reason='Over the falls — enter beside the curling apex, toward the shoulder.';b.cue=b.result=m.reason;b.resultTime=4;b.inside=false;b.danger=1;return;}
  }

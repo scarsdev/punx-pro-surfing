@@ -234,6 +234,9 @@ import './surf-air-trick-cue.css';
 import './surf-arcade-panels.css';
 import {AERIAL_GRABS,selectAerialGrab,grabLabel} from './surf-aerial-grabs';
 import {createSurfGamepad} from './surf-gamepad';
+import {BEAT_BUTTONS,TUBE_RHYTHM,TUBE_RHYTHM_FALL,createTubeRhythm,endTubeRhythm,startTubeRhythm,stepTubeRhythm,tallyTubeRhythm,type BeatAuto,type BeatButton,type BeatPress} from './tube-rhythm';
+import {createTubeRhythmHud} from './tube-rhythm-hud';
+import {tubeRhythmSetting} from './tube-rhythm-setting';
 import {createBarrelAudio} from './barrel-audio';
 import {EXTRA_AUDIO,createContinueGameOverAudio,type ContinueGameOverReason} from './extra-audio';
 import {ARCADE_AUDIO,ARCADE_CONFIRM_HANDOFF_KEY} from './arcade-audio';
@@ -1790,6 +1793,9 @@ function updateBoostFeedback(dt:number){
  audioButton.textContent=!audioReady?'Enable barrel audio':barrelAudio.muted?'Unmute barrel audio':'Mute barrel audio';
  barrelHud.hidden=!tube||!tube.inside&&tube.resultTime<=0||!!surfMotion?.takeoff&&surfMotion.takeoff.phase!=='riding';
  tubeDisciplineHud.update(tube,tubeProgress,settings.profile?.id??'wave-pool',paused||document.hidden?0:dt,tube?.inside?surfScoring.active:surfScoring.last);
+ // Tube rhythm (tube-rhythm-hud.ts): its lane each frame while it shows; a ride ended under it (a wipeout, a new wave) ends it.
+ if(tubeRhythm.active&&(!surfMotion||surfMotion!==tubeRhythmRide||!!surfMotion.reason||surferLab.wipeout.active))tubeRhythmHud.end(endTubeRhythm(tubeRhythm),false,surfMotion?.age??0);
+ if(tubeRhythmHud.visible)tubeRhythmHud.frame(tubeRhythm,surfMotion?.age??0,tubeRhythmKeys);
  barrelHeartbeat.setVolume(.14+.35*(tube?.foamDanger??0));
  barrelEdges.style.opacity=String(tube?.inside&&!reducedMotion.matches?tube.danger*.38:0);
  if(tube){
@@ -1900,6 +1906,71 @@ function updateBoostFeedback(dt:number){
 }
 const previousRider=new THREE.Vector3();let followReady=false;
 const gamepad=createSurfGamepad();let padInput=gamepad.read([]),padSteering=false;
+// Tube rhythm (tube-rhythm.ts; the user, Nov 21 2026): in the barrel, prompts slide to a gate on a beat; hit in time they
+// keep his balance, missed they cost it, and with none left the lip takes him. The longer and deeper in, the harder.
+// Pad presses are this step's edges of padInput.beat; keyboard presses (T E Shift Q ← →) are queued as they come.
+const tubeRhythm=createTubeRhythm(),tubeRhythmHud=createTubeRhythmHud(),tubeRhythmPresses:BeatPress[]=[],tubeRhythmHeld=new Set<BeatButton>();
+const tubeRhythmTally={points:0,accuracy:0,judged:0,hits:0,level:0};
+let tubeRhythmRide:DynamicRide|undefined,tubeRhythmEncounter=-1,tubeRhythmKeys=false,tubeRhythmPad=0,tubeRhythmBot:BeatAuto|undefined;
+/** Where the last tube's rhythm left off, for a flicker back into cover (TUBE_RHYTHM.carryGap). */
+let tubeRhythmCarry:{ride:DynamicRide;at:number;time:number;balance:number}|undefined;
+const TUBE_RHYTHM_KEYS:readonly (readonly [string,BeatButton])[]=[['KeyT','triangle'],['KeyE','circle'],['ShiftLeft','cross'],['ShiftRight','cross'],['KeyQ','square'],['ArrowLeft','left'],['ArrowRight','right']];
+{const q=routeQuery.get('tubeRhythm');
+ if(q==='on'||q==='off')tubeRhythmSetting.override(q==='on');
+ // (Dev: ?tubeRhythm=auto plays it dead on the beat. Headless test drivers get the plain tube unless they ask, so their
+ // scripted riders ride tubes as they always have.)
+ else if(import.meta.env.DEV&&q==='auto'){tubeRhythmSetting.override(true);tubeRhythmBot='perfect';}
+ else if(import.meta.env.DEV&&(navigator.webdriver||/HeadlessChrome/.test(navigator.userAgent)))tubeRhythmSetting.override(false);}
+addEventListener('keydown',e=>{
+ if(e.repeat||paused||!tubeRhythm.active||!surfMotion||(e.target as HTMLElement|null)?.closest?.('input,select,textarea,[contenteditable="true"]'))return;
+ const key=TUBE_RHYTHM_KEYS.find(k=>k[0]===e.code);if(key){tubeRhythmPresses.push({button:key[1],at:surfMotion.age});tubeRhythmKeys=true;}
+});
+/** The tube rhythm for this step of the ride: begun as he's covered (never for a scripted rider, nor switched off),
+ * its prompts judged, the beat sounded; his balance gone, the lip takes him. */
+function stepTubeRhythmRide(m:DynamicRide,scripted:boolean){
+ const wanted=tubeRhythmSetting.on&&!scripted&&m.barrel.inside&&!m.reason&&m.aerial.phase==='grounded'&&(!m.takeoff||m.takeoff.phase==='riding');
+ if(tubeRhythm.active&&(!wanted||tubeRhythmRide!==m||m.barrel.encounterId!==tubeRhythmEncounter)){
+  const banked=tubeRhythmRide===m&&!m.reason&&m.barrel.lastExit?.id===tubeRhythmEncounter;
+  if(tubeRhythmRide===m&&!tubeRhythm.fallen)tubeRhythmCarry={ride:m,at:m.age,time:tubeRhythm.now-tubeRhythm.started,balance:tubeRhythm.balance};
+  tubeRhythmHud.end(endTubeRhythm(tubeRhythm),banked,m.age);
+ }
+ if(!wanted){tubeRhythmPresses.length=0;readTubeRhythmPad();return;}
+ if(!tubeRhythm.active){
+  tubeRhythmRide=m;tubeRhythmEncounter=m.barrel.encounterId;
+  // (Back in cover a moment after slipping out: it carries on where it was, never a fresh easy start or a refill.)
+  const c=tubeRhythmCarry,carry=c&&c.ride===m&&m.age-c.at<=TUBE_RHYTHM.carryGap?c:undefined;
+  startTubeRhythm(tubeRhythm,m.age,(m.barrel.seed*2654435761^m.barrel.encounterId*40503)>>>0||1,carry);tubeRhythmHud.start(tubeRhythm);
+  m.barrel.rhythm={points:0,accuracy:0,judged:0,hits:0,level:0};
+ }
+ const pressed=readTubeRhythmPad();
+ for(let i=0;i<BEAT_BUTTONS.length;i++)if(pressed&1<<i)tubeRhythmPresses.push({button:BEAT_BUTTONS[i],at:m.age});
+ for(const [code,b] of TUBE_RHYTHM_KEYS)if(rideKeys.has(code))tubeRhythmHeld.add(b);
+ const events=stepTubeRhythm(tubeRhythm,m.age,tubeRhythmPresses,tubeRhythmHeld,m.barrel.depth,tubeRhythmBot);tubeRhythmPresses.length=0;
+ for(const e of events){
+  tubeRhythmHud.event(e,m.age);
+  if(e.kind==='beat')actionAudio.tubeBeat(e.accent);
+  else if(e.kind==='grade'){
+   const hit=e.grade==='perfect'||e.grade==='good';actionAudio.tubeNote(hit?e.grade as 'perfect'|'good':'miss');
+   // A miss rocks him on his line: a twitch the tube's line steadies.
+   if(!hit)m.yawRate+=(e.note.id%2?1:-1)*.35;
+  }
+  else if(e.kind==='phrase')actionAudio.tubeCall('sfx:tube-pocket');
+ }
+ Object.assign(m.barrel.rhythm??={points:0,accuracy:0,judged:0,hits:0,level:0},tallyTubeRhythm(tubeRhythm,tubeRhythmTally));
+ if(tubeRhythm.fallen&&!m.reason){
+  const b=m.barrel;m.reason=TUBE_RHYTHM_FALL;b.cue=b.result=m.reason;b.resultTime=4;b.danger=1;b.inside=false;b.foamPush=0;
+  actionAudio.tubeCall('sfx:tube-knocked');
+ }
+}
+/** The pad's tube rhythm buttons held now (into tubeRhythmHeld) and those newly down since the last step, as bits in
+ * BEAT_BUTTONS' order. */
+function readTubeRhythmPad(){
+ const p=padSteering?padInput.beat:undefined;
+ const bits=p?(p.triangle?1:0)|(p.circle?2:0)|(p.cross?4:0)|(p.square?8:0)|(p.left?16:0)|(p.right?32:0):0;
+ const pressed=bits&~tubeRhythmPad;tubeRhythmPad=bits;if(pressed)tubeRhythmKeys=false;
+ tubeRhythmHeld.clear();for(let i=0;i<BEAT_BUTTONS.length;i++)if(bits&1<<i)tubeRhythmHeld.add(BEAT_BUTTONS[i]);
+ return pressed;
+}
 const padPanel=document.createElement('div');
 padPanel.innerHTML='<small>PS5 / DualSense: stick ←/→ rails; ↑/↓ front/back foot. □ power turn (re-entry at the lip) · × compress (R2 also works) · ○ cutback on the face, held (R1 + ○ at the lip: tail flair) · △ at the lip: frontside snap to tail release, backside fin blast &amp; tailslide (signature in the air) · Options pause. R1 / keyboard B: hold boost in V3. Keyboard: Q power / re-entry, E cutback (G + E at the lip: tail flair), T snap to tail release / fin blast, Shift compress. V4 aerials: hold Cross / Shift up the face; release at the lip for extra pop, or keep holding for a basic air; use L1/R1 to spin in air; release to align. Air grabs: hold Circle + left stick / D-pad (keyboard E + arrows). Circle alone: Indy. Release steering for the magnetic lip catch.</small><pre id="surfer-pad-status">Press a controller button with this page focused.</pre>';
 padPanel.querySelector('small')!.textContent=padPanel.querySelector('small')!.textContent!.replace('↑/↓ front/back foot','↑ trim / ↓ tail stall').replace('R1 / keyboard B','L3 (left-stick click) / keyboard B')+' Hold D-pad Down or pull the left stick back to press the tail down and stall immediately, even while crouching or grabbing. Push Up / forward inside the barrel to drive toward the exit. Release Down to recover speed. L1 / F: left wall. R1 / G: right wall. Hold both to open both arms; only wet fingers brake. Left/right follows travel, regardless of stance. Barrel controls require Momentum mode. L2 + R2 together: catch next wave (release both to rearm). Keyboard R: next wave.';
@@ -2332,6 +2403,13 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   const end=breakPosition(p,1),peel=(t:number)=>peelPosition(waveLifecycle(t,settings).peelTime,settings);let t=0;while(peel(t)<end+past&&t<600)t+=.02;
   surfStartTime=t-m.age;time=t;Object.assign(m,{x:peel(t)+1.5,u:.189,heading:0,course:0,speed:12,velocityAlong:12,velocityAcross:0,reason:''});m.barrel.inside=false;
   if(waveCloseout.active)resetWaveCloseout();surferLab.resetAnimation();return true;},
+ /** Tube rhythm (dev; tube-rhythm.ts): on or off for this session, the game playing it (`auto`: 'perfect', or {accuracy}:
+  * a rider who misses more the harder it gets; null: the player), and what it is doing now. */
+ tubeRhythm(opts?:{on?:boolean;auto?:BeatAuto|null}){
+  if(opts?.on!==undefined)tubeRhythmSetting.override(opts.on);if(opts&&'auto' in opts)tubeRhythmBot=opts.auto??undefined;
+  const r=tubeRhythm;return {on:tubeRhythmSetting.on,auto:tubeRhythmBot??null,active:r.active,fallen:r.fallen,balance:+r.balance.toFixed(3),level:r.level.level,name:r.level.name,bpm:r.level.bpm,maxLevel:r.maxLevel,
+   points:r.points,streak:r.streak,counts:{...r.counts},tubeTime:r.active?+(r.now-r.started).toFixed(2):0,hud:tubeRhythmHud.state,
+   notes:r.notes.map(n=>({at:+n.at.toFixed(3),buttons:n.buttons.join('+'),hold:+n.hold.toFixed(2),state:n.state,grade:n.grade??null}))};},
  /** Pull off over the back now (dev; pull-off.ts), as ✕ ✕ ✕ would where it's offered: true if it began. */
  pullOff(){if(surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside)pullOutOfTube(surfMotion.barrel);beginWaveCloseout(false,true);return !!pullOff;},
  /** Teahupoʻo's dry reef (dev): the wave's line it is laid along at x (teahupoo-dry-reef.ts). */
@@ -2590,7 +2668,9 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // power carve, and cutting its power near the lip stood the rider up then
   // flicked him back into the carve.
   const lipTrickChord=padSteering&&padInput.aerial&&m.aerial.phase==='grounded'&&!!padInput.trick?.id&&m.u>=LIP_CHORD_U[0]&&m.u<=LIP_CHORD_U[1];
-  squarePower=flow||secretDemo||hiddenPath.cinematic||superAirDemo||lipTrickChord?0:carvingTest?(demo?.power??0):padSteering?padInput.power:rideKeys.has('KeyQ')&&!(chordTricksEnabled()&&rideKeys.has('KeyT'))?1:0;
+  // In the tube rhythm □ (Q) is a prompt, never the power that lets go of the tube's line (surf-barrel-line.ts).
+  const rhythmLive=tubeRhythm.active&&tubeRhythmRide===m&&m.barrel.inside;
+  squarePower=flow||secretDemo||hiddenPath.cinematic||superAirDemo||lipTrickChord||rhythmLive?0:carvingTest?(demo?.power??0):padSteering?padInput.power:rideKeys.has('KeyQ')&&!(chordTricksEnabled()&&rideKeys.has('KeyT'))?1:0;
   const grab=flow?0:carvingTest||superAirDemo?(demo?.grab??0):padSteering?padInput.grab:rideKeys.has('KeyE')?1:0;
   scriptedCircleHeld=carvingTest&&grab>.35;
   // Backside and covered: the rider drops into a pigdog on the outside (toe)
@@ -2631,6 +2711,8 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   m.circle=circleNow;m.circleBuffer=circlePress&&m.aerial.phase==='grounded'?MOVE_BUTTON_BUFFER:circleArmed?Math.max(m.circleBuffer??0,2*dt):Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
   // (Reaching the lip with R1 held, a cutback press still pending is the flair's: dropped, never a cutback under it.)
   if(flairChord&&!carvingTest)m.circleBuffer=0;
+  // (Nor ○: a prompt, not a cutback waiting for the tube's exit.)
+  if(rhythmLive)m.circleBuffer=0;
   const squareNow=!scripted&&!popHeld&&(!!devReo?.square||squarePower>.35);
   m.square=squareNow;m.squareBuffer=squareNow&&!squareWasHeld?LIP_PRESS_BUFFER:Math.max(0,(m.squareBuffer??0)-dt);squareWasHeld=squareNow;
   const tubeStanceDown=!scripted&&(padSteering?padInput.tubeStance:rideKeys.has('KeyN'));
@@ -2665,6 +2747,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   else if(secretDemo||hiddenPath.cinematic)stepDynamicRide(m,hiddenPath.cinematic?0:secretInput.rail,dt,t,s,secretInput.crouch,0,0,0,0,{held:secretDemo&&secretInput.held,tilt:surferLab.aerialLaunchTilt,grab:null},{stall:secretInput.stall,drive:secretInput.drive,armDrag:0});
   else if(superAirDemo)stepDynamicRide(m,0,dt,t,s,0,0,0,0,0,{carryAssist:airCarryAssist,catchMode:airCatchMode,held:superAirDemoHeld(m),tilt:surferLab.aerialLaunchTilt,...airSequenceDemoInput(trickDemoPlan,m.aerial,trickDemoTiming)},{stall:0,armDrag:0});
   else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:ladderAssists?.carry?true:airCarryAssist,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirChord(rideKeys)??keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:keyboardAirChord(rideKeys)?null:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
+  stepTubeRhythmRide(m,scripted);
   // Dev: a Circle press that ran out without a cutback, and why (for the player's refused presses, Oct 14).
   if(import.meta.env.DEV&&!carvingTest&&!superAirDemo){
    const pending=(m.circleBuffer??0)>0,f=m.tailFlair;

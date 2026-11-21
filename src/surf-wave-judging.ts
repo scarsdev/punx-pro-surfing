@@ -82,6 +82,10 @@ export const JUDGING={
  /** The most a wave can score: capFloor + capRange × (execution of counted majors)², less capPerError a mistake. */capFloor:6.9,capRange:3.1,capPerError:.6,
  /** Each mistake also comes straight off the wave. */errorDeduction:.25,
  /** Speed, power and flow scale the wave between these. */flowLow:.92,flowHigh:1.05,
+ /** A barrel's tube rhythm (tube-rhythm.ts) hit on the beat lifts its grade by up to `lift` (accuracy², in full from
+  * `full` prompts judged, none under `min`), past the barrel's band ceiling by as much: a long tube held on the beat
+  * is worth more than one ridden hands-free. */
+ rhythm:{lift:.9,full:20,min:4},
 } as const;
 
 const TIMING:Record<string,Execution|undefined>={perfect:'perfect',good:'clean',clean:'clean',sloppy:'sloppy',spun:'sloppy'};
@@ -142,7 +146,8 @@ function airBand(m:TrickScore,cls:ManeuverClass){
 function barrelGrade(m:TrickScore,ex:Execution){
  const depth=unit(m.depth??0),effective=1+Math.max(0,m.duration)*(.58+.78*depth);
  const base=MANEUVER_BANDS.barrel.ceiling*(1-Math.exp(-effective/6.5));
- return Math.min(MANEUVER_BANDS.barrel.ceiling,base*(ex==='perfect'?1:ex==='clean'?.9:.78)+Math.min(.6,(m.riskSeconds??0)*.12)+(m.backdoor?.5:0));
+ const r=JUDGING.rhythm,beat=m.rhythm&&m.rhythm.judged>=r.min?r.lift*unit(m.rhythm.accuracy)**2*unit((m.rhythm.judged-r.min+1)/(r.full-r.min+1)):0;
+ return Math.min(MANEUVER_BANDS.barrel.ceiling,base*(ex==='perfect'?1:ex==='clean'?.9:.78)+Math.min(.6,(m.riskSeconds??0)*.12)+(m.backdoor?.5:0))+beat;
 }
 /** One move's grade on the 0–10 scale: its kind's band, execution, commitment and the wave's size. */
 export function gradeManeuver(m:TrickScore){
