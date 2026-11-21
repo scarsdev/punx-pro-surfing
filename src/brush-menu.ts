@@ -9,6 +9,7 @@ import './brush-menu.css';
  * titles and Montserrat for the rest (both OFL, public/fonts/brush, tools/fonts/subset-brush-fonts.py). */
 
 import {choiceIndex,stepChoice,stepRange,type BmOption,type BmValue} from './brush-menu-steps';
+import {haptics} from './pad-haptics';
 export {choiceIndex,stepChoice,stepRange,type BmOption,type BmValue};
 type Text=string|(()=>string);
 /** A pad button the controller diagram can point at. */
@@ -127,6 +128,8 @@ export function createBrushPad(){
   const d=x?`x${x}`:y?`y${y}`:'';let dx=0,dy=0;
   if(d&&(d!==dir||now>=repeatAt)){dx=x;dy=x?0:y;repeatAt=now+(d===dir?110:340);}
   const out={dx,dy,confirm:press(0),back:press(1),square:press(2),triangle:press(3),tab:press(5)?1:press(4)?-1:0,options:press(9)};
+  // (A light tick on the pad for a move, a firmer one to confirm: pad-haptics.ts.)
+  haptics.menu(out);
   dir=d;held=new Set(edges);return out;
  }};
 }

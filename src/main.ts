@@ -144,6 +144,8 @@ import {createSurfSoundtrack} from './surf-soundtrack';
 import {createPlayerMusic} from './player-music';
 import {createSfxMixer} from './sfx-mixer';
 import {createSurfActionAudio,aerialSoundSnapshot,moveSoundSnapshot} from './surf-action-audio';
+import {moveSoundEvents} from './surf-action-audio';
+import {haptics as padHaptics,type HapticEvent} from './pad-haptics';
 import {createSurfActionAudioControls} from './surf-action-audio-controls';
 import {createBeachAmbienceControls} from './beach-ambience-controls';
 import {wallDragInputs} from './surf-arm-drag';
@@ -2247,6 +2249,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   * moves just done (ending now on the ride's clock) on a string of their own (the wave's earlier stacks cleared, so the
   * judged mark shows this example's lift alone); no argument: the string so far. Returns the calls, the points, and the
   * wave's judged mark with its stacks (`mark`) and without (`unstacked`). */
+ /** The pad's rumble (pad-haptics.ts): an event played past the pause and OFF gates ('landing', 'wipeout', 'gnarly', …;
+  * 'all': each in turn, 1.1 s apart); nothing: what the pad and browser offer, the settings and the last effects sent. */
+ haptics(event?:HapticEvent|'all'){return padHaptics.dev(event);},
  stack(example?:StackExampleId){
   const calls:StackCall[]=[],before=surfScoring.total;
   if(example){
@@ -2580,6 +2585,8 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   }
   if(beforeEntry==='popup'&&String(m.takeoff.phase)==='riding')ridingSince=m.age;
   if(flow&&beforeEntry==='popup'&&String(m.takeoff.phase)==='riding'){const scale=flowTakeoffScale(m.takeoff.quality,m.takeoff.entryGap);m.velocityAlong*=scale;m.velocityAcross*=scale;m.speed*=scale;}
+  // The pad's one firm bump as he pops up and catches it (pad-haptics.ts).
+  if(beforeEntry==='paddling'&&String(m.takeoff.phase)==='popup')padHaptics.pulse('popup');
   popupPointer=false;
   return;
  }
@@ -2767,6 +2774,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   actionAudio.aerialStep(beforeSound,aerialSoundSnapshot(m.aerial));
   // The basic moves' SFX, the moment each happens (moveSoundEvents, surf-action-audio.ts).
   actionAudio.moveStep(beforeMoveSound,moveSoundSnapshot(m));
+  padHaptics.rideStep(m,dt,padHaptics.live?moveSoundEvents(beforeMoveSound,moveSoundSnapshot(m)):undefined);
   // Waimea's Super Wedge (super-wedge.ts): the call and the banner as its speed pad is ridden over.
   if(m.superWedge&&!m.superWedge.called){m.superWedge.called=true;actionAudio.superWedge();superWedgeHud.show('pad');}
  }else stepBaseline(m,rail,dt,t,s,crouch);
@@ -3034,7 +3042,7 @@ function stepCareerLetters(m:SurfMotion,s:WaveSettings){
  const r=letterRider(m);
  for(const l of comboLetters.step(r)){
   stackBonus.feat(letterFeat(l.char,comboLetters.letters.indexOf(l)),m.age);
-  const all=comboLetters.complete;actionAudio.runCue(all?'sfx:combo-complete':'sfx:combo-letter');
+  const all=comboLetters.complete;actionAudio.runCue(all?'sfx:combo-complete':'sfx:combo-letter');padHaptics.pulse(all?'combo-complete':'combo-letter');
   rideCall.show(all?'C-O-M-B-O':`${l.char} · ${comboLetters.count}/5`,all?'ALL FIVE ON ONE WAVE':'C-O-M-B-O · ONE WAVE','friend');
  }
  const miss=letterMisses.step(comboLetters.active?comboLetters.letters:[],r);if(miss)rideCall.show(miss.reason,letterHint(miss.letter),'rule');
@@ -3046,11 +3054,11 @@ function stepRun(m:SurfMotion,s:WaveSettings){
  if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
  if(!runLettersLaid){runLettersLaid=true;if(!timedRun.combo&&!timedRun.over)comboLetters.begin(placeRunLetters(m.x,s));}
  const r=letterRider(m);
- for(const l of comboLetters.step(r)){stackBonus.feat(letterFeat(l.char,comboLetters.letters.indexOf(l)),m.age);if(!comboLetters.complete){runHud?.call(`${l.char} · ${comboLetters.count}/5`,'letter');actionAudio.runCue('sfx:combo-letter');}}
+ for(const l of comboLetters.step(r)){stackBonus.feat(letterFeat(l.char,comboLetters.letters.indexOf(l)),m.age);if(!comboLetters.complete){runHud?.call(`${l.char} · ${comboLetters.count}/5`,'letter');actionAudio.runCue('sfx:combo-letter');padHaptics.pulse('combo-letter');}}
  const miss=letterMisses.step(comboLetters.active?comboLetters.letters:[],r);if(miss)runHud?.miss(miss.reason);
  if(comboLetters.complete&&timedRun.completeCombo()){
   const bonus=comboBonusPoints(timedRun.breakId);surfScoring.awardWaveBonus(bonus);showFlow(flowmeter.bonus('C-O-M-B-O',TIMED_RUN.comboFlow));
-  runHud?.call(`C-O-M-B-O! +${bonus.toLocaleString('en-US')}`,'combo');actionAudio.runCue('sfx:combo-complete');
+  runHud?.call(`C-O-M-B-O! +${bonus.toLocaleString('en-US')}`,'combo');actionAudio.runCue('sfx:combo-complete');padHaptics.pulse('combo-complete');
  }
 }
 /** On a wave (popped up, riding it out or wiping out on it, or in the closeout's cut to the next): at the horn it is
@@ -3344,7 +3352,7 @@ function awardStack(call:StackCall){
 }
 function showStack(call:StackCall){
  if(document.body.classList.contains('scores-off'))return;
- stackHud.show(call);actionAudio.runCue(call.sound);
+ stackHud.show(call);actionAudio.runCue(call.sound);padHaptics.pulse(call.tier);
 }
 function stopRide(){settleAsyncWave();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();stackBonus.reset();stackHud.reset();heldStack=undefined;landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
@@ -4586,6 +4594,8 @@ const statusElement=document.getElementById('status')!,profileElement=document.g
 function frame(now:number){
  raf=requestAnimationFrame(frame);profiler.record('Frame interval',now-last);
  const impactDt=Math.min(.1,Math.max(0,(now-last)/1000));
+ // The pad's rumble (pad-haptics.ts): the ride's held back while paused or in a replay; the wipeout's at its impact.
+ padHaptics.frame(now,paused||!!studio?.active||superAirReplay.active,surferLab.wipeout,surfMotion?.reason);
  if(studio?.active){last=now;updateSoundtrack();return;}
  if(superAirReplay.active){last=now;renderSuperAirReplay(now);return;}
  const dt=frameClock.sample(now,!paused&&!document.hidden&&!heatVersus.active&&!playerSelect.active&&!stage.held);

@@ -8,6 +8,7 @@ import {BROADCAST_CAMERA} from './game-camera';
 import {createCheatEntry,createPadCheatReader,keyCheatInput,type CheatCode} from './secret-surfers';
 import {createBrushMenu,createBrushPad,padVisual,type BmRow,type BmTab,type BmVisual} from './brush-menu';
 import {locationPhoto} from './location-photos';
+import {haptics,type HapticLevel} from './pad-haptics';
 import {tubeRhythmSetting} from './tube-rhythm-setting';
 import './pause-menu.css';
 /** Change location (free surf): the places to go (name and region), where the session is now, and going there. */
@@ -57,7 +58,17 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
   ...(replayControl?[{kind:'choice',id:'pause-super-air-replays',label:'Super Air Replays',options:ON_OFF,get:replayControl.get,set:v=>replayControl.set(!!v),def:true,help:'Automatically replay landed and wiped-out Super Air attempts. Your choice is remembered.'} satisfies BmRow]:[]),
   ...(outfitControl?[{kind:'choice',id:'pause-outfit',label:'Outfit',options:[{value:'tee',label:'Tee + Boardies'},{value:'boardshorts',label:'Boardies Only'}],get:outfitControl.get,set:v=>outfitControl.set(v as 'boardshorts'|'tee'),help:'What your surfer wears: a T-shirt over the boardshorts, or the boardshorts alone.'} satisfies BmRow]:[]),
  ];
+ // VIBRATION (pad-haptics.ts; the user, Nov 21 2026: "lets add some basic haptic feedback for the PS5 controller"):
+ // on or off, and how strong; saved. Each change gives a bump so the strength can be felt.
+ const vibration:BmRow[]=[
+  {kind:'choice',id:'pause-vibration',label:'Vibration',options:ON_OFF,get:()=>haptics.settings.on,set:v=>{haptics.set({on:!!v});haptics.preview();},def:true,
+   help:'The controller rumbles on the pop-up, landings, lip hits, hard carves, in the tube, on wipeouts and callouts, and ticks in the menus. Your choice is remembered.'},
+  {kind:'choice',id:'pause-vibration-strength',label:'Vibration Strength',options:(['low','medium','high'] as const).map(l=>({value:l,label:l[0].toUpperCase()+l.slice(1)})),
+   get:()=>haptics.settings.level,set:v=>{haptics.set({level:v as HapticLevel});haptics.preview();},def:'medium',hidden:()=>!haptics.settings.on,
+   help:'How hard the controller rumbles. Your choice is remembered.'},
+ ];
  const controls:BmRow[]=[
+  ...vibration,
   ...(controlPlan?[
    {kind:'choice',id:'pause-control-plan',label:'Control Scheme',options:[{value:'classic',label:'Plan A'},{value:'flow',label:'Plan B'}],get:controlPlan.get,set:v=>controlPlan.set(v as ControlPlan),def:'classic',
     help:()=>controlPlan.get()==='flow'?'Plan B · Flow-Combo: earn speed with pumps, keep the line alive and bank your combo.':'Plan A · the existing controls and scoring.'},
