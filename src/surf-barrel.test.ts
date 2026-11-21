@@ -114,3 +114,28 @@ test('Teahupoo seed 2: forward drive projects through the barrel while featherin
  assert.ok(forward.barrel.drag<coast.barrel.drag*.1,'forward pressure feathers the automatic front-hand brake');
  assert.ok(forward.grab>.9,'rear rail grip remains held');
 });
+
+test('the tube rhythm holds him in the pocket while he keeps the beat; misses sink him; the stick still wins',async()=>{
+ const {RHYTHM_POCKET,stepBarrelPocket}=await import('./surf-barrel');
+ const tube=(depth:number,sink:number,grip=1,slip=0)=>{const b=createBarrelState(1);b.inside=true;b.depth=depth;b.sink=sink;b.closure=10;b.pocket={grip,slip};return b;};
+ // No rhythm (or out of the tube): nothing, as before.
+ const off=createBarrelState(1);off.inside=true;off.depth=.9;off.sink=3;assert.equal(stepBarrelPocket(off,1/60),0);
+ const out=tube(.9,3);out.inside=false;assert.equal(stepBarrelPocket(out,1/60),0);
+ // Sinking past the pocket: eased forward, harder the deeper and the faster he sinks, never past its most.
+ const deep=stepBarrelPocket(tube(.8,2),1/60),deeper=stepBarrelPocket(tube(.95,3),1/60);
+ assert.ok(deep>0&&deeper>=deep&&deeper<=RHYTHM_POCKET.forward,`${deep} ${deeper}`);
+ // Drifting out toward the exit: held back under cover, gently.
+ const shallow=stepBarrelPocket(tube(.2,-1),1/60);assert.ok(shallow<0&&shallow>=-RHYTHM_POCKET.back,String(shallow));
+ // Sitting in the pocket, steady: left alone.
+ assert.ok(Math.abs(stepBarrelPocket(tube(RHYTHM_POCKET.depth,0),1/60))<1e-9);
+ // Half a grip, half the hold; none, none.
+ assert.ok(Math.abs(stepBarrelPocket(tube(.8,2,.5),1/60)-deep/2)<1e-9);assert.equal(stepBarrelPocket(tube(.8,2,0),1/60)+0,0);
+ // Stalling or driving takes the hold off: he chooses to go deeper or come out.
+ const stall=tube(.8,2);stall.stall=.5;assert.equal(stepBarrelPocket(stall,1/60)+0,0);
+ const drive=tube(.2,-1);drive.drive=1;assert.equal(stepBarrelPocket(drive,1/60)+0,0);
+ // A miss's slip drags him back (deeper) and eases off; its speed lost adds up to what RHYTHM_POCKET.slip says.
+ const b=tube(RHYTHM_POCKET.depth,0,0,RHYTHM_POCKET.slip.miss/RHYTHM_POCKET.slipTime);let lost=0;
+ for(let i=0;i<600;i++)lost-=stepBarrelPocket(b,1/240)/240;
+ assert.ok(Math.abs(lost-RHYTHM_POCKET.slip.miss)<.02,String(lost));assert.ok(b.pocket!.slip<.01);
+ assert.ok(RHYTHM_POCKET.slip.sloppy<RHYTHM_POCKET.slip.miss&&RHYTHM_POCKET.depth>.3&&RHYTHM_POCKET.depth<.8);
+});

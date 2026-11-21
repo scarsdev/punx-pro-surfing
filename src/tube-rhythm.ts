@@ -5,7 +5,8 @@
  * Once he is covered, short phrases of button prompts (△ ○ ✕ □ and the d-pad's ← →) slide along a lane to a hit gate on
  * a steady beat. Hitting them on the beat keeps his balance; a sloppy press (the right button, off the beat) costs a
  * little, a miss, a wrong button or a hold let go too soon more,
- * and with none left the lip takes him (main.ts sets the ride's wipeout reason). Phrases take their level from how long
+ * and with none left the lip takes him (main.ts sets the ride's wipeout reason). Keeping the beat also keeps him in the
+ * pocket (`grip`, surf-barrel.ts stepBarrelPocket): hits hold him at a good depth, misses let him sink toward the foam. Phrases take their level from how long
  * he has been in the tube (and how deep): the first second or two is a welcome (a count-in, two of the same button,
  * slow); deep, long tubes ask for long mixed phrases, d-pad and face buttons together, held notes, off-beats, a faster
  * tempo and tighter windows.
@@ -67,6 +68,10 @@ export const TUBE_RHYTHM={
  sloppy:{window:1.6,share:.35},
  /** Points (× (1 + levelStep × level)): a hit dead on, near, a hold kept to its end, a phrase all dead on. */
  points:{perfect:75,good:35,sloppy:10,hold:50,phrase:150,levelStep:.3},
+ /** How firmly the beat holds him in the pocket (TubeRhythm.grip, 0-1; surf-barrel.ts stepBarrelPocket turns it into his
+  * depth): `start` as he's covered (the welcome holds him while he finds the beat), then up with each hit and down with
+  * each miss, fading `fade` a second between them, so only a rider keeping the beat keeps the hold. */
+ grip:{start:.7,fade:.08,perfect:.2,good:.12,hold:.08,sloppy:-.12,miss:-.45,wrong:-.45,dropped:-.25},
  /** Seconds a press is taken back for the screen's own lag (presses land a touch late of what's drawn). */
  inputLag:.03,
  /** Never ask for a third ✕ inside this many seconds: three ✕ taps that quick are the pull-off (pull-off.ts PULL_OFF). */
@@ -103,6 +108,7 @@ export interface TubeRhythm {
  active:boolean;fallen:boolean;seed:number;rng:()=>number;
  /** Ride time the tube began, the clock's last step. */started:number;now:number;
  balance:number;streak:number;bestStreak:number;points:number;
+ /** His hold on the pocket (TUBE_RHYTHM.grip): what the barrel's depth keeping runs on. */grip:number;
  counts:{perfect:number;good:number;sloppy:number;miss:number;wrong:number;dropped:number;held:number};
  level:BeatLevel;maxLevel:number;
  notes:BeatNote[];phrases:BeatPhrase[];
@@ -126,15 +132,15 @@ export function beatLevel(tubeTime:number,depth=0):BeatLevel{
 export const beatPoints=(kind:'perfect'|'good'|'sloppy'|'hold'|'phrase',level:number)=>Math.round(TUBE_RHYTHM.points[kind]*(1+TUBE_RHYTHM.points.levelStep*level));
 
 export function createTubeRhythm():TubeRhythm{
- return {active:false,fallen:false,seed:1,rng:mulberry32(1),started:0,now:0,balance:1,streak:0,bestStreak:0,points:0,
+ return {active:false,fallen:false,seed:1,rng:mulberry32(1),started:0,now:0,balance:1,grip:0,streak:0,bestStreak:0,points:0,
   counts:{perfect:0,good:0,sloppy:0,miss:0,wrong:0,dropped:0,held:0},level:TUBE_RHYTHM.levels[0],maxLevel:0,notes:[],phrases:[],ticks:[],
   nextStart:0,nextBeat:60/TUBE_RHYTHM.levels[0].bpm,crosses:[],events:[],nextId:1,phraseId:1};
 }
 /** A tube begins at ride time `now`: a fresh balance, the count-in ticking. `carry`: picked up from a tube he slipped
- * out of a moment ago (TUBE_RHYTHM.carryGap): its tube time (the level) and balance go on. */
-export function startTubeRhythm(r:TubeRhythm,now:number,seed:number,carry?:{time:number;balance:number}){
+ * out of a moment ago (TUBE_RHYTHM.carryGap): its tube time (the level), balance and grip go on. */
+export function startTubeRhythm(r:TubeRhythm,now:number,seed:number,carry?:{time:number;balance:number;grip?:number}){
  const carried=Math.max(0,carry?.time??0),level=beatLevel(carried),beat=60/level.bpm;
- Object.assign(r,{active:true,fallen:false,seed,rng:mulberry32(seed),started:now-carried,now,balance:carry?clamp(carry.balance):1,streak:0,bestStreak:0,points:0,
+ Object.assign(r,{active:true,fallen:false,seed,rng:mulberry32(seed),started:now-carried,now,balance:carry?clamp(carry.balance):1,grip:clamp(carry?.grip??TUBE_RHYTHM.grip.start),streak:0,bestStreak:0,points:0,
   counts:{perfect:0,good:0,sloppy:0,miss:0,wrong:0,dropped:0,held:0},level,maxLevel:level.level,nextStart:now+TUBE_RHYTHM.countIn*beat,nextBeat:beat,nextId:1,phraseId:1});
  r.notes.length=0;r.phrases.length=0;r.ticks.length=0;r.crosses.length=0;r.events.length=0;
  for(let i=0;i<TUBE_RHYTHM.countIn;i++)r.ticks.push({at:now+i*beat,accent:i===0,beat});
@@ -205,7 +211,7 @@ function addPhrase(r:TubeRhythm,depth:number){
 const windowFor=(n:BeatNote)=>TUBE_RHYTHM.levels[n.level];
 function resolve(r:TubeRhythm,n:BeatNote,grade:BeatGrade,at:number){
  const level=windowFor(n),phrase=r.phrases.find(p=>p.id===n.phrase);
- n.grade=grade;n.resolvedAt=at;
+ n.grade=grade;n.resolvedAt=at;r.grip=clamp(r.grip+TUBE_RHYTHM.grip[grade]);
  let points=0;
  if(grade==='perfect'||grade==='good'){
   n.state=n.hold>0?'held':'hit';r.counts[grade]++;r.streak++;r.bestStreak=Math.max(r.bestStreak,r.streak);
@@ -254,6 +260,7 @@ export function stepTubeRhythm(r:TubeRhythm,now:number,presses:readonly BeatPres
  r.events.length=0;
  if(!r.active||r.fallen){r.now=now;return r.events;}
  const before=r.now;r.now=now;
+ r.grip=clamp(r.grip-TUBE_RHYTHM.grip.fade*Math.max(0,now-before));
  // Phrases out to what the lane shows, a beat more.
  while(r.nextStart<now+(TUBE_RHYTHM.lead+1)*r.nextBeat)addPhrase(r,depth);
  // The level he's riding at: the phrase now due.
@@ -282,7 +289,7 @@ export function stepTubeRhythm(r:TubeRhythm,now:number,presses:readonly BeatPres
   // A held prompt: let go before its end costs; held to it, it pays.
   else if(n.state==='held'){
    const end=n.at+n.hold;
-   if(now>=end){n.state='hit';r.counts.held++;const points=beatPoints('hold',n.level);r.points+=points;r.balance=clamp(r.balance+TUBE_RHYTHM.gain.hold);r.events.push({kind:'hold',note:n,points});
+   if(now>=end){n.state='hit';r.counts.held++;const points=beatPoints('hold',n.level);r.points+=points;r.balance=clamp(r.balance+TUBE_RHYTHM.gain.hold);r.grip=clamp(r.grip+TUBE_RHYTHM.grip.hold);r.events.push({kind:'hold',note:n,points});
     const phrase=r.phrases.find(p=>p.id===n.phrase);if(phrase)finishNote(r,phrase);}
    else if(n.buttons.some(b=>!down.has(b))&&now<end-windowFor(n).good){n.state='open';resolve(r,n,'dropped',now);}
   }
@@ -292,7 +299,7 @@ export function stepTubeRhythm(r:TubeRhythm,now:number,presses:readonly BeatPres
  // Long gone notes and phrases.
  while(r.notes.length&&r.notes[0].state!=='open'&&r.notes[0].state!=='held'&&r.notes[0].resolvedAt<now-1.5)r.notes.shift();
  while(r.phrases.length>1&&r.phrases[0].resolved>=r.phrases[0].notes)r.phrases.shift();
- if(r.balance<=0&&!r.fallen){r.fallen=true;r.events.push({kind:'fall'});}
+ if(r.balance<=0&&!r.fallen){r.fallen=true;r.grip=0;r.events.push({kind:'fall'});}
  return r.events;
 }
 function tryPress(r:TubeRhythm,button:BeatButton,t:number){

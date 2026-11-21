@@ -120,6 +120,24 @@ test('a sloppy press (the right button, well off the beat) is taken: SLOPPY, no 
  assert.ok(checked,'found two close prompts of one button');
 });
 
+test('keeping the beat keeps his grip on the pocket; missing it lets go of it',()=>{
+ const start=startTubeRhythm(createTubeRhythm(),0,4);assert.equal(start.grip,TUBE_RHYTHM.grip.start);
+ // A rider on the beat holds it (near full); one pressing nothing has none left before his balance goes.
+ for(const seed of [1,2,3]){
+  const on=ride(14,{seed,auto:'perfect'});assert.ok(on.r.grip>.9,`seed ${seed}: ${on.r.grip}`);
+  const idle=startTubeRhythm(createTubeRhythm(),0,seed);let gone=-1;
+  for(let t=0;t<12&&!idle.fallen;t+=1/120){stepTubeRhythm(idle,t,[],none);if(gone<0&&idle.grip===0)gone=t;}
+  assert.ok(gone>0&&gone<ride(30,{seed}).fell,`seed ${seed}: grip gone at ${gone.toFixed(2)}`);
+  assert.equal(idle.grip,0);
+ }
+ // Each hit adds, each miss takes, more than a hit gives; and it fades between them.
+ const g=TUBE_RHYTHM.grip;
+ assert.ok(g.perfect>g.good&&g.good>0&&g.hold>0&&g.sloppy<0&&g.miss<g.sloppy&&g.wrong<0&&g.dropped<0&&-g.miss>g.perfect&&g.fade>0);
+ const r=startTubeRhythm(createTubeRhythm(),0,4);stepTubeRhythm(r,1,[],none);assert.ok(Math.abs(r.grip-(g.start-g.fade))<1e-9);
+ // (Carried over a flicker out of cover, with the rest.)
+ assert.equal(startTubeRhythm(createTubeRhythm(),0,4,{time:5,balance:.6,grip:.3}).grip,.3);
+});
+
 test('a held prompt let go too soon costs; held to its end it pays',()=>{
  let found=false;
  for(let seed=1;seed<40&&!found;seed++){
