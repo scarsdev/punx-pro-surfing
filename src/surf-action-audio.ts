@@ -297,9 +297,10 @@ export function createSurfActionAudio(seed=0xc4ee12){
   /** The tube rhythm's beat (tube-rhythm.ts; `accent`: the first of a phrase), on a voice of its own: its slot's sound,
    * else a built-in woodblock tick (tube-rhythm-sounds.ts) so the prompts can be hit in time. */
   tubeBeat(accent:boolean){if(!disposed&&!playAssigned('tubeBeat','sfx:tube-beat',undefined,false,{gain:accent?1:.7,rate:accent?1.12:1}))synthTube(accent?'accent':'beat');},
-  /** A prompt hit dead on (DIALLED), near the beat (SOLID), the right button well off it (SLOPPY) or missed (WOBBLE:
-   * missed, a wrong button, a hold let go), on its own voice: its slot's sound, else its built-in one (tube-rhythm-sounds.ts). */
-  tubeNote(grade:'perfect'|'good'|'sloppy'|'miss'){if(!disposed&&!playAssigned('tubeNote',grade==='perfect'?'sfx:tube-perfect':grade==='good'?'sfx:tube-hit':grade==='sloppy'?'sfx:tube-sloppy':'sfx:tube-miss'))synthTube(grade);},
+  /** A prompt's answer on its own voice, two slots (the user, Nov 22 2026: "custom sound event for a positive/hit and
+   * sfx event for a miss"): hit in time (DIALLED; SOLID a touch quieter) plays the hit slot; missed (WOBBLE, WRONG RAIL,
+   * LET GO) or well off the beat (SLOPPY, quieter) the miss slot. Unassigned, each grade's built-in (tube-rhythm-sounds.ts). */
+  tubeNote(grade:'perfect'|'good'|'sloppy'|'miss'){if(!disposed&&!playAssigned('tubeNote',grade==='perfect'||grade==='good'?'sfx:tube-hit':'sfx:tube-miss',undefined,false,{gain:grade==='good'?.85:grade==='sloppy'?.7:1,rate:1}))synthTube(grade);},
   /** A phrase all dialled (IN THE POCKET), or his balance gone (the lip takes him): their slots only. */
   tubeCall(id:'sfx:tube-pocket'|'sfx:tube-knocked'){if(!disposed)playAssigned('tubeCall',id);},
   /** A held move let go dead on the centre bar of its gauge's PERFECT zone (surf-hold-gauge.ts): the gauge's celebration

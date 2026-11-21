@@ -29,21 +29,33 @@ test('the longer and deeper he stays in, the harder: more prompts, faster, tight
  const levels=TUBE_RHYTHM.levels;
  for(let i=1;i<levels.length;i++){
   const a=levels[i-1],b=levels[i];
-  assert.ok(b.notes>a.notes&&b.bpm>a.bpm,`${b.name}: more prompts, faster`);
-  assert.ok(b.good<a.good&&b.perfect<a.perfect,`${b.name}: tighter windows`);
+  assert.ok(b.notes>=a.notes&&b.bpm>=a.bpm&&b.good<=a.good&&b.perfect<=a.perfect,`${b.name}: never easier`);
   assert.ok(b.cost>=a.cost&&b.faces>=a.faces&&b.doubles>=a.doubles&&b.holds>=a.holds);
+  assert.ok(b.notes>a.notes||b.bpm>a.bpm||b.doubles>a.doubles||b.holds>a.holds,`${b.name}: harder than ${a.name}`);
+  if(b.doubles===a.doubles&&b.holds===a.holds)assert.ok(b.notes>a.notes&&b.bpm>a.bpm&&b.good<a.good&&b.perfect<a.perfect,`${b.name}: more prompts, faster, tighter`);
  }
  assert.ok(levels.at(-1)!.dpad&&levels.at(-1)!.doubles>0&&levels.at(-1)!.holds>0);
  // (By tube time, and deep counts as longer in.)
- for(let t=0;t<20;t+=.5)assert.ok(beatLevel(t+.5).level>=beatLevel(t).level);
+ for(let t=0;t<50;t+=.5)for(const d of [0,1])assert.ok(beatLevel(t+.5,d).level>=beatLevel(t,d).level);
  assert.ok(beatLevel(3,1).level>beatLevel(3,0).level);
- const {notes}=ride(20,{auto:'perfect'}),ps=phrases(notes);
+ const {notes}=ride(45,{auto:'perfect'}),ps=phrases(notes);
  assert.ok(ps.length>=5);
  for(let i=1;i<ps.length;i++)assert.ok(ps[i][0].level>=ps[i-1][0].level);
  const late=ps.slice(-2).flat();
  assert.ok(late.some(n=>n.buttons.length===2),'doubles deep in');
  assert.ok(late.some(n=>n.buttons.some(b=>b==='left'||b==='right'))&&late.some(n=>n.buttons.some(b=>b!=='left'&&b!=='right')),'d-pad and face buttons together');
  assert.ok(ps.flat().some(n=>n.hold>0),'held prompts');
+});
+
+test('one button at a time for the first half minute, however deep: two at once and held prompts only after (the user, Nov 22)',()=>{
+ for(let t=0;t<TUBE_RHYTHM.combosAt;t+=.25)for(const d of [0,.5,1]){const lv=beatLevel(t,d);assert.ok(lv.doubles===0&&lv.holds===0,`${t}s deep ${d}: ${lv.name}`);}
+ assert.ok(beatLevel(TUBE_RHYTHM.combosAt).doubles>0&&beatLevel(TUBE_RHYTHM.combosAt).holds>0);
+ for(const seed of [1,2,3,4,5,6]){
+  const {notes}=ride(50,{seed,depth:1,auto:'perfect'});
+  const early=notes.filter(n=>n.at<TUBE_RHYTHM.combosAt),late=notes.filter(n=>n.at>=TUBE_RHYTHM.combosAt+1);
+  assert.ok(early.length>40&&early.every(n=>n.buttons.length===1&&n.hold===0),`seed ${seed}: single taps before ${TUBE_RHYTHM.combosAt}s`);
+  assert.ok(late.some(n=>n.buttons.length===2||n.hold>0),`seed ${seed}: combos after`);
+ }
 });
 
 test('a rider who hits every prompt on the beat holds any tube; one who presses nothing loses his balance, but not in the welcome',()=>{
@@ -142,7 +154,7 @@ test('a held prompt let go too soon costs; held to its end it pays',()=>{
  let found=false;
  for(let seed=1;seed<40&&!found;seed++){
   const r=startTubeRhythm(createTubeRhythm(),0,seed);
-  for(let t=0;t<14;t+=1/120){
+  for(let t=0;t<50;t+=1/120){
    const h=r.notes.find(n=>n.hold>0&&n.state==='open'&&n.at<=t);
    if(h){
     const keep=new Set<BeatButton>(h.buttons);
@@ -157,14 +169,14 @@ test('a held prompt let go too soon costs; held to its end it pays',()=>{
   }
  }
  assert.ok(found,'some phrase holds');
- const kept=ride(20,{auto:'perfect'});
+ const kept=ride(50,{auto:'perfect'});
  assert.ok(kept.events.some(e=>e.kind==='hold'&&e.points>0));
 });
 
 test('it never asks for a chord trick, an air grab or the pull-off: no chord pairs, no ○ with the d-pad, never three ✕ that quick',()=>{
  const chords=[['circle','triangle'],['cross','circle'],['square','triangle']];
  for(const seed of [1,2,3,4,5,6,7,8,9,10]){
-  const {notes}=ride(30,{seed,auto:'perfect'});
+  const {notes}=ride(50,{seed,auto:'perfect'});
   for(const n of notes){
    if(n.buttons.length===2){
     assert.ok(!chords.some(([a,b])=>n.buttons.includes(a as BeatButton)&&n.buttons.includes(b as BeatButton)),n.buttons.join('+'));

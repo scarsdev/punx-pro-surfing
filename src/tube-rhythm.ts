@@ -8,8 +8,8 @@
  * and with none left the lip takes him (main.ts sets the ride's wipeout reason). Keeping the beat also keeps him in the
  * pocket (`grip`, surf-barrel.ts stepBarrelPocket): hits hold him at a good depth, misses let him sink toward the foam. Phrases take their level from how long
  * he has been in the tube (and how deep): the first second or two is a welcome (a count-in, two of the same button,
- * slow); deep, long tubes ask for long mixed phrases, d-pad and face buttons together, held notes, off-beats, a faster
- * tempo and tighter windows.
+ * slow); deep, long tubes ask for long mixed phrases, d-pad and face buttons together, off-beats, a faster tempo and
+ * tighter windows, one button at a time; only past half a minute in come two buttons at once and held notes.
  *
  * Pure: the game feeds it the ride's clock, the button presses (with their times) and what is held; it returns what
  * happened this step (`events`) for the HUD and sounds. Points pay into the barrel's score when the tube banks
@@ -45,14 +45,21 @@ export const TUBE_RHYTHM={
   L(0,'EASE IN',     92,2,1,false,0,  0,  0,  0,  .100,.190,.12,1),
   L(1,'FIND THE BEAT',100,3,2,false,0, 0,  0,  0,  .090,.170,.15,1),
   L(2,'GREEN ROOM', 108,4,4,false,.25,0,  0,  0,  .080,.155,.18,1),
-  L(3,'DEEPER',     116,5,4,true, .35,.15,0,  .1, .072,.140,.21,1),
-  L(4,'HEAVY',      124,6,4,true, .4, .2, .18,.15,.065,.130,.24,1),
-  L(5,'SPITTING',   132,7,4,true, .5, .25,.18,.2, .058,.120,.27,1),
-  L(6,'MAXED OUT',  142,8,4,true, .55,.3, .2, .3, .052,.110,.30,1),
-  L(7,'NO WAY OUT', 150,9,4,true, .6, .35,.2, .35,.048,.100,.34,1),
+  L(3,'DEEPER',     116,5,4,true, .35,0,  0,  .1, .072,.140,.21,1),
+  L(4,'HEAVY',      124,6,4,true, .4, 0,  0,  .15,.065,.130,.24,1),
+  L(5,'SPITTING',   132,7,4,true, .5, 0,  0,  .2, .058,.120,.27,1),
+  L(6,'MAXED OUT',  142,8,4,true, .55,0,  0,  .3, .052,.110,.30,1),
+  L(7,'NO WAY OUT', 150,9,4,true, .6, 0,  0,  .35,.048,.100,.34,1),
+  // (Two buttons at once and held prompts only past half a minute in: the user, Nov 22 2026, "thats way too early for
+  // double button presses - maybe after 30 seconds start adding harder combinations". They come in at the top tempo
+  // and windows, a few at first, then more.)
+  L(8,'DOUBLE OVERHEAD',150,9,4,true,.6,.15,.12,.35,.048,.100,.34,1),
+  L(9,'DEATH OR GLORY', 156,10,4,true,.6,.35,.2,.35,.046,.096,.36,1),
  ] as readonly BeatLevel[],
- /** Seconds in the tube each level starts at; a phrase takes the level of the tube time it starts at. */
- at:[0,2.3,4.1,5.9,7.8,9.8,12,14.5] as readonly number[],
+ /** Seconds in the tube each level starts at; a phrase takes the level of the tube time it starts at. Single buttons
+  * until `combosAt` (DOUBLE OVERHEAD), however deep he is. */
+ at:[0,2.3,4.1,5.9,7.8,9.8,12,14.5,30,40] as readonly number[],
+ combosAt:30,
  /** All the way deep in the tube counts as this many seconds more in it. */
  depthSeconds:2,
  /** Beats ticked before the first prompt, and how many beats ahead a prompt shows on the lane (its scroll). */
@@ -124,8 +131,9 @@ function mulberry32(seed:number){let a=seed>>>0||1;return ()=>{a=a+0x6d2b79f5|0;
 
 /** The level for this many seconds in the tube, this deep (0-1). */
 export function beatLevel(tubeTime:number,depth=0):BeatLevel{
- const t=Math.max(0,tubeTime)+clamp(depth)*TUBE_RHYTHM.depthSeconds;let i=0;
- while(i+1<TUBE_RHYTHM.at.length&&t>=TUBE_RHYTHM.at[i+1])i++;
+ // (Deep counts as longer in, but never into the two-button levels before `combosAt` of real tube time.)
+ const real=Math.max(0,tubeTime),t=real+clamp(depth)*TUBE_RHYTHM.depthSeconds;let i=0;
+ while(i+1<TUBE_RHYTHM.at.length&&t>=TUBE_RHYTHM.at[i+1]&&(real>=TUBE_RHYTHM.combosAt||TUBE_RHYTHM.at[i+1]<TUBE_RHYTHM.combosAt))i++;
  return TUBE_RHYTHM.levels[Math.min(i,TUBE_RHYTHM.levels.length-1)];
 }
 /** What a prompt hit at `level` pays. */
