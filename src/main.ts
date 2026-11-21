@@ -1953,6 +1953,8 @@ function stepTubeRhythmRide(m:DynamicRide,scripted:boolean){
   if(e.kind==='beat')actionAudio.tubeBeat(e.accent);
   else if(e.kind==='grade'){
    const hit=e.grade==='perfect'||e.grade==='good';actionAudio.tubeNote(hit?e.grade as 'perfect'|'good':'miss');
+   // (And the pad's tick, a double tick dead on, or a dull thud: pad-haptics.ts, gated there.)
+   padHaptics.pulse(e.grade==='perfect'?'rhythm-perfect':hit?'rhythm-hit':'rhythm-miss');
    // A miss rocks him on his line: a twitch the tube's line steadies.
    if(!hit)m.yawRate+=(e.note.id%2?1:-1)*.35;
   }
