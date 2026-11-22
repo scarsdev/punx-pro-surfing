@@ -20,7 +20,7 @@ import {hullAndFins} from './surf-hydrodynamics';
 import {waveArcScale} from './surf-arc-scale';
 import {boostAcceleration} from './surf-boost';
 import {createSurfDrive,stepSurfDrive,type SurfDrive} from './surf-drive';
-import {createBarrelState,barrelBrake,stepBarrel,stepBarrelPocket,stepBarrelStall,barrelExitAcceleration,barrelPumpAcceleration,barrelTurbulenceAcceleration,foamballAcceleration,checkBarrelLipCollision,type BarrelState,type BarrelControl} from './surf-barrel';
+import {createBarrelState,barrelBrake,stepBarrel,stepBarrelStall,barrelExitAcceleration,barrelPumpAcceleration,barrelTurbulenceAcceleration,foamballAcceleration,checkBarrelLipCollision,type BarrelState,type BarrelControl} from './surf-barrel';
 import {createAerialState,stepAerial,tryAerialLaunch,type AerialState,type AerialControl} from './surf-aerial';
 import {createLipCarveState,resetLipCarve,stepLipCarve,type LipCarveState} from './surf-lip-carve';
 import {stepSuperWedge,type SuperWedgeState} from './super-wedge';
@@ -331,8 +331,6 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
   m.velocityAlong+=(barrelExitAcceleration(m.velocityAlong,m.barrel.drive,local.speed)*(1+m.barrel.skillLevel*.12)
    +(flow?0:barrelPumpAcceleration(m.barrel,m.velocityAlong,local.speed)))*(1-m.barrel.stall)*dt;
   m.velocityAlong+=barrelTurbulenceAcceleration(m.barrel,m.velocityAlong,local.speed)/board.tubeStability*dt;
-  // The tube rhythm keeping him in the pocket while he keeps the beat (surf-barrel.ts RHYTHM_POCKET).
-  m.velocityAlong+=stepBarrelPocket(m.barrel,dt)*dt;
   // Extra gun hold damps lateral disturbance; it never grants lip immunity.
   m.velocityAcross*=Math.exp(-Math.max(0,board.tubeStability-1)*1.8*dt);
  }

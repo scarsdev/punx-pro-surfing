@@ -26,12 +26,6 @@ export interface BarrelState {
  floatGrace?:number;
  /** The tube rhythm's tally for this tube (tube-rhythm.ts), while it runs. */
  rhythm?:BarrelRhythm;
- /** The tube rhythm's hold on his depth while it runs (main.ts sets it; stepBarrelPocket): `grip` 0-1 from keeping the
-  * beat, `slip` the drag (m/s²) the misses left, easing off. */
- pocket?:{grip:number;slip:number};
- /** In the tube: how fast he's sinking deeper behind the curl (m/s, + deeper, smoothed), and the tube's closure (m: the
-  * depth the foamball starts at). */
- sink?:number;closure?:number;
 }
 export const TUBE_MIN_TIME=1.2;
 /** Floating over a fast section's whitewater (line-sections.ts) instead of running into it: up high on the face
@@ -121,28 +115,6 @@ export function barrelTurbulenceAcceleration(b:BarrelState,along:number,peelSpee
  const control=1-.4*clamp(b.drive)-.18*clamp(b.pumpQuality)-.055*clamp(b.skillLevel,0,2);
  return -(4.8+4*b.depth)*control*clamp(along/Math.max(3,peelSpeed));
 }
-/** The tube rhythm's hold on his depth (the user, Nov 21 2026: the presses should "maintain the surfer at a good barrel
- * depth so they dont get too deep"). Prompts hit on the beat give it grip (tube-rhythm.ts TubeRhythm.grip): it eases him
- * forward as he sinks past the pocket toward the foamball, and back under cover as he drifts out toward the exit, by
- * matching how fast he sinks to how far off the pocket he is. Each miss leaves a drag that sinks him (`slip`). The stick
- * wins: stalling or driving takes the hold off, so he still chooses to go deeper or come out. */
-export const RHYTHM_POCKET={
- /** The pocket (barrel depth, 0 at the mouth, 1 at the foamball) and the band either side it leaves alone: well in, with
-  * cover to spare when a section hangs back and spits. */depth:.65,band:.08,
- /** Depth off the band it takes back a second; how hard it matches his sink to that (per m/s); its most (m/s²) forward
-  * out of the deep and back into cover. */settle:1.5,gain:3.5,forward:5,back:4,
- /** Speed (m/s) each miss takes off him, over `slipTime` s: he sinks that much a second faster till the hold or the
-  * stick makes it up. */slip:{miss:1.1,wrong:1.1,dropped:.6,sloppy:.45},slipTime:.35,
-} as const;
-/** This step's along-the-wave acceleration (m/s², + toward the exit) from the tube rhythm's pocket hold; eases `slip`. */
-export function stepBarrelPocket(b:BarrelState,dt:number){
- const p=b.pocket;if(!b.inside||!p)return 0;
- const slip=Math.max(0,p.slip);p.slip=slip*Math.exp(-Math.max(0,dt)/RHYTHM_POCKET.slipTime);
- const off=b.depth-RHYTHM_POCKET.depth,out=Math.sign(off)*Math.max(0,Math.abs(off)-RHYTHM_POCKET.band);
- const want=-out*Math.max(1,b.closure??8)*RHYTHM_POCKET.settle,yieldTo=1-clamp(Math.max(b.stall,b.drive)*2.5);
- const hold=clamp(((b.sink??0)-want)*RHYTHM_POCKET.gain,-RHYTHM_POCKET.back,RHYTHM_POCKET.forward)*clamp(p.grip)*yieldTo;
- return hold-slip;
-}
 export function barrelPumpAcceleration(b:BarrelState,along:number,peelSpeed:number){
  if(!b.inside||b.pumpBoost<=0)return 0;
  return (2.4+clamp(b.skillLevel,0,2)*.65)*b.pumpQuality*Math.min(1,b.pumpBoost/.2)*clamp((Math.max(10,peelSpeed*1.45)-along)/3);
@@ -206,7 +178,7 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  // (Not riding out of a floater's landing at the bottom.)
  if(b.floating&&!(b.floatGrace??0))m.u+=(SECTION_FLOAT.line-m.u)*(1-Math.exp(-dt/SECTION_FLOAT.hold));
  // (Metres past the front breaking the rider's column: the curl, or a section down the line breaking early.)
- const before=b.distance,d=breakDistance(m.x,wave.peelTime,s);b.distance=d;
+ const d=breakDistance(m.x,wave.peelTime,s);b.distance=d;
  const formed=wave.breaking>.96&&local.hollow>.15&&localWavePitch(s,m.x)>.7;
  const body=barrelBodyClearance(m.x,m.u,time,s,m.compression);
  b.clearance=Math.min(body.head,body.chest);b.headClearance=body.head;
@@ -230,7 +202,7 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  const covered=!spat&&!backingOff&&!floating&&!fastSection&&formed&&grounded&&d>=1&&d<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
  if(!b.inside&&covered){
   b.inside=true;b.time=0;b.depthPressure=b.riskSeconds=b.riskPoints=0;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.result='';b.foamRolled=false;b.foamPush=0;
-  b.depth=b.maxDepth=b.stallTime=b.pumpQuality=b.pumpCycles=b.pumpBoost=b.pumpPeak=b.pumpLoad=0;b.pumpLoaded=false;b.exitWindow=0;b.encounterId++;b.rhythm=b.pocket=undefined;b.sink=0;
+  b.depth=b.maxDepth=b.stallTime=b.pumpQuality=b.pumpCycles=b.pumpBoost=b.pumpPeak=b.pumpLoad=0;b.pumpLoaded=false;b.exitWindow=0;b.encounterId++;b.rhythm=undefined;
   // A rider who enters from already-broken water has no open entry line.
   if(d>shape.closure+1){m.reason='Over the falls — enter beside the curling apex, toward the shoulder.';b.cue=b.result=m.reason;b.resultTime=4;b.inside=false;b.danger=1;return;}
  }
@@ -254,9 +226,6 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  const closing=s.profile&&!s.secret?closeoutAhead(s.profile,peelPosition(wave.peelTime,s)):Infinity;
  if(b.inside){
   b.time+=dt;
-  // (How fast he's sinking deeper, for the tube rhythm's depth keeping: smoothed, and a jump in the curl's place is none.)
-  const sinking=Number.isFinite(before)&&b.time>dt?clamp((d-before)/dt,-15,15):0;
-  b.sink=(b.sink??0)+(sinking-(b.sink??0))*(1-Math.exp(-dt/.12));b.closure=shape.closure;
   // Peel speed 12 m down the line: what the lip is about to do.
   const ahead=localWaveSettings(s,peelPosition(wave.peelTime,s)+12).speed;
   stepBarrelPump(b,m.compression??.65,dt);
@@ -281,7 +250,6 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
   else if(closing<CLOSEOUTS.warn)b.cue=s.profile?.id==='teahupoo'?'The end bowl shuts ahead — drive out round it, or ride the tube on through':'Closeout ahead — the wave is ending, get out of the tube now';
   else if(backingOff)b.cue='The wave is backing off — ride it out, it lets you go';
   else if(b.foamDanger>.45||d>shape.closure-2)b.cue=b.skillLevel>=2?'Foam closing — compress, release, then drive':'Foam closing — release stall and pump toward the exit';
-  else if((b.pocket?.slip??0)>1.2)b.cue='Off the beat — slipping deeper: hit the prompts to hold the pocket';
   // The section ahead (peel surges, racing / slow sections): the lip about to
   // run away from the rider's speed, or to hang back and spit them out.
   else if(ahead>(m.speed??ahead)*1.15+.5)b.cue='Lip racing ahead — drive to keep up';

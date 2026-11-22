@@ -4,27 +4,27 @@ import './tube-rhythm-hud.css';
 /** The tube rhythm's HUD (tube-rhythm.ts): a lane laid back low along the bottom centre, as the hold gauge is (it never
  * shows in the tube), prompts sliding right to left onto a hit gate on the beat. Drawn button icons, not font glyphs
  * (the user, Nov 4 2026: glyphs came out as specks); navy plates with yellow, aqua, sky and pastel, never red (Nov 13).
- * A balance bar beside the level's name; each hit's grade above the gate in our own words. One canvas, redrawn each
- * frame while it shows; the DOM only changes on events. */
+ * The tube's bonus points so far beside the level's name (it only ever adds to the score: the user, Nov 22 2026); each
+ * hit's grade above the gate in our own words. One canvas, redrawn each frame while it shows; the DOM only changes on
+ * events. */
 
 /** Each button's colour: △ aqua, ○ yellow, ✕ sky, □ pastel pink, the d-pad white. */
 export const BEAT_COLOURS:Record<BeatButton,string>={triangle:'#6bf4dc',circle:'#ffe45c',cross:'#8fbcf0',square:'#f4a6dc',left:'#ffffff',right:'#ffffff'};
 /** The keyboard's keys for them (the face buttons' own keys in the ride: T, E, Shift, Q; the arrows). */
 export const BEAT_KEYS:Record<BeatButton,string>={triangle:'T',circle:'E',cross:'⇧',square:'Q',left:'←',right:'→'};
 const NAVY='#061c38',INK='#03152f',GRADE_COLOURS:Record<string,string>={perfect:'#fff27a',good:'#6bf4dc',sloppy:'#9fc4ff',miss:'#ffffff',wrong:'#ffffff',dropped:'#ffffff'};
-const SEGMENTS=12;
 
 export function createTubeRhythmHud(){
  const root=document.createElement('section');root.id='tube-rhythm';root.hidden=true;root.setAttribute('aria-hidden','true');
  root.innerHTML=`<div class="tr-head"><span class="tr-tag">TUBE RHYTHM</span><span class="tr-level">EASE IN</span><span class="tr-tempo">92 BPM</span>
-  <span class="tr-balance"><b>BALANCE</b><span class="tr-segs">${'<i></i>'.repeat(SEGMENTS)}</span></span></div>
+  <span class="tr-bonus"><b>TUBE BONUS</b><output>+0</output></span></div>
   <div class="tr-lane"><canvas></canvas><span class="tr-grade"><b></b><small></small></span><span class="tr-call"></span></div>`;
  document.body.append(root);
- const level=root.querySelector<HTMLElement>('.tr-level')!,tempo=root.querySelector<HTMLElement>('.tr-tempo')!,balanceBox=root.querySelector<HTMLElement>('.tr-balance')!;
- const segs=[...root.querySelectorAll<HTMLElement>('.tr-segs i')],lane=root.querySelector<HTMLElement>('.tr-lane')!;
+ const level=root.querySelector<HTMLElement>('.tr-level')!,tempo=root.querySelector<HTMLElement>('.tr-tempo')!,bonusBox=root.querySelector<HTMLElement>('.tr-bonus')!;
+ const bonus=bonusBox.querySelector('output')!,lane=root.querySelector<HTMLElement>('.tr-lane')!;
  const canvas=root.querySelector('canvas')!,g=canvas.getContext('2d');
  const grade=root.querySelector<HTMLElement>('.tr-grade')!,gradeWord=grade.querySelector('b')!,gradeNote=grade.querySelector('small')!,call=root.querySelector<HTMLElement>('.tr-call')!;
- let fill:CanvasGradient|undefined,w=0,h=0,dpr=1,shownLevel=-1,shownSegs=-1,lastBeat=-9,hideAt=Infinity,lastNow=0;
+ let fill:CanvasGradient|undefined,w=0,h=0,dpr=1,shownLevel=-1,shownPoints=-1,lastBeat=-9,hideAt=Infinity,lastNow=0;
  /** Hit bursts at the gate: when, and in what colour. */
  const bursts:{at:number;colour:string;size:number}[]=[];
  const wall=()=>performance.now()/1000;
@@ -43,10 +43,9 @@ export function createTubeRhythmHud(){
   if(r.level.level===shownLevel)return;shownLevel=r.level.level;
   level.textContent=r.level.name;tempo.textContent=`${r.level.bpm} BPM`;root.dataset.level=String(shownLevel);
  }
- function setBalance(b:number){
-  const n=Math.ceil(Math.max(0,Math.min(1,b))*SEGMENTS-1e-6);if(n===shownSegs)return;shownSegs=n;
-  segs.forEach((s,i)=>s.classList.toggle('on',i<n));
-  balanceBox.dataset.state=b<=.25?'low':b<=.5?'mid':'ok';
+ function setPoints(points:number){
+  if(points===shownPoints)return;const grew=shownPoints>=0&&points>shownPoints;shownPoints=points;
+  bonus.textContent=`+${points.toLocaleString('en-US')}`;if(grew)restart(bonusBox,'tick');
  }
  // ---- Drawing (no allocations per frame) ----
  function plate(x:number,y:number,r:number,square:boolean){
@@ -81,8 +80,8 @@ export function createTubeRhythmHud(){
   g.beginPath();g.moveTo(slant+2,mid-band/2);g.lineTo(w-2,mid-band/2);g.lineTo(w-2-slant,mid+band/2);g.lineTo(2,mid+band/2);g.closePath();
   g.fillStyle=fill??'rgba(6,28,56,.85)';g.fill();
   g.lineWidth=2;g.strokeStyle='rgba(107,244,220,.85)';g.beginPath();g.moveTo(slant+2,mid-band/2);g.lineTo(w-2,mid-band/2);g.stroke();
-  // (Over, made or fallen: the lane empties; only the tally and any last burst stay.)
-  const live=r.active&&!r.fallen;
+  // (Over, made or not: the lane empties; only the tally and any last burst stay.)
+  const live=r.active;
   // The beat: a slanted tick on the lane for each beat to come, brighter at a phrase's first.
   if(live)for(const t of r.ticks){
    const lead=TUBE_RHYTHM.lead*t.beat,spot=(t.at-now)/lead;if(spot>1.05||spot<-.05)continue;
@@ -126,8 +125,8 @@ export function createTubeRhythmHud(){
   get visible(){return !root.hidden;},
   /** A tube's rhythm begins. */
   start(r:TubeRhythm){
-   root.hidden=false;hideAt=Infinity;shownLevel=shownSegs=-1;setLevel(r);setBalance(r.balance);bursts.length=0;lastBeat=-9;
-   root.classList.remove('out','fallen');gradeWord.textContent=gradeNote.textContent=call.textContent='';
+   root.hidden=false;hideAt=Infinity;shownLevel=shownPoints=-1;setLevel(r);setPoints(r.points);bursts.length=0;lastBeat=-9;
+   root.classList.remove('out');gradeWord.textContent=gradeNote.textContent=call.textContent='';
    restart(root,'in');
   },
   /** Each render frame (ride time `now`); `keyboard`: show the keys under the prompts. */
@@ -135,7 +134,7 @@ export function createTubeRhythmHud(){
    if(root.hidden)return;lastNow=now;
    // (Gone once its moment is over: on the wall clock, as the ride's may stop under a wipeout.)
    if(hideAt<Infinity&&wall()>=hideAt){root.hidden=true;hideAt=Infinity;return;}
-   setLevel(r);setBalance(r.balance);draw(r,now,keyboard);
+   setLevel(r);setPoints(r.points);draw(r,now,keyboard);
   },
   event(e:BeatEvent,now:number){
    if(root.hidden)return;
@@ -145,24 +144,21 @@ export function createTubeRhythmHud(){
     say(BEAT_WORDS[e.grade],hit?e.streak>=4?`×${e.streak}`:side:sloppy?side:'',GRADE_COLOURS[e.grade]);
     if(hit)bursts.push({at:now,colour:e.grade==='perfect'?'#fff27a':'#6bf4dc',size:e.grade==='perfect'?1.3:.8});
     else if(sloppy)bursts.push({at:now,colour:'#9fc4ff',size:.4});
-    if(!hit)restart(balanceBox,'shake');
     return;
    }
    if(e.kind==='hold'){bursts.push({at:now,colour:'#a0ffb1',size:1});return;}
    if(e.kind==='phrase'){shout(`${BEAT_PHRASE_WORD} +${e.points.toLocaleString('en-US')}`,'pocket');return;}
-   if(e.kind==='level'){restart(level,'pop');return;}
-   if(e.kind==='fall'){root.classList.add('fallen');shout('BALANCE GONE','fall');hideAt=wall()+1.1;}
+   if(e.kind==='level')restart(level,'pop');
   },
   /** The tube is over: its tally for a moment, then away. `banked`: made it out with a score. */
   end(s:TubeRhythmSummary,banked:boolean,now:number){
    if(root.hidden)return;
-   if(s.fallen){hideAt=Math.min(hideAt,wall()+1.1);return;}
    if(s.judged)shout(`${s.hits}/${s.judged} ON THE BEAT${banked&&s.points?` · +${s.points.toLocaleString('en-US')}`:''}`,'tally');
    root.classList.add('out');hideAt=wall()+(s.judged?1.6:.3);void now;
   },
   hide(){root.hidden=true;hideAt=Infinity;},
   /** Dev: what it shows. */
-  get state(){return {visible:!root.hidden,level:level.textContent,tempo:tempo.textContent,grade:gradeWord.textContent,call:call.textContent,segments:shownSegs,now:lastNow};},
+  get state(){return {visible:!root.hidden,level:level.textContent,tempo:tempo.textContent,grade:gradeWord.textContent,call:call.textContent,bonus:bonus.textContent,now:lastNow};},
  };
 }
 export type TubeRhythmHud=ReturnType<typeof createTubeRhythmHud>;

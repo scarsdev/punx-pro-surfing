@@ -301,8 +301,8 @@ export function createSurfActionAudio(seed=0xc4ee12){
    * sfx event for a miss"): hit in time (DIALLED; SOLID a touch quieter) plays the hit slot; missed (WOBBLE, WRONG RAIL,
    * LET GO) or well off the beat (SLOPPY, quieter) the miss slot. Unassigned, each grade's built-in (tube-rhythm-sounds.ts). */
   tubeNote(grade:'perfect'|'good'|'sloppy'|'miss'){if(!disposed&&!playAssigned('tubeNote',grade==='perfect'||grade==='good'?'sfx:tube-hit':'sfx:tube-miss',undefined,false,{gain:grade==='good'?.85:grade==='sloppy'?.7:1,rate:1}))synthTube(grade);},
-  /** A phrase all dialled (IN THE POCKET), or his balance gone (the lip takes him): their slots only. */
-  tubeCall(id:'sfx:tube-pocket'|'sfx:tube-knocked'){if(!disposed)playAssigned('tubeCall',id);},
+  /** A phrase all dialled (IN THE POCKET): its slot only. */
+  tubeCall(id:'sfx:tube-pocket'){if(!disposed)playAssigned('tubeCall',id);},
   /** A held move let go dead on the centre bar of its gauge's PERFECT zone (surf-hold-gauge.ts): the gauge's celebration
    * sound, on its own voice so it never cuts off the move's call. */
   holdBullseye(){if(!disposed)playAssigned('gauge',HOLD_BULLSEYE_EVENT);},

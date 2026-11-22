@@ -158,7 +158,7 @@ import {BREAK_GEOGRAPHY} from './break-geography';
 import {createRideFinish,finishSummary,eligibleForFinish} from './ride-finish';
 import {createPullOffTaps,pullOffCrest,pullOffOffered,pullOffPrompted,pullOffStyle,samplePullOff,PULL_OFF,type PullOffStart} from './pull-off';
 import {createPullOffHud} from './pull-off-hud';
-import {RHYTHM_POCKET,pullOutOfTube} from './surf-barrel';
+import {pullOutOfTube} from './surf-barrel';
 import {createWaveCloseout,sampleCloseoutRide,handoffWaveCloseout,ease,CLOSEOUT_SHORE_DEPTH} from './wave-closeout';
 import {createPreviousWaveHud} from './wave-closeout-view';
 import {createRecentWavesHud} from './recent-waves-hud';
@@ -236,7 +236,7 @@ import './surf-air-trick-cue.css';
 import './surf-arcade-panels.css';
 import {AERIAL_GRABS,selectAerialGrab,grabLabel} from './surf-aerial-grabs';
 import {createSurfGamepad} from './surf-gamepad';
-import {BEAT_BUTTONS,TUBE_RHYTHM,TUBE_RHYTHM_FALL,createTubeRhythm,endTubeRhythm,startTubeRhythm,stepTubeRhythm,tallyTubeRhythm,type BeatAuto,type BeatButton,type BeatPress} from './tube-rhythm';
+import {BEAT_BUTTONS,TUBE_RHYTHM,createTubeRhythm,endTubeRhythm,startTubeRhythm,stepTubeRhythm,tallyTubeRhythm,type BeatAuto,type BeatButton,type BeatPress} from './tube-rhythm';
 import {createTubeRhythmHud} from './tube-rhythm-hud';
 import {tubeRhythmSetting} from './tube-rhythm-setting';
 import {createBarrelAudio} from './barrel-audio';
@@ -1915,7 +1915,7 @@ const tubeRhythm=createTubeRhythm(),tubeRhythmHud=createTubeRhythmHud(),tubeRhyt
 const tubeRhythmTally={points:0,accuracy:0,judged:0,hits:0,level:0};
 let tubeRhythmRide:DynamicRide|undefined,tubeRhythmEncounter=-1,tubeRhythmKeys=false,tubeRhythmPad=0,tubeRhythmBot:BeatAuto|undefined;
 /** Where the last tube's rhythm left off, for a flicker back into cover (TUBE_RHYTHM.carryGap). */
-let tubeRhythmCarry:{ride:DynamicRide;at:number;time:number;balance:number;grip:number}|undefined;
+let tubeRhythmCarry:{ride:DynamicRide;at:number;time:number}|undefined;
 const TUBE_RHYTHM_KEYS:readonly (readonly [string,BeatButton])[]=[['KeyT','triangle'],['KeyE','circle'],['ShiftLeft','cross'],['ShiftRight','cross'],['KeyQ','square'],['ArrowLeft','left'],['ArrowRight','right']];
 {const q=routeQuery.get('tubeRhythm');
  if(q==='on'||q==='off')tubeRhythmSetting.override(q==='on');
@@ -1933,14 +1933,13 @@ function stepTubeRhythmRide(m:DynamicRide,scripted:boolean){
  const wanted=tubeRhythmSetting.on&&!scripted&&m.barrel.inside&&!m.reason&&m.aerial.phase==='grounded'&&(!m.takeoff||m.takeoff.phase==='riding');
  if(tubeRhythm.active&&(!wanted||tubeRhythmRide!==m||m.barrel.encounterId!==tubeRhythmEncounter)){
   const banked=tubeRhythmRide===m&&!m.reason&&m.barrel.lastExit?.id===tubeRhythmEncounter;
-  if(tubeRhythmRide===m&&!tubeRhythm.fallen)tubeRhythmCarry={ride:m,at:m.age,time:tubeRhythm.now-tubeRhythm.started,balance:tubeRhythm.balance,grip:tubeRhythm.grip};
+  if(tubeRhythmRide===m)tubeRhythmCarry={ride:m,at:m.age,time:tubeRhythm.now-tubeRhythm.started};
   tubeRhythmHud.end(endTubeRhythm(tubeRhythm),banked,m.age);
  }
- // (No rhythm, no hold on his depth: the tube rides as it always did.)
- if(!wanted){tubeRhythmPresses.length=0;readTubeRhythmPad();m.barrel.pocket=undefined;return;}
+ if(!wanted){tubeRhythmPresses.length=0;readTubeRhythmPad();return;}
  if(!tubeRhythm.active){
   tubeRhythmRide=m;tubeRhythmEncounter=m.barrel.encounterId;
-  // (Back in cover a moment after slipping out: it carries on where it was, never a fresh easy start or a refill.)
+  // (Back in cover a moment after slipping out: it carries on where it was, never a fresh easy start.)
   const c=tubeRhythmCarry,carry=c&&c.ride===m&&m.age-c.at<=TUBE_RHYTHM.carryGap?c:undefined;
   startTubeRhythm(tubeRhythm,m.age,(m.barrel.seed*2654435761^m.barrel.encounterId*40503)>>>0||1,carry);tubeRhythmHud.start(tubeRhythm);
   m.barrel.rhythm={points:0,accuracy:0,judged:0,hits:0,level:0};
@@ -1949,8 +1948,8 @@ function stepTubeRhythmRide(m:DynamicRide,scripted:boolean){
  for(let i=0;i<BEAT_BUTTONS.length;i++)if(pressed&1<<i)tubeRhythmPresses.push({button:BEAT_BUTTONS[i],at:m.age});
  for(const [code,b] of TUBE_RHYTHM_KEYS)if(rideKeys.has(code))tubeRhythmHeld.add(b);
  const events=stepTubeRhythm(tubeRhythm,m.age,tubeRhythmPresses,tubeRhythmHeld,m.barrel.depth,tubeRhythmBot);tubeRhythmPresses.length=0;
- // Keeping the beat keeps him in the pocket; each miss sinks him a little (surf-barrel.ts RHYTHM_POCKET, stepBarrelPocket).
- const pocket=m.barrel.pocket??={grip:tubeRhythm.grip,slip:0};pocket.grip=tubeRhythm.fallen?0:tubeRhythm.grip;
+ // (Score only, the user Nov 22 2026: "an additional (optional) way to super boost your wave score … nothing more". Its
+ // presses answer by ear and pad; they never touch his balance, line, speed or depth.)
  for(const e of events){
   tubeRhythmHud.event(e,m.age);
   if(e.kind==='beat')actionAudio.tubeBeat(e.accent);
@@ -1959,17 +1958,10 @@ function stepTubeRhythmRide(m:DynamicRide,scripted:boolean){
    const hit=e.grade==='perfect'||e.grade==='good',sloppy=e.grade==='sloppy';actionAudio.tubeNote(hit||sloppy?e.grade as 'perfect'|'good'|'sloppy':'miss');
    // (And the pad's tick, a double tick dead on, or a dull thud: pad-haptics.ts, gated there. Sloppy was still taken.)
    padHaptics.pulse(e.grade==='perfect'?'rhythm-perfect':hit||sloppy?'rhythm-hit':'rhythm-miss');
-   // A miss rocks him on his line: a twitch the tube's line steadies (a sloppy press, a smaller one).
-   if(!hit)m.yawRate+=(e.note.id%2?1:-1)*(sloppy?.15:.35);
-   if(!hit)pocket.slip+=(RHYTHM_POCKET.slip[e.grade as keyof typeof RHYTHM_POCKET.slip]??0)/RHYTHM_POCKET.slipTime;
   }
   else if(e.kind==='phrase')actionAudio.tubeCall('sfx:tube-pocket');
  }
  Object.assign(m.barrel.rhythm??={points:0,accuracy:0,judged:0,hits:0,level:0},tallyTubeRhythm(tubeRhythm,tubeRhythmTally));
- if(tubeRhythm.fallen&&!m.reason){
-  const b=m.barrel;m.reason=TUBE_RHYTHM_FALL;b.cue=b.result=m.reason;b.resultTime=4;b.danger=1;b.inside=false;b.foamPush=0;
-  actionAudio.tubeCall('sfx:tube-knocked');
- }
 }
 /** The pad's tube rhythm buttons held now (into tubeRhythmHeld) and those newly down since the last step, as bits in
  * BEAT_BUTTONS' order. */
@@ -2419,8 +2411,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   * a rider who misses more the harder it gets; null: the player), and what it is doing now. */
  tubeRhythm(opts?:{on?:boolean;auto?:BeatAuto|null}){
   if(opts?.on!==undefined)tubeRhythmSetting.override(opts.on);if(opts&&'auto' in opts)tubeRhythmBot=opts.auto??undefined;
-  const r=tubeRhythm;return {on:tubeRhythmSetting.on,auto:tubeRhythmBot??null,active:r.active,fallen:r.fallen,balance:+r.balance.toFixed(3),level:r.level.level,name:r.level.name,bpm:r.level.bpm,maxLevel:r.maxLevel,
-   points:r.points,streak:r.streak,grip:+r.grip.toFixed(3),slip:+(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.pocket?.slip??0:0).toFixed(2),counts:{...r.counts},tubeTime:r.active?+(r.now-r.started).toFixed(2):0,hud:tubeRhythmHud.state,
+  const r=tubeRhythm;return {on:tubeRhythmSetting.on,auto:tubeRhythmBot??null,active:r.active,level:r.level.level,name:r.level.name,bpm:r.level.bpm,maxLevel:r.maxLevel,
+   points:r.points,streak:r.streak,counts:{...r.counts},tubeTime:r.active?+(r.now-r.started).toFixed(2):0,hud:tubeRhythmHud.state,
    notes:r.notes.map(n=>({at:+n.at.toFixed(3),buttons:n.buttons.join('+'),hold:+n.hold.toFixed(2),state:n.state,grade:n.grade??null}))};},
  /** Pull off over the back now (dev; pull-off.ts), as ✕ ✕ ✕ would where it's offered: true if it began. */
  pullOff(){if(surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside)pullOutOfTube(surfMotion.barrel);beginWaveCloseout(false,true);return !!pullOff;},

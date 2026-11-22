@@ -5,12 +5,12 @@ import {BEAT_WORDS,BEAT_PHRASE_WORD,TUBE_RHYTHM,beatLevel,beatPoints,createTubeR
 const none=new Set<BeatButton>();
 /** A tube ridden from t=0 for `seconds` at 120 steps a second; the notes it asked for and every event. */
 function ride(seconds:number,{seed=3,depth=0,auto}:{seed?:number;depth?:number;auto?:BeatAuto}={}){
- const r=startTubeRhythm(createTubeRhythm(),0,seed),notes=new Map<number,BeatNote>(),events:BeatEvent[]=[];let fell=-1;
- for(let t=0;t<=seconds&&!r.fallen;t+=1/120){
-  for(const e of stepTubeRhythm(r,t,[],none,depth,auto)){events.push({...e});if(e.kind==='fall')fell=t;}
+ const r=startTubeRhythm(createTubeRhythm(),0,seed),notes=new Map<number,BeatNote>(),events:BeatEvent[]=[];
+ for(let t=0;t<=seconds;t+=1/120){
+  for(const e of stepTubeRhythm(r,t,[],none,depth,auto))events.push({...e});
   for(const n of r.notes)notes.set(n.id,n);
  }
- return {r,notes:[...notes.values()],events,fell};
+ return {r,notes:[...notes.values()],events};
 }
 const phrases=(notes:readonly BeatNote[])=>{const by=new Map<number,BeatNote[]>();for(const n of notes)(by.get(n.phrase)??by.set(n.phrase,[]).get(n.phrase)!).push(n);return [...by.values()];};
 
@@ -30,7 +30,7 @@ test('the longer and deeper he stays in, the harder: more prompts, faster, tight
  for(let i=1;i<levels.length;i++){
   const a=levels[i-1],b=levels[i];
   assert.ok(b.notes>=a.notes&&b.bpm>=a.bpm&&b.good<=a.good&&b.perfect<=a.perfect,`${b.name}: never easier`);
-  assert.ok(b.cost>=a.cost&&b.faces>=a.faces&&b.doubles>=a.doubles&&b.holds>=a.holds);
+  assert.ok(b.faces>=a.faces&&b.doubles>=a.doubles&&b.holds>=a.holds);
   assert.ok(b.notes>a.notes||b.bpm>a.bpm||b.doubles>a.doubles||b.holds>a.holds,`${b.name}: harder than ${a.name}`);
   if(b.doubles===a.doubles&&b.holds===a.holds)assert.ok(b.notes>a.notes&&b.bpm>a.bpm&&b.good<a.good&&b.perfect<a.perfect,`${b.name}: more prompts, faster, tighter`);
  }
@@ -58,18 +58,19 @@ test('one button at a time for the first half minute, however deep: two at once 
  }
 });
 
-test('a rider who hits every prompt on the beat holds any tube; one who presses nothing loses his balance, but not in the welcome',()=>{
+test('it only ever pays: dead on banks every prompt, a rider who ignores it rides on with nothing lost but the points (the user, Nov 22)',()=>{
  for(const seed of [1,2,3,4,5]){
-  const perfect=ride(30,{seed,auto:'perfect'});
-  assert.equal(perfect.fell,-1,`seed ${seed}`);
-  const s=tubeRhythmSummary(perfect.r);assert.equal(s.missed,0);assert.equal(s.accuracy,1);assert.ok(s.points>0);
-  const idle=ride(30,{seed});
-  assert.ok(idle.fell>TUBE_RHYTHM.at[1]+1&&idle.fell<9,`idle fell at ${idle.fell.toFixed(2)}`);
+  const perfect=ride(45,{seed,auto:'perfect'}),s=tubeRhythmSummary(perfect.r);
+  assert.equal(s.missed,0);assert.equal(s.accuracy,1);assert.ok(s.points>0);
+  const idle=ride(45,{seed}),i=tubeRhythmSummary(idle.r);
+  assert.ok(idle.r.active,'never ends the tube');assert.equal(i.points,0);assert.equal(i.hits,0);assert.ok(i.missed>40);
+  // (Nothing in it can reach the ride: no balance, no fall, no hold on his depth.)
+  assert.ok(!('balance' in idle.r)&&!('fallen' in idle.r)&&!('grip' in idle.r));
+  assert.ok(idle.events.every(e=>['beat','grade','hold','phrase','level'].includes(e.kind)));
+  // A fair rider earns between the two, more the better he keeps the beat.
+  const fair=tubeRhythmSummary(ride(45,{seed,auto:{accuracy:.9}}).r),scrappy=tubeRhythmSummary(ride(45,{seed,auto:{accuracy:.6}}).r);
+  assert.ok(s.points>fair.points&&fair.points>scrappy.points&&scrappy.points>0,`${s.points} > ${fair.points} > ${scrappy.points}`);
  }
- // (A good but human rider usually makes a medium tube and loses a very long one.)
- const fair=[1,2,3,4,5,6,7,8].map(seed=>ride(30,{seed,auto:{accuracy:.9}}).fell);
- assert.ok(fair.every(f=>f<0||f>6),String(fair));
- assert.ok(fair.filter(f=>f>0).length>=6,String(fair));
 });
 
 test('presses: on the beat is dialled, near it solid; a wrong button is a miss; a press near no prompt is ignored',()=>{
@@ -77,22 +78,22 @@ test('presses: on the beat is dialled, near it solid; a wrong button is a miss; 
  stepTubeRhythm(r,.5,[],none);
  const n=r.notes[0],b=n.buttons[0],other=(['triangle','circle','cross','square'] as BeatButton[]).find(x=>x!==b)!;
  // Nowhere near a prompt: nothing.
- stepTubeRhythm(r,.6,[{button:b,at:.6}],none);assert.equal(n.state,'open');assert.equal(r.balance,1);
+ stepTubeRhythm(r,.6,[{button:b,at:.6}],none);assert.equal(n.state,'open');assert.equal(r.points,0);
  const lag=TUBE_RHYTHM.inputLag,lv=TUBE_RHYTHM.levels[n.level];
  const hit=stepTubeRhythm(r,n.at+.01,[{button:b,at:n.at+lag}],none).find(e=>e.kind==='grade');
  assert.ok(hit&&hit.kind==='grade'&&hit.grade==='perfect');assert.equal(BEAT_WORDS.perfect,'DIALLED');
  const m=r.notes[1];
  const near=stepTubeRhythm(r,m.at+.01,[{button:m.buttons[0],at:m.at+lag+(lv.perfect+lv.good)/2}],none).find(e=>e.kind==='grade');
  assert.ok(near&&near.kind==='grade'&&near.grade==='good');
- // The next phrase: a wrong button costs as a miss does.
+ // The next phrase: a wrong button is a miss (no points, the streak gone).
  while(r.notes.filter(x=>x.state==='open').length===0)stepTubeRhythm(r,r.now+.05,[],none);
- const w=r.notes.find(x=>x.state==='open')!,before=r.balance;
+ const w=r.notes.find(x=>x.state==='open')!,before=r.points;
  const wrong=stepTubeRhythm(r,w.at,[{button:(['triangle','circle','cross','square','left','right'] as BeatButton[]).find(x=>!w.buttons.includes(x))!,at:w.at+lag}],none).find(e=>e.kind==='grade');
  assert.ok(wrong&&wrong.kind==='grade'&&wrong.grade==='wrong');
- assert.ok(r.balance<before);void other;
+ assert.equal(r.points,before);assert.equal(r.streak,0);void other;
 });
 
-test('a sloppy press (the right button, well off the beat) is taken: SLOPPY, no gain, a little balance, never a miss',()=>{
+test('a sloppy press (the right button, well off the beat) is taken: SLOPPY, a few points, the streak gone, never a miss',()=>{
  const lag=TUBE_RHYTHM.inputLag;
  for(const side of [1,-1]){
   const r=startTubeRhythm(createTubeRhythm(),0,9);
@@ -101,8 +102,6 @@ test('a sloppy press (the right button, well off the beat) is taken: SLOPPY, no 
   const ev=stepTubeRhythm(r,Math.max(r.now,n.at+off)+.001,[{button:n.buttons[0],at:n.at+off+lag}],none).find(e=>e.kind==='grade');
   assert.ok(ev&&ev.kind==='grade'&&ev.grade==='sloppy',side>0?'late':'early');
   assert.equal(BEAT_WORDS.sloppy,'SLOPPY');
-  const cost=lv.cost*TUBE_RHYTHM.sloppy.share;
-  assert.ok(Math.abs(r.balance-(1-cost))<1e-9&&cost<lv.cost,'costs less than a miss');
   assert.equal(r.streak,0);assert.ok(ev.points>0&&ev.points<beatPoints('good',n.level));
   // (Taken: the prompt's window going by is no miss as well.)
   stepTubeRhythm(r,n.at+lv.good*TUBE_RHYTHM.sloppy.window+.05,[],none);assert.equal(n.grade,'sloppy');assert.equal(r.counts.miss,0);assert.equal(r.counts.sloppy,1);
@@ -132,25 +131,7 @@ test('a sloppy press (the right button, well off the beat) is taken: SLOPPY, no 
  assert.ok(checked,'found two close prompts of one button');
 });
 
-test('keeping the beat keeps his grip on the pocket; missing it lets go of it',()=>{
- const start=startTubeRhythm(createTubeRhythm(),0,4);assert.equal(start.grip,TUBE_RHYTHM.grip.start);
- // A rider on the beat holds it (near full); one pressing nothing has none left before his balance goes.
- for(const seed of [1,2,3]){
-  const on=ride(14,{seed,auto:'perfect'});assert.ok(on.r.grip>.9,`seed ${seed}: ${on.r.grip}`);
-  const idle=startTubeRhythm(createTubeRhythm(),0,seed);let gone=-1;
-  for(let t=0;t<12&&!idle.fallen;t+=1/120){stepTubeRhythm(idle,t,[],none);if(gone<0&&idle.grip===0)gone=t;}
-  assert.ok(gone>0&&gone<ride(30,{seed}).fell,`seed ${seed}: grip gone at ${gone.toFixed(2)}`);
-  assert.equal(idle.grip,0);
- }
- // Each hit adds, each miss takes, more than a hit gives; and it fades between them.
- const g=TUBE_RHYTHM.grip;
- assert.ok(g.perfect>g.good&&g.good>0&&g.hold>0&&g.sloppy<0&&g.miss<g.sloppy&&g.wrong<0&&g.dropped<0&&-g.miss>g.perfect&&g.fade>0);
- const r=startTubeRhythm(createTubeRhythm(),0,4);stepTubeRhythm(r,1,[],none);assert.ok(Math.abs(r.grip-(g.start-g.fade))<1e-9);
- // (Carried over a flicker out of cover, with the rest.)
- assert.equal(startTubeRhythm(createTubeRhythm(),0,4,{time:5,balance:.6,grip:.3}).grip,.3);
-});
-
-test('a held prompt let go too soon costs; held to its end it pays',()=>{
+test('a held prompt let go too soon pays nothing; held to its end it pays',()=>{
  let found=false;
  for(let seed=1;seed<40&&!found;seed++){
   const r=startTubeRhythm(createTubeRhythm(),0,seed);
@@ -218,11 +199,11 @@ test('a long tube held on the beat scores clearly more than the same tube ridden
  assert.ok(Math.abs(grade(short)-grade(bare))<.05);
 });
 
-test('back in cover a moment after slipping out, the rhythm picks up where it was: its level and balance, no refill',()=>{
- const a=ride(9,{seed:1,auto:{accuracy:.8}}).r,time=a.now-a.started,balance=a.balance;
- assert.ok(balance<1&&a.level.level>=3,`${a.level.name} ${balance}`);
- const b=startTubeRhythm(createTubeRhythm(),20,5,{time,balance});
- assert.equal(b.balance,balance);assert.equal(b.level.level,beatLevel(time).level);
+test('back in cover a moment after slipping out, the rhythm picks up where it was: its level, no fresh easy start',()=>{
+ const a=ride(9,{seed:1,auto:{accuracy:.8}}).r,time=a.now-a.started;
+ assert.ok(a.level.level>=3,a.level.name);
+ const b=startTubeRhythm(createTubeRhythm(),20,5,{time});
+ assert.equal(b.level.level,beatLevel(time).level);
  stepTubeRhythm(b,20.01,[],none,0,'perfect');
  assert.ok(b.notes[0].level>=a.level.level-1,'no fresh easy start');
  assert.ok(TUBE_RHYTHM.carryGap>0&&TUBE_RHYTHM.carryGap<=1.5);
