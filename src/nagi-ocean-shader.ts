@@ -1,5 +1,5 @@
 import type {IUniform,Material} from 'three';
-import {NAGI_FOAM_MEAN,NAGI_FOAM_TEXEL,NAGI_LAYER_SWELL,type NagiOceanUniforms} from './nagi-ocean';
+import {NAGI_FOAM_MEAN,NAGI_FOAM_TEXEL,NAGI_LAYER_SWELL,NAGI_LINE_SAMPLES,type NagiOceanUniforms} from './nagi-ocean';
 /** How much more a trade-wind sea's whitecap events stand out from the average (scales the history's
  * departure from its mean by 1 + this). */
 export const NAGI_TRADE_CAPS=9;
@@ -15,6 +15,15 @@ export const NAGI_TRADE_CAPS=9;
  * sea's chop there, flat as it lies, glittered with the sun under the curl and through the lip's curtain (the user,
  * Nov 2 2026, at Snapper: "never this visible before"). */
 export const NAGI_SWELL_LINE={full:12,none:28,ahead:9};
+/** Few white horses inside the break: shoreward of the line the set's waves first break on (break-line-calm.ts), the
+ * water between the broken waves keeps only a fifth of the sea's whitecaps (the user, Nov 22 2026: "can we make it so
+ * NAGI white horses etc doesnt apply to the water between broken waves as the waves IRL clean that water up and make it
+ * smooth"; then, with none: "we need a tiny bit white horses maybe 20% of original ... as 0% looks unreal"). Whole caps,
+ * as white as ever, where a value noise `cell` m across passes `keep` (about 20% of the water; at 14 m a whole near patch of caps could stay); fading every cap to a
+ * fifth would grey them. Only the caps: its chop, trade swell and rough reflection stay. Without them too (C's ripples
+ * alone) it read as worse than before, "too perfect". Eased in from `from` to `to` m inside the line (square to it),
+ * which runs `before` m behind the takeoff and `after` m past the ride's end. */
+export const NAGI_CALM={from:0,to:30,before:250,after:120,keep:.7,cell:7};
 import {reefOpticsDeclarations} from './reef-optics';
 import {seaFoamOnSheetGLSL} from './wave-body-foam';
 
@@ -52,6 +61,19 @@ vec3 noMask(vec2 p){
  // (On the reef and inside it, against a trade sea outside, only the local wind's share of the chop.)
  float offReef=smoothstep(noTradeDeep-2.,noTradeDeep+2.,-bed);
  return open*vec3(smoothstep(6.,20.,-bed)*smoothstep(25.,125.,noBoundary-p.y),mix(.45,1.,smoothstep(.5,4.,-bed))*mix(noInside,1.,offReef),offReef);
+}`;
+// 0-1, how far inside the break line (NAGI_CALM) a point of the water lies: between the set's broken waves.
+const calm=`
+uniform vec4 noLine[${NAGI_LINE_SAMPLES/4}],noLineFrame,noLineEnds;
+float noLineZ(int i){return noLine[i>>2][i&3];}
+float noCalm(vec2 p){
+ if(noLineFrame.y<=0.)return 0.;
+ // (Wave-local x; an A-frame's opposite shoulder reads the ride's side of its peak.)
+ float x=p.x*noLineFrame.z;x=max(x,2.*noLineFrame.w-x);
+ float f=clamp((x-noLineFrame.x)*noLineFrame.y,0.,${NAGI_LINE_SAMPLES-1}.-.001);int i=int(f);
+ float a=noLineZ(i),b=noLineZ(i+1),slope=(b-a)*noLineFrame.y,inside=(p.y-mix(a,b,f-float(i)))/sqrt(1.+slope*slope);
+ vec2 ends=clamp(vec2(x-noLineEnds.x,noLineEnds.w-x)/vec2(noLineEnds.y-noLineEnds.x,noLineEnds.w-noLineEnds.z),0.,1.);
+ return smoothstep(${NAGI_CALM.from.toFixed(1)},${NAGI_CALM.to.toFixed(1)},inside)*smoothstep(0.,1.,ends.x)*smoothstep(0.,1.,ends.y);
 }`;
 // NAGI's filtered field lookup (the long cascade's motion, on the sea only):
 // bicubic when the texel is larger than the pixel, mip-filtered otherwise.
@@ -179,7 +201,7 @@ export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;u
    if(noSwell>.001){vec4 a=noSwellAt(waterWorld.xz/1024.+.5,1024.,10.);vec3 d=vec3(a.y,a.x,a.z)*noSwell;transformed+=d;waterWorld+=d;noHeight=d.y;}
   }`:''}
   ${project}`);
- shader.fragmentShader=shader.fragmentShader.replace('void main() {',declarations+mask+(displace?sampling:'const float NO_SIZE=256.;\n')+surface(displace)+foam(displace)+'\nvoid main() {\n float noCrest=0.;');
+ shader.fragmentShader=shader.fragmentShader.replace('void main() {',declarations+mask+calm+(displace?sampling:'const float NO_SIZE=256.;\n')+surface(displace)+foam(displace)+'\nvoid main() {\n float noCrest=0.;');
  const normal='normal=normalize(mat3(viewMatrix)*cwNormal(N,waterWorld,cwCoord,cwMicro.xy));';
  if(!shader.fragmentShader.includes(normal))throw Error('D ocean requires the shared Clearwater normal adapter.');
  shader.fragmentShader=shader.fragmentShader.replace(normal,`
@@ -208,7 +230,9 @@ export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;u
     // sea's: not their faint veil at a quarter strength over the reef and in the surf zone, whose lace costs as
     // much and where a sheet fills the near view at the takeoff: it cost ~7 ms there. And only where it has flattened
     // into the sea, wave-body-foam.ts: anywhere a wave still stands they lay as flat white blotches, NAGI_SWELL_LINE.)
+    // A fifth of them between the set's broken waves (NAGI_CALM).
     float noOpen=max(noM.x,noTradeHere),noCapWeight=${displace?'noW':'noM.y*'+seaFoamOnSheetGLSL()}*mix(.25,1.,noOpen)${displace?'':'*smoothstep(0.,.15,noOpen)'};
+    if(noCapWeight>.001){float noIn=noCalm(noRest);if(noIn>0.)noCapWeight*=1.-noIn*(1.-smoothstep(${(NAGI_CALM.keep-.05).toFixed(2)},${(NAGI_CALM.keep+.05).toFixed(2)},cwNoise(noRest/${NAGI_CALM.cell.toFixed(1)}+vec2(31.7,-12.3))));}
     if(noCapWeight>.001){
      float noCap=noWhitecapCover(noRest,1.+TRADE_CAPS*noTradeHere);
      noCap=mix(noCap,smoothstep(.1,.24,noCap),noTradeHere);

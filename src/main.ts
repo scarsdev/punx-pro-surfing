@@ -189,6 +189,7 @@ import {enhancedWhitewaterForStyle,visualWindGust,waterArtFromQuery,lvCurtainFro
 import {createClearwaterDetail,createClearwaterUniforms} from './clearwater-detail';
 import {createOpenOcean,createOpenOceanUniforms} from './open-ocean';
 import {createNagiOcean,createNagiOceanUniforms} from './nagi-ocean';
+import {setNagiBreakLine} from './break-line-calm';
 import {createNagiPrograms} from './nagi-ocean-shader';
 import {createWebOcean,createWebOceanUniforms} from './web-ocean';
 import {createWebOceanPrograms} from './web-ocean-shader';
@@ -4284,6 +4285,8 @@ function updateWave(updateRider=true,cullOffscreen=false){
  clearwaterUniforms.cwChop.value=surfZoneChop(settings.profile?.id,wind);
  // The open sea's wind: a trade-wind break's trades (trade-winds.ts), or the local wind when stronger.
  openOceanWind.set(sea.wind[0]*handedness,sea.wind[1]);nagiOceanUniforms.noTrade.value=sea.trade;nagiOceanUniforms.noInside.value=sea.inside;nagiOceanUniforms.noTradeDeep.value=sea.deep;
+ // (Few whitecaps inside the line the set breaks on: the broken waves have cleaned that water.)
+ setNagiBreakLine(nagiOceanUniforms,wavePoolStage?undefined:rideWaveSettings(),handedness,aFrameMirror.root.visible);
  webOceanUniforms.eoTrade.value=sea.trade;webOceanUniforms.eoInside.value=sea.inside;webOceanUniforms.eoTradeDeep.value=sea.deep;
  surferLab.wind=wind;
  const v5=surfaceStyle.value===3,enhancedWhitewater=enhancedWhitewaterForStyle(surfaceStyle.value),gust=v5?visualWindGust(time):1;

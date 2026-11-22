@@ -14,6 +14,8 @@ import {NAGI_CHOP,NAGI_DOMAINS,NAGI_SIZE as N,nagiParametersForWind,nagiSpectra,
  * whitecap history for the wave sheets, which have no unit left for it (each
  * texel a 2x2 block of it, one per channel: NAGI_FOAM_TEXEL). */
 export const NAGI_LAYER_SWELL=3,NAGI_LAYER_FOAM=4;
+/** Samples of the break line (break-line-calm.ts), four to a uniform vec4. */
+export const NAGI_LINE_SAMPLES=64;
 export function createNagiOceanUniforms(){
  const neutral=new T.DataTexture(new Uint8Array([0,0,0,0]),1,1);neutral.needsUpdate=true;
  const neutralLayers=new T.DataArrayTexture(new Uint8Array([127,255,127,255,127,255,127,255,127,255,127,255,0,0,0,0,71,71,71,71]),1,1,5);neutralLayers.needsUpdate=true;
@@ -31,7 +33,11 @@ export function createNagiOceanUniforms(){
   /** Seabed depth (m) where the trade sea takes over, over 4 m (trade-winds.ts). */
   noTradeDeep:{value:7},
   /** World z of the surf sheet's seaward edge: the long swell builds offshore of it (as ooBoundary). */
-  noBoundary:{value:-100}};
+  noBoundary:{value:-100},
+  /** The break line (break-line-calm.ts): its wave-local z at NAGI_LINE_SAMPLES even steps along x. Frame: the first
+   * sample's x, 1/step (0: no line, whitecaps everywhere), handedness, an A-frame's peak x (-1e6: none). Ends: x where
+   * the line's effect has eased in, and where it starts and has finished easing out. */
+  noLine:{value:new Float32Array(NAGI_LINE_SAMPLES)},noLineFrame:{value:new T.Vector4(0,0,1,-1e6)},noLineEnds:{value:new T.Vector4(0,1,2,3)}};
 }
 export type NagiOceanUniforms=ReturnType<typeof createNagiOceanUniforms>;
 
