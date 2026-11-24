@@ -1,0 +1,137 @@
+/* The Nominator (nominator-hud.ts) in the pause menu's brush kit (brush-menu.css: its --s unit, STAB Sans and STAB
+   Brush, the charcoal plate with ragged painted ends, the blue focus plate with its white paint and halftone, the blue
+   swoosh, flecks and the dry-brush filter), refined for play: fewer, larger pieces, set where the rider isn't. */
+@font-face{font-family:"Zen Kaku Gothic New";src:url('/fonts/menu/zen-kaku-gothic-new-500.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap}
+:is(#nominator-hud,#nominator-call,#nominator-results){--nom-red:#e5322b;--nom-key:#f4f4f2;--nom-kana:"Zen Kaku Gothic New",system-ui,sans-serif;
+ --nom-plate-mask:var(--bm-end-l) left/calc(var(--s)*16) 100% no-repeat,linear-gradient(#000 0 0) center/calc(100% - var(--s)*30) 100% no-repeat,var(--bm-end-r) right/calc(var(--s)*16) 100% no-repeat;
+ --nom-focus-mask:var(--bm-focus-l) left/calc(var(--s)*30) 100% no-repeat,linear-gradient(#000 0 0) center/calc(100% - var(--s)*58) 100% no-repeat,var(--bm-focus-r) right/calc(var(--s)*30) 100% no-repeat}
+
+/* The clock: a charcoal plate at the top centre (Call · seconds · Survived), the kit's segment bar under it with a
+   segment per second, a white tab when the clock is held or the next call is coming, and the call docked under them in
+   brush caps over the blue swoosh, its buttons on a charcoal plate. The plate turns red for the last five seconds. */
+#nominator-hud{position:fixed;z-index:9;top:max(calc(var(--s)*16),env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none}
+#nominator-hud[hidden],body.ride-finale #nominator-hud{display:none}
+body:has(#nominator-hud:not([hidden]),#nominator-results:not([hidden])) #recent-waves-hud{display:none}
+.nom-tab{position:relative;isolation:isolate;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;column-gap:calc(var(--s)*18);min-width:calc(var(--s)*400);padding:calc(var(--s)*9) calc(var(--s)*40) calc(var(--s)*8)}
+.nom-tab::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--bm-plate);-webkit-mask:var(--nom-plate-mask);mask:var(--nom-plate-mask);transition:background .2s}
+.nom-side{display:flex;flex-direction:column;align-items:center;gap:calc(var(--s)*3)}
+.nom-side span,.nom-time span{font:700 calc(var(--s)*12)/1 var(--bm-sans);letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.66)}
+.nom-side strong{font:700 calc(var(--s)*28)/1 var(--bm-sans);font-variant-numeric:tabular-nums}
+.nom-side strong b{font-weight:inherit}
+.nom-of{margin-left:calc(var(--s)*2);font-size:.5em;font-weight:700;opacity:.6}
+.nom-alive{color:#6fb2ff}
+:where(html:not(.motion-reduced)) .nom-alive.bump{animation:nom-bump .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes nom-bump{0%{transform:scale(1.7);color:#fff}100%{transform:none}}
+.nom-time{display:flex;align-items:baseline;gap:calc(var(--s)*6);padding:0 calc(var(--s)*20);border-inline:calc(var(--s)*1) solid rgba(255,255,255,.16)}
+.nom-clock{min-width:2ch;text-align:center;font:800 calc(var(--s)*54)/1 var(--bm-sans);font-variant-numeric:tabular-nums;letter-spacing:-.01em;transition:opacity .2s}
+.nom-segs{display:flex;gap:calc(var(--s)*3);width:calc(var(--s)*340);height:calc(var(--s)*4);margin-top:calc(var(--s)*9)}
+.nom-segs i{position:relative;flex:1;background:var(--bm-off)}
+.nom-segs i::after{content:"";position:absolute;inset:0;background:var(--bm-blue);transform:scaleX(var(--f,0));transform-origin:0 50%}
+.nom-wait{position:relative;margin-top:calc(var(--s)*14);padding:calc(var(--s)*3) calc(var(--s)*13) calc(var(--s)*2);background:var(--nom-key);color:#141416;font:500 calc(var(--s)*17)/1.12 var(--bm-sans);letter-spacing:.01em;text-transform:uppercase;white-space:nowrap}
+.nom-wait::after{content:"";position:absolute;left:-4%;right:-4%;bottom:calc(var(--s)*-11);height:calc(var(--s)*11);background:var(--bm-swoosh) center/100% 100% no-repeat}
+.nom-wait:empty{display:none}
+.nom-plate{display:none;flex-direction:column;align-items:center;margin-top:calc(var(--s)*12)}
+.nom-plate[data-docked=true]{display:flex}
+.nom-call-name{position:relative;padding:0 .12em;font:700 calc(var(--s)*58)/.9 "STAB Brush",cursive;letter-spacing:.005em;text-transform:uppercase;white-space:nowrap;color:#fff;-webkit-text-stroke:.045em #fff;paint-order:stroke fill;transform:skewX(-9deg) rotate(-2deg);filter:drop-shadow(0 calc(var(--s)*3) calc(var(--s)*8) rgba(0,0,0,.45))}
+.nom-call-name::after{content:"";position:absolute;left:4%;right:2%;bottom:calc(var(--s)*-8);height:calc(var(--s)*12);z-index:-1;background:var(--bm-swoosh) center/100% 100% no-repeat}
+.nom-call-hint{position:relative;isolation:isolate;--k:calc(var(--s)*42);display:flex;flex-wrap:wrap;justify-content:center;gap:calc(var(--s)*8) 0;margin-top:calc(var(--s)*14);padding:calc(var(--s)*9) calc(var(--s)*34);font:700 calc(var(--s)*26)/1 var(--bm-sans);color:#fff}
+.nom-call-hint::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--bm-plate);-webkit-mask:var(--nom-plate-mask);mask:var(--nom-plate-mask)}
+.nom-call-hint:empty{display:none}
+:where(html:not(.motion-reduced)) .nom-plate[data-docked=true] .nom-call-name{animation:nom-paint .3s cubic-bezier(.2,.8,.2,1) both}
+:where(html:not(.motion-reduced)) .nom-plate[data-docked=true] .nom-call-hint{animation:bm-swipe .16s .12s cubic-bezier(.2,.8,.2,1) both}
+#nominator-hud:is([data-state=held],[data-state=between]) .nom-clock{opacity:.5}
+#nominator-hud[data-state=held] .nom-segs i::after{background:rgba(255,255,255,.75)}
+#nominator-hud[data-state=urgent] .nom-tab::before{background:var(--nom-red)}
+#nominator-hud[data-state=urgent] :is(.nom-side span,.nom-time span){color:rgba(255,255,255,.85)}
+#nominator-hud[data-state=urgent] .nom-alive{color:#fff}
+#nominator-hud[data-state=urgent] .nom-segs i::after{background:var(--nom-red)}
+:where(html:not(.motion-reduced)) #nominator-hud[data-state=urgent] .nom-clock{animation:nom-tick 1s cubic-bezier(.2,.8,.2,1) infinite}
+@keyframes nom-tick{0%{transform:scale(1.14)}30%,100%{transform:scale(1)}}
+@keyframes nom-paint{from{clip-path:inset(-30% 100% -30% -12%)}to{clip-path:inset(-30% -12% -30% -12%)}}
+
+/* How to do it: one group per step split by a hairline. The face buttons and the stick are drawn icons (nominator-hud.ts:
+   a dark disc, the shape stroked thick in its colour; the stick's arrow turned to its direction), the shoulder buttons
+   dark pills, '+' and '/' bold operators, the words big and heavy. --k is the icon size, set by each plate. */
+.nom-step{display:inline-flex;align-items:center;gap:calc(var(--k)*.2);white-space:nowrap}
+.nom-step+.nom-step::before{content:"";width:calc(var(--s)*2);height:calc(var(--k)*.7);margin:0 calc(var(--k)*.3) 0 calc(var(--k)*.12);background:currentColor;opacity:.35}
+:is(#nominator-hud,#nominator-call) kbd{display:inline-grid;place-items:center;box-sizing:border-box;flex:none;width:var(--k);height:var(--k);padding:0;filter:drop-shadow(0 calc(var(--s)*2) 0 rgba(0,0,0,.28))}
+:is(#nominator-hud,#nominator-call) kbd svg{display:block;width:100%;height:100%}
+:is(#nominator-hud,#nominator-call) kbd:is(.shoulder,.key){width:auto;min-width:calc(var(--k)*1.3);height:calc(var(--k)*.78);padding:0 calc(var(--k)*.2);border-radius:calc(var(--k)*.26) calc(var(--k)*.26) calc(var(--k)*.12) calc(var(--k)*.12);background:#0e1013;box-shadow:inset 0 0 0 calc(var(--s)*1.4) rgba(255,255,255,.42);color:#fff;font:800 calc(var(--k)*.42)/1 var(--bm-sans);letter-spacing:.02em}
+.nom-op{font-weight:800;font-size:1.2em;opacity:.85}
+
+/* The call painted on as the voice says it, set like the pause menu's page title at the upper left (clear of the
+   rider): the call number and verb as the kit's subtitle, the trick in brush caps with flecks and the dry brush, its
+   buttons and the clock on the blue focus plate; straight after a call made, a white SURVIVED tab leads the subtitle.
+   ELIMINATED is a red plate. */
+#nominator-call{position:fixed;z-index:12;left:calc(var(--s)*120);top:clamp(96px,16vh,200px);pointer-events:none;color:#fff;visibility:hidden}
+#nominator-call[hidden]{display:none}
+#nominator-call:is(.nc-on,.nc-off){visibility:visible}
+.nc-stack{display:flex;flex-direction:column;align-items:flex-start}
+.nc-kicker{display:flex;align-items:baseline;gap:calc(var(--s)*14);margin:0 0 calc(var(--s)*4) calc(var(--s)*8);font:700 calc(var(--s)*17)/1.2 var(--bm-sans);letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.86);text-shadow:0 1px calc(var(--s)*8) rgba(0,0,0,.5)}
+.nc-kicker b{font-weight:800;color:#fff}
+.nc-kicker em{font-style:normal}
+.nc-made{position:relative;align-self:center;margin-right:calc(var(--s)*6);padding:calc(var(--s)*4) calc(var(--s)*14) calc(var(--s)*3);background:var(--nom-key);color:#141416;font:800 calc(var(--s)*17)/1.12 var(--bm-sans);font-style:normal;letter-spacing:.06em;text-shadow:none;white-space:nowrap}
+.nc-kicker .nc-made b{font-size:1.25em;letter-spacing:0;font-variant-numeric:tabular-nums;color:#141416}
+.nc-made::after{content:"";position:absolute;left:-4%;right:-4%;bottom:calc(var(--s)*-11);height:calc(var(--s)*11);background:var(--bm-swoosh) center/100% 100% no-repeat}
+.nc-made:empty{display:none}
+.nc-kana{font:500 calc(var(--s)*14)/1 var(--nom-kana);letter-spacing:.3em;color:rgba(255,255,255,.72)}
+.nc-title{position:relative;margin:0 0 0 calc(var(--s)*-6);font:700 calc(var(--s)*176*var(--fit,1))/.86 "STAB Brush",cursive;letter-spacing:.005em;text-transform:uppercase;white-space:nowrap}
+.nc-title::before{content:"";position:absolute;inset:-18% -14% -16% -9%;background:var(--bm-flecks) center/100% 100% no-repeat;opacity:.85;pointer-events:none}
+.nc-ink{position:relative;display:inline-block;padding:0 .08em;-webkit-text-stroke:.05em #fff;paint-order:stroke fill;transform:skewX(-9deg) rotate(-2.5deg);transform-origin:0 70%;filter:url(#bm-dry) drop-shadow(0 calc(var(--s)*4) calc(var(--s)*14) rgba(0,0,0,.5))}
+.nc-foot{position:relative;isolation:isolate;display:flex;align-items:center;gap:calc(var(--s)*24);margin:calc(var(--s)*20) 0 0 calc(var(--s)*10);padding:calc(var(--s)*14) calc(var(--s)*40) calc(var(--s)*14) calc(var(--s)*44);color:var(--bm-ink);font:800 calc(var(--s)*31)/1.1 var(--bm-sans)}
+.nc-foot::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--bm-paint-l) left/calc(var(--s)*26) 100% no-repeat,var(--bm-blue);-webkit-mask:var(--nom-focus-mask);mask:var(--nom-focus-mask)}
+.nc-foot::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle,rgba(0,24,80,.42) 0 calc(var(--s)*1.5),transparent calc(var(--s)*2)) 0 0/calc(var(--s)*7) calc(var(--s)*7);
+ -webkit-mask:radial-gradient(farthest-side at 100% 100%,#000 0,transparent 100%) right bottom/38% 85% no-repeat,radial-gradient(farthest-side at 0 0,#000 0,transparent 100%) left top/22% 60% no-repeat;
+ mask:radial-gradient(farthest-side at 100% 100%,#000 0,transparent 100%) right bottom/38% 85% no-repeat,radial-gradient(farthest-side at 0 0,#000 0,transparent 100%) left top/22% 60% no-repeat}
+.nc-hint{--k:calc(var(--s)*58);display:flex;align-items:center;font-size:calc(var(--s)*34)}
+.nc-hint:empty,.nc-clock:empty{display:none}
+#nominator-call[data-running=true] .nc-clock small{display:none}
+.nc-clock{display:flex;align-items:center;gap:calc(var(--s)*8);padding-left:calc(var(--s)*24);border-left:calc(var(--s)*2) solid rgba(7,16,25,.22);white-space:nowrap}
+.nc-clock b{font:800 calc(var(--s)*46)/1 var(--bm-sans);font-variant-numeric:tabular-nums}
+.nc-clock span{font:800 calc(var(--s)*17)/1 var(--bm-sans);letter-spacing:.14em;text-transform:uppercase}
+.nc-clock small{max-width:13ch;margin-left:calc(var(--s)*6);font:700 calc(var(--s)*15)/1.25 var(--bm-sans);letter-spacing:.1em;text-transform:uppercase;white-space:normal;opacity:.8}
+#nominator-call:is([data-tone=eliminated],[data-tone=complete]) .nc-hint{font:800 calc(var(--s)*30)/1 var(--bm-sans)}
+#nominator-call[data-tone=eliminated] .nc-foot{color:#fff}
+#nominator-call[data-tone=eliminated] .nc-foot::before{background:var(--bm-paint-l) left/calc(var(--s)*26) 100% no-repeat,var(--nom-red)}
+#nominator-call[data-tone=eliminated] .nc-foot::after{background:radial-gradient(circle,rgba(60,0,0,.42) 0 calc(var(--s)*1.5),transparent calc(var(--s)*2)) 0 0/calc(var(--s)*7) calc(var(--s)*7)}
+#nominator-call[data-tone=eliminated] .nc-hint{text-decoration:line-through;text-decoration-thickness:calc(var(--s)*3)}
+/* In: the subtitle slides in, the trick is painted on left to right as its flecks land, the plate swipes in; out: the lot
+   slides away and fades. */
+:where(html:not(.motion-reduced)) #nominator-call.nc-on .nc-kicker{animation:nc-slide .22s cubic-bezier(.2,.8,.2,1) both}
+:where(html:not(.motion-reduced)) #nominator-call.nc-on .nc-ink{animation:nom-paint .34s .04s cubic-bezier(.2,.8,.2,1) both}
+:where(html:not(.motion-reduced)) #nominator-call.nc-on .nc-title::before{animation:nc-flecks .3s .2s ease-out both}
+:where(html:not(.motion-reduced)) #nominator-call.nc-on .nc-foot{animation:bm-swipe .18s .22s cubic-bezier(.2,.8,.2,1) both}
+#nominator-call.nc-off .nc-stack{animation:nc-away .26s ease-in forwards}
+:where(html.motion-reduced) #nominator-call.nc-on{animation:nc-fade-in .2s ease-out both}
+@keyframes nc-slide{from{opacity:0;transform:translateX(calc(var(--s)*-24))}to{opacity:1;transform:none}}
+@keyframes nc-flecks{from{opacity:0}to{opacity:.85}}
+@keyframes nc-away{from{opacity:1;transform:none}to{opacity:0;transform:translateX(calc(var(--s)*-40))}}
+@keyframes nc-fade-in{from{opacity:0}to{opacity:1}}
+
+/* ELIMINATED takes the colour out of the world until the results close. */
+#nominator-out{position:fixed;inset:0;z-index:11;pointer-events:none;opacity:0;visibility:hidden;-webkit-backdrop-filter:grayscale(1) brightness(.7);backdrop-filter:grayscale(1) brightness(.7);transition:opacity .5s ease-out,visibility 0s .5s}
+#nominator-out.on{opacity:1;visibility:visible;transition:opacity .5s ease-out}
+
+/* Results: a brush page (brush-menu.css lays it out) over the drained scene. The action plates and the calls made as
+   plates under a brush rule on the left, the call that put you out on a red plate; the calls survived painted large on
+   the right with the record on the white tab. */
+#nominator-results{position:fixed;inset:0;z-index:40}
+/* The play HUD steps off under the page, as it does under the pause menu (pause-menu.css). */
+body:has(#nominator-results:not([hidden]))>:not(#app):not(#nominator-results):not(#nominator-out):not(dialog):not([role=dialog]){visibility:hidden}
+#nominator-results[hidden]{display:none}
+.nr-kana{margin-left:calc(var(--s)*10);font:500 calc(var(--s)*13)/1 var(--nom-kana);letter-spacing:.3em;color:rgba(255,255,255,.66)}
+.nr-list .bm-section{margin-top:calc(var(--s)*28)}
+#nominator-results .nr-call{cursor:default;font-weight:600}
+#nominator-results .nr-call .bm-aval{font-variant-numeric:tabular-nums}
+#nominator-results .nr-call[data-tone=out]::before{background:rgba(229,50,43,.88)}
+#nominator-results .nr-call[data-tone=out] .bm-label b{text-decoration:line-through;text-decoration-thickness:calc(var(--s)*2)}
+#nominator-results .nr-call[data-tone=out] :is(.bm-label small,.bm-aval){color:rgba(255,255,255,.9)}
+.nr-side{justify-content:center;align-items:center}
+.nr-score{display:flex;flex-direction:column;align-items:center;gap:calc(var(--s)*18)}
+.nr-score strong{display:block;padding:0 .1em;font:700 calc(var(--s)*300)/.8 "STAB Brush",cursive;color:#fff;-webkit-text-stroke:.04em #fff;paint-order:stroke fill;transform:skewX(-8deg);filter:url(#bm-dry) drop-shadow(0 calc(var(--s)*6) calc(var(--s)*18) rgba(0,0,0,.4))}
+.nr-score span{font:700 calc(var(--s)*20)/1.2 var(--bm-sans);letter-spacing:.18em;text-transform:uppercase}
+.nr-score em{position:relative;margin-top:calc(var(--s)*6);padding:calc(var(--s)*3) calc(var(--s)*13) calc(var(--s)*2);background:rgba(18,18,20,.72);color:#fff;font:500 calc(var(--s)*24)/1.12 var(--bm-sans);font-style:normal;text-transform:uppercase}
+.nr-score em.nr-best{background:var(--nom-key);color:#141416}
+.nr-score em.nr-best::after{content:"";position:absolute;left:-4%;right:-4%;bottom:calc(var(--s)*-11);height:calc(var(--s)*11);background:var(--bm-swoosh) center/100% 100% no-repeat}
+:where(html:not(.motion-reduced)) .nr-score strong{animation:nom-paint .4s .1s cubic-bezier(.2,.8,.2,1) both}
+:where(html:not(.motion-reduced)) .nr-page .bm-title-ink{animation:nom-paint .36s cubic-bezier(.2,.8,.2,1) both}

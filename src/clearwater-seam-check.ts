@@ -59,7 +59,7 @@ const closeup=new T.Scene();closeup.background=new T.Color(.08,.16,.19);const wa
 const eye=new T.PerspectiveCamera(32,1100/500,.01,100);eye.position.set(3,2.4,14);eye.lookAt(3,2.1,-1);eye.updateMatrixWorld();
 const detail=createClearwaterDetail(renderer,u,water.reef,lighting.skySun,water.surfaceWind);detail.setModel('b');detail.prepare(0,eye);
 let old=false;const compile=water.material.onBeforeCompile;
-water.material.onBeforeCompile=(shader,r)=>{compile(shader,r);if(old)shader.fragmentShader=shader.fragmentShader.replace('mix(waterWorld.xz,vec2(waterWorld.x,vSurfaceDistance),vFlow.z)','vec2(waterWorld.x,waterWorld.z+waterWorld.y)');};
+water.material.onBeforeCompile=(shader,r)=>{compile(shader,r);if(old)shader.fragmentShader=shader.fragmentShader.replace('mix(waterWorld.xz,vec2(waterWorld.x,vSurfaceDistance)+vec2(vSurfaceAlong,0.),vFlow.z)','vec2(waterWorld.x,waterWorld.z+waterWorld.y)');};
 water.material.customProgramCacheKey=()=>`seam-compare-${old}`;
 function draw(){renderer.render(closeup,eye);}
 button.onclick=()=>{old=!old;water.material.needsUpdate=true;button.textContent=old?'Show corrected mapping':'Compare old mapping';label.textContent=`Frozen wave face · ${old?'old projected':'corrected'} mapping`;draw();};

@@ -2,7 +2,7 @@ import type {HeatState} from './surf-heat';
 import {VERSUS_FINAL_SOUND,VERSUS_STANDARD_SOUNDS} from './extra-audio';
 
 export const VERSUS_SECONDS=6.7;
-export const VERSUS_PORTRAITS='/assets/versus/slater-curren.png';
+export const VERSUS_PORTRAITS='/assets/versus/punx-duo.png';
 export const VERSUS_SOUND='/audio/results/versus-screen.mp3';
 /** Existing VS audio remains in the standard pool; supplied clips rotate on
  * standard heats. Finals use their eligible pool explicitly from the tour

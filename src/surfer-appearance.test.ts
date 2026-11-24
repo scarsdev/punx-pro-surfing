@@ -185,15 +185,16 @@ test('wet shirt obeys gravity under a rotated rider, and flutter amplitude follo
   const result=applySurferAppearance(model)!;const {shirt,clothing}=result;clothing.outfit='tee';
   assert.ok(shirt.material instanceof T.MeshPhysicalMaterial);assert.ok(shirt.material.roughness>=.9&&shirt.material.clearcoat===0&&shirt.material.specularIntensity<.5&&shirt.material.sheen>0);
   model.rotation.z=Math.PI/2;model.updateWorldMatrix(true,true);shirt.skeleton.update();
-  const freedom=shirt.geometry.getAttribute('clothFreedom'),weights=shirt.geometry.getAttribute('skinWeight');
-  const i=Array.from({length:freedom.count},(_,i)=>i).find(i=>freedom.getX(i)>.8&&weights.getX(i)>.999)!;assert.ok(i!==undefined);
+  // (The body's fabric: a sleeve keeps within SLEEVE.flutter of the arm, surfer-clothing.test.ts.)
+  const freedom=shirt.geometry.getAttribute('clothFreedom'),sleeve=shirt.geometry.getAttribute('clothSleeve');
+  const i=Array.from({length:freedom.count},(_,i)=>i).find(i=>freedom.getX(i)>.8&&sleeve.getX(i)===0)!;assert.ok(i!==undefined);
   const before=shirt.getVertexPosition(i,new T.Vector3()).applyMatrix4(shirt.matrixWorld);
   clothing.update(0,22,0);
   const after=shirt.getVertexPosition(i,new T.Vector3()).applyMatrix4(shirt.matrixWorld),delta=after.sub(before);
   assert.ok(delta.y<-.04,`World-down sag ${delta.toArray()}`);assert.ok(Math.hypot(delta.x,delta.z)<.001);
   const rest=Array.from(shirt.geometry.getAttribute('position').array);
   clothing.update(1,22,0);assert.deepEqual(Array.from(shirt.geometry.getAttribute('position').array),rest,'Paddling/standing have no timed flutter even at high speed');
-  const movement=(strength:number)=>{clothing.update(1,14,strength);const p=shirt.geometry.getAttribute('position').array;return Math.sqrt(rest.reduce((sum,value,i)=>sum+(p[i]-value)**2,0));};
+  const movement=(strength:number)=>{clothing.update(1,14,strength);const p=shirt.geometry.getAttribute('position').array;return Math.sqrt(rest.reduce((sum,value,i)=>sleeve.getX(Math.floor(i/3))>0?sum:sum+(p[i]-value)**2,0));};
   const full=movement(1);assert.ok(full>.1);
   for(const strength of [.2,.35,.5])assert.ok(Math.abs(movement(strength)/full-strength)<.00001);
  }finally{cleanup(model);}

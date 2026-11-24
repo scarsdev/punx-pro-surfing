@@ -35,17 +35,17 @@ test('success builds the following: nothing for a 4, most for a 10, more the hig
 
 test('each surfer his own following; a boost found once, its boost added, a new title called',()=>{
  const storage=memory(),snapper=boostAt('ripper','snapper')!;
- assert.deepEqual(readSocial(storage,'kelly-slater'),{followers:0,boosts:[]});
- assert.deepEqual(addFollowers(storage,'kelly-slater',600),{gained:600,before:0,after:600});
- const found=findBoost(storage,'kelly-slater',snapper)!;
+ assert.deepEqual(readSocial(storage,'cletus-rawlins'),{followers:0,boosts:[]});
+ assert.deepEqual(addFollowers(storage,'cletus-rawlins',600),{gained:600,before:0,after:600});
+ const found=findBoost(storage,'cletus-rawlins',snapper)!;
  assert.equal(found.gained,10_000);assert.equal(found.after,10_600);assert.equal(found.promoted,'ON THE RISE');
- assert.equal(findBoost(storage,'kelly-slater',snapper),undefined,'only once');
- assert.equal(readSocial(storage,'tom-curren').followers,0);assert.ok(findBoost(storage,'tom-curren',snapper),'his own to find');
- assert.equal(addFollowers(storage,'kelly-slater',0).gained,0);
- storage.setItem(SOCIAL_KEY,'{"kelly-slater":{"followers":-5,"boosts":["nope","ct:waimea"]},"nobody":{}}');
- assert.deepEqual(readSocial(storage,'kelly-slater'),{followers:0,boosts:['ct:waimea']});
- storage.setItem(SOCIAL_KEY,'{"kelly-slater":{"followers":12,"dolls":["qs:beran"]}}');
- assert.deepEqual(readSocial(storage,'kelly-slater'),{followers:12,boosts:['qs:beran']},'a save from before the rename');
+ assert.equal(findBoost(storage,'cletus-rawlins',snapper),undefined,'only once');
+ assert.equal(readSocial(storage,'spike-dooley').followers,0);assert.ok(findBoost(storage,'spike-dooley',snapper),'his own to find');
+ assert.equal(addFollowers(storage,'cletus-rawlins',0).gained,0);
+ storage.setItem(SOCIAL_KEY,'{"cletus-rawlins":{"followers":-5,"boosts":["nope","ct:waimea"]},"nobody":{}}');
+ assert.deepEqual(readSocial(storage,'cletus-rawlins'),{followers:0,boosts:['ct:waimea']});
+ storage.setItem(SOCIAL_KEY,'{"cletus-rawlins":{"followers":12,"dolls":["qs:beran"]}}');
+ assert.deepEqual(readSocial(storage,'cletus-rawlins'),{followers:12,boosts:['qs:beran']},'a save from before the rename');
 });
 
 test('the boost hides off the stat points\' line: the last of two barrels, else the last air, else halfway; taken the same way',()=>{

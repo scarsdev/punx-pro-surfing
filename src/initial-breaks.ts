@@ -2,7 +2,7 @@ import type {BreakSection} from './break-profile';
 
 /** First-pass game pacing and scenic proportions, not measured bathymetry.
  * Observed identity / sources: design/TEN-BREAKS-REFERENCES.md. */
-export const INITIAL_BREAK_IDS=['skeleton-bay','g-land','nias','temae','sunset','pipeline','waimea','duranbah','lowers','macaronis','beran'] as const;
+export const INITIAL_BREAK_IDS=['skeleton-bay','g-land','nias','temae','sunset','pipeline','waimea','duranbah','lowers','macaronis','beran','angourie'] as const;
 export type InitialBreakId=typeof INITIAL_BREAK_IDS[number];
 export const isInitialBreak=(id:unknown):id is InitialBreakId=>typeof id==='string'&&(INITIAL_BREAK_IDS as readonly string[]).includes(id);
 export interface InitialSection {at:number;shape:BreakSection;cue?:'barrel'|'air'}
@@ -22,6 +22,19 @@ export interface InitialBreak {
   /** The inside: from `from` of the ride the flat rises to `depth` m and runs `out` m further seaward, under
    * the wave itself (the trough draws over coral, reef-draw.ts keeping 0.8 m of water on it). */
   inside?:{from:number;depth:number;out:number}};
+ /** A ledge at the takeoff: over the first `to` of the ride the reef's flat sits only `depth` m down, rising off deep
+  * water in a sharp step (its outer edge drops away within ~25 m, not the usual ~60): the set jacks onto it
+  * (Angourie's Ledge, the user: "going from 5-6m to .3m deep over the first reef"). Keep `depth` above the draw-down's
+  * film (reef-draw.ts reefDrawSeabedCap): a flat right at the surface stops the trough sucking off it. */
+ ledge?:{to:number;depth:number};
+ /** The reef's flat under the ride (m down), when it differs from 2.8 (Nias's deeper, so its freight train draws
+  * further below sea level and still over water: reef-draw.ts). */
+ flat?:number;
+ /** Deep water under the ride up to `to` of it and from `from` on: the reef there drops away to `depth` m, before and
+  * after (Nias: the paddle-in out of deep water, then the bay's channel the wave fizzles out into). */
+ deep?:{to:number;from:number;depth:readonly [number,number]};
+ /** Share of a rock or boulder bed that is bare rock rather than sand between it (default .58). */
+ rockCover?:number;
  /** A performance wave: walls for turns and airs that rarely barrel (Lowers). Its sections soften the wave as well
   * as strengthen it (wave.ts, as a paced break's do), down to this hollow, under the tube (surf-barrel.ts forms one
   * over .15), and this share of the usual throw: the lip pitches short and low over a clean face, no foam spilling
@@ -52,6 +65,9 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
  },
  nias:{
   name:'Nias',region:'Lagundri Bay',country:'Indonesia',hand:-1,archetype:'reef',substrate:'coral',length:364,minLength:160,maxLength:650,recommendedHeight:4,
+  // A big fat paddle-in out of deep water, the suck's shelf (suck-shelf.ts), the freight train over a deeper flat, then
+  // the bay's deep channel it fizzles out into (the user, Oct 27 2026; break-pacing.ts).
+  flat:4.2,deep:{to:.06,from:.8,depth:[8,14]},
   intent:'Commit to the outside ledge and stay high through the concentrated right-hand bowl.',lon:97.74,lat:.58,offset:[-128,-60],swell:'S–SW groundswell',
   description:'Lagundri’s sheltered bay on southern Nias: a concentrated right reef, coconut fringe, village roofs and low green hills.',source:'https://www.surfindonesia.com/nias-surf-spots/lagundri-bay/',clarity:.75,fog:0x267780,
   coast:{shore:160,curve:72,slope:.5,beach:29,hill:74,vegetation:.8,palms:.7,houses:24,seed:1903,sand:0xc5b895,green:0x345334},
@@ -75,14 +91,19 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   sections:[section(0,'Temae ledge · open face off the point',[.86,1.02,.90,.96,1.30,.86,.92,.42]),section(.22,'Hollow reef sprint · tuck and drive',[1.02,1.07,1,1,1.58,1,1,.66],'barrel'),section(.51,'Reef shoulder · wrapping in',[1.14,.96,.76,.85,.92,.52,.6,.18]),section(.69,'Inside pocket · squaring up',[1.42,1.04,1,1,1.6,1.02,1.04,.7],'barrel'),section(.94,'Inside close-out · on the sand',[1.6,.9,.78,.9,1.05,.55,.68,.2])],
  },
  sunset:{
-  name:'Sunset Beach',region:'Oʻahu',country:'Hawaiʻi',hand:-1,archetype:'reef',substrate:'coral',bankDepth:30,length:520,minLength:220,maxLength:832,recommendedHeight:5,
-  intent:'Read the outside peak, draw powerful turns and prepare for the inside bowl.',lon:202.96,lat:21.68,offset:[54,-64],swell:'WNW–NW groundswell',
+  // Real-sized (user, Nov 2026: "have a go at making Sunset match reality"): ~240 m from the peak to the channel, as the
+  // guides' 200+ yards (it was 520, a ~100 s ride; break-pacing.ts pace and travel make it ~27 s).
+  name:'Sunset Beach',region:'Oʻahu',country:'Hawaiʻi',hand:-1,archetype:'reef',substrate:'coral',bankDepth:30,length:240,minLength:120,maxLength:400,recommendedHeight:5,
+  // The reef ends just up the line of the outside peak, deep ocean beyond: with the NW swell (real-coast.ts) the
+  // line up the line of the takeoff runs out to sea, away from the coast, where Sunset has no reef.
+  reefEnd:-40,
+  intent:'Read the outside peak, draw powerful turns and prepare for the inside bowl.',lon:202.96,lat:21.68,offset:[54,-64],swell:'NW groundswell',
   description:'A broad North Shore reef with a shifting outside peak and powerful inside bowl. Golden sand, coastal homes, palms and an inland ridge.',source:'https://www.surfline.com/surf-report/sunset-beach/5842041f4e65fad6a770888d/spot-guide',clarity:.55,fog:0x377c88,
   coast:{shore:210,curve:28,slope:.54,beach:52,hill:76,vegetation:.7,palms:.48,houses:22,seed:1905,sand:0xc5ad7d,green:0x465d39},
   sections:[section(0,'West peak · committed outside drop',[.98,1.22,.8,.91,.91,.47,.60,.17]),section(.23,'Outside wall · power and flow',[.85,1.13,.65,.77,.67,.27,.37,.05]),section(.51,'Wrapping shoulder · line up the bowl',[1.04,1.07,.78,.88,.97,.59,.68,.16]),section(.73,'Inside bowl · thick right barrel',[1.27,1.2,.99,1,1.54,.97,1,.63],'barrel'),section(.96,'Inside release · finish the wall',[1.04,.91,.74,.83,.83,.42,.49,.13])],
  },
  pipeline:{
-  name:'Pipeline',region:'Oʻahu',country:'Hawaiʻi',hand:1,archetype:'slab',substrate:'coral',bankDepth:30,length:286,minLength:130,maxLength:520,recommendedHeight:5,
+  name:'Pipeline',region:'Oʻahu',country:'Hawaiʻi',hand:1,archetype:'slab',substrate:'coral',bankDepth:30,length:140,minLength:130,maxLength:520,recommendedHeight:5,
   intent:'A steep left drop into a deep reef barrel. Commit early and time the short exit.',lon:202.95,lat:21.665,offset:[-142,-22],swell:'W–NW groundswell',
   description:'The concentrated left at ʻEhukai: shallow lava reef, a close golden beach and a low line of palms and North Shore homes. Backdoor is not part of this initial line.',source:'https://www.gohawaii.com/islands/oahu/things-to-do/beaches',clarity:.7,fog:0x2b7685,
   coast:{shore:104,curve:9,slope:.48,beach:47,hill:42,vegetation:.68,palms:.55,houses:18,seed:1906,sand:0xcab180,green:0x3d5535},
@@ -133,6 +154,28 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   description:'A private 45-acre islet of coconut palms on the north rim of Ailinglaplap Atoll: a heavy right out of a deep reef pass, running down the shallow rim, a wide reef flat and a calm lagoon behind. Natural Selection Surf’s first season stop (2025).',source:'https://www.beranisland.com/',clarity:.96,fog:0x2b6c93,
   coast:{shore:270,curve:18,slope:.5,beach:22,hill:4,vegetation:.9,palms:1,houses:6,seed:1911,sand:0xe9e2cf,green:0x2c4f26},
   sections:[section(0,'The pass · out of deep water it stands up square',[1.12,1.2,1,1,1.75,.98,1,.8],'barrel'),section(.14,'Running like Kirra · the long tube in front of the island',[1.38,1.1,1,1,1.6,1,1,.6],'barrel'),section(.5,'Double-section · a second barrel stacks up',[1.2,1.3,1,1,1.85,1,1,.75],'barrel'),section(.72,'Down the reef · it keeps running over shallow coral',[1.32,1,.95,.97,1.35,.9,.95,.4],'barrel'),section(.96,'Inside · it closes down on the flat',[1.4,.95,.85,.9,1.1,.6,.75,.2])],
+ },
+ // Angourie Point (user, Oct 2026: "my home break and a top 20 wave world wide"). Yaegl Country, 5 km south of
+ // Yamba on the NSW north coast; Australia's second National Surfing Reserve (2007), Nat Young's break, Morning of
+ // the Earth's coast. A right over boulders: east-to-south-east swell wraps the north-east corner of the point's rock
+ // outcrop (a grassy platform on a sand neck) and peels west-north-west (288 deg) along the boulder shelf off its
+ // north side to Angourie Point Beach, then on up the rocks past the Blue and Green Pools (NSW imagery; the user's
+ // aerial), from the ledge at the very tip (user: "run moreso from the tip down ... 'the ledge' section at the very tip"). Steep and hollow on east swells, a fatter, more sloping wall on big south swells; offshore in a
+ // south-westerly. Sections as authored; break-pacing.ts paces each wave.
+ angourie:{
+  // Deep water off and past the tip of the point (the user: "water off the end of the tip of the headland is quite
+  // deep irl"): the reef ends just up the line of the takeoff and the bank stands out of 14 m. The Ledge: the first
+  // reef rises off it to ~1 m (0.3 m at low tide in life; the game's draw-down needs some water over it).
+  // (Its rock: dark weathered rock with sand pockets; the pale river cobbles of Lowers' bed lit the Ledge up like a flat.)
+  // Behind the Ledge's strip the boulder shelf sits ~5.5 m down all along (the user: 5-6 m outside the Ledge): shallower, the water model's surf-stirred sand
+  // (under ~3 m) turned the whole lineup a milky turquoise flat, and the Ledge across the whole flat made a pale tongue
+  // of shallow water off the tip.
+  reefEnd:0,bankDepth:14,ledge:{to:.12,depth:1},rockCover:.9,shoal:{from:-.12,depth:5.5},
+  name:'Angourie Point',region:'Yamba',country:'Australia',hand:-1,archetype:'point',substrate:'rock',length:430,minLength:160,maxLength:700,recommendedHeight:3,
+  intent:'Take off on the ledge at the tip, race round the corner and along the boulders, then draw your turns to the beach.',lon:153.369,lat:-29.483,offset:[68,-58],swell:'E–SE groundswell, SW offshore',
+  description:'A rock outcrop on a sand neck at the tip of Yuraygir National Park: a powerful right grinding over a boulder shelf, deep navy water off the point, emerald over the sand in the bay, coastal heath, Angourie village and the Blue and Green Pools behind. Australia’s second National Surfing Reserve (2007).',source:'https://www.surfingreserves.org/angourie/',clarity:.62,fog:0x2f6f86,
+  coast:{shore:150,curve:16,slope:.5,beach:26,hill:60,vegetation:.85,palms:0,houses:10,seed:1912,sand:0xdcc9a0,green:0x2f4a2c},
+  sections:[section(0,'The Ledge · it jacks into a huge takeoff barrel',[1.08,1.45,1,1,2.1,1,1,.85],'barrel'),section(.12,'The corner · it wraps and races along the boulders',[1.3,1.06,1,1,1.6,1,1,.5],'barrel'),section(.186,'The fat · it backs off, pump and carve',[.7,.86,.5,.6,.5,.14,.24,0]),section(.326,'The second bowl · it jacks and sucks dry',[1.25,1.35,1,1,1.9,1,1,.72],'barrel'),section(.512,'The run · fast, hit the wedges',[1.4,1.08,.96,.98,1.05,.55,.8,.15],'air'),section(.7,'The bowl · hit your turns',[.9,1.06,.8,.85,.72,.28,.5,0]),section(.786,'The ramp · launch an air',[1.3,1.14,.92,.95,.95,.5,.75,.1],'air'),section(.907,'Point Beach closeout · hit it for a closeout trick',[1,1.15,1,1,1.2,.7,.9,.3],'air')],
  },
 };
 

@@ -26,14 +26,19 @@ export function readWeather(query:URLSearchParams,store?:Pick<Storage,'getItem'>
  return sanitizeWeather({preset:query.get('weather')??value.preset,clouds:query.get('clouds')??value.clouds,wind:query.get('wind')??value.wind});
 }
 export function saveWeather(value:WeatherSelection,store?:Pick<Storage,'setItem'>){try{store?.setItem(WEATHER_STORAGE,JSON.stringify(sanitizeWeather(value)));}catch{}}
-export function resolveWeather(selection:WeatherSelection){
- const value=sanitizeWeather(selection),p=WEATHER_PRESETS[value.preset];
- const clouds=value.clouds==='preset'?p.clouds:value.clouds,wind=value.wind==='preset'?p.wind:value.wind;
+/** The day's wind from the forecast (daily-forecast.ts), blown in place of the preset's own: its way and its knots. */
+export interface ForecastWind {readonly wind:WindPreset;readonly knots:number}
+/** Whether the day's wind blows under this sky: only where the player left the wind on Auto, under the quiet skies
+ * (Bluebird, Overcast); a windy, rainy or stormy sky keeps its own wind. */
+export const forecastWindApplies=(selection:WeatherSelection)=>selection.wind==='preset'&&(selection.preset==='bluebird'||selection.preset==='overcast');
+export function resolveWeather(selection:WeatherSelection,forecast?:ForecastWind){
+ const value=sanitizeWeather(selection),p=WEATHER_PRESETS[value.preset],day=forecast&&forecastWindApplies(value)?forecast:undefined;
+ const clouds=value.clouds==='preset'?p.clouds:value.clouds,wind=day?day.wind:value.wind==='preset'?p.wind:value.wind;
  const cover={clear:0,scattered:.44,overcast:.90,storm:1}[clouds],dark={clear:0,scattered:.08,overcast:.48,storm:.85}[clouds];
- const knots=wind==='calm'?0:p.knots;
+ const knots=wind==='calm'?0:day?day.knots:p.knots;
  return {...p,preset:value.preset,clouds,wind,knots,cover,dark,sun:1-dark*.94,fill:1-dark*.45,diffuseFill:1+dark*.85,exposure:1-dark*.18,cloudSpeed:.35+knots/16};
 }
-export function weatherWind(selection:WeatherSelection,handedness=1):WindVector{
- const p=resolveWeather(selection),v=windVector(p.wind,handedness),scale=p.knots*1852/3600/TEN_KNOTS;
+export function weatherWind(selection:WeatherSelection,handedness=1,forecast?:ForecastWind):WindVector{
+ const p=resolveWeather(selection,forecast),v=windVector(p.wind,handedness),scale=p.knots*1852/3600/TEN_KNOTS;
  return [v[0]*scale,v[1]*scale];
 }

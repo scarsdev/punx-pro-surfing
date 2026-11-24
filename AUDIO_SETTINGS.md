@@ -40,3 +40,31 @@ Buffer SFX use `startAllocatedSource` after `connectAllocatedSource`, preserving
 
 ## Music balance
 Audio Settings provides a Music boost options (Off, +10%, +20%, +30%, +50%, capped at full volume) and Air trick music level (0–100%, default 10%). These affect the shared soundtrack player used by screen playlists, including gameplay. Per-playlist trims and screen mute remain in effect. Air level is the proportion retained during launch/flight; wipeout ducking still applies. Save to game stores both controls in the project manifest alongside assignments in one atomic transaction, with per-field conflict checks. Backups include the mix; older backups preserve the current mix. Reload existing game tabs after saving. Individual clip previews remain dry auditions without the screen mix.
+
+## Player music sources (Pause → AUDIO → Music Source)
+
+Players choose the ride's music themselves (`src/player-music.ts`), separately from the authored library above:
+
+- **Game**: the gameplay playlist above.
+- **My Music**: the player's own songs. Use Add A Folder, Add Songs, or drop a folder onto the pause menu. The songs are copied into that browser's IndexedDB (`src/my-music-library.ts`, database `stab-my-music`) and never uploaded, so this works on static builds such as the friends site. They play through the same soundtrack player, so volume, Nature Mode and the air and wipeout dips apply. Until a song is added, the game playlist plays.
+- **Apple Music**: the player's Apple Music library playlists through MusicKit on the Web v3 (`src/apple-music.ts`). It needs an Apple Music subscription. Apple's terms (Developer Program License 3.3.6 D) set these rules:
+  - MusicKit JS loads from Apple's CDN as its own script, and only after the player picks Apple Music.
+  - The player gets play, pause and skip.
+  - The audio is never modified, mixed or synced with other content. It plays in MusicKit's player, outside the game's audio graph, so there are no dips and it never reaches replay exports.
+  - Until Apple Music is signed in with a playlist, the game playlist plays.
+- **Off**: every game music bed stays quiet, so players can run Spotify or anything else in its own app. Spotify can't be built in, because its developer policy rules out games.
+
+Browsers only open file pickers and Apple's sign-in window from a click or a key press, not from a controller button. The rows' help text says so.
+
+**Apple Music setup.** `GET /api/musickit-token` signs a 12-hour ES256 developer token (`src/musickit-token.ts`), limited to the page's origin. On the friends site, `functions/api/musickit-token.ts` serves it as a Cloudflare Pages Function behind Access. On the dev server, `scripts/musickit-token-plugin.ts` serves it.
+
+1. In the Apple Developer account, create a Media ID with MusicKit.
+2. Create a key with Media Services and download its `.p8` file.
+3. Give the server these values:
+   - `APPLE_MUSIC_TEAM_ID`
+   - `APPLE_MUSIC_KEY_ID`
+   - `APPLE_MUSIC_PRIVATE_KEY`, which is the `.p8` file's text.
+
+   On Pages, set them as project secrets. Locally, put them in the environment or in a gitignored `.local/apple-music.json` (`{"teamId","keyId","privateKeyFile"}`).
+
+Without them the endpoint answers 404, and the menu says Apple Music isn't set up.

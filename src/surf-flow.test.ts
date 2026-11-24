@@ -24,7 +24,9 @@ test('Plan A is the default; only an explicit Plan B preference enables it',()=>
  assert.equal(readControlPlan(new URLSearchParams(),{getItem:()=>{throw Error();}}),'classic');
 });
 test('Plan B separates triggers, air, stall, grab selection, intensity and bumpers',()=>{
- const p=pad(),r=createSurfGamepad();p.axes=[-.8,.7,.4,-.8];p.buttons[7].value=.63;p.buttons[6].value=.29;p.buttons[0].pressed=true;
+ // (Chords off: this presses ✕ and then ○ within a millisecond, which the two-button chords read as ✕ + ○; in play ✕
+ // is held from the launch long before the grab.)
+ const p=pad(),r=createSurfGamepad({chords:false});p.axes=[-.8,.7,.4,-.8];p.buttons[7].value=.63;p.buttons[6].value=.29;p.buttons[0].pressed=true;
  const a=r.read([p],true,false,'flow');assert.equal(a.pump,.63);assert.equal(a.crouch,.29);assert.equal(a.aerial,true);assert.equal(a.power,0);assert.ok(a.stall>0&&a.stall<1,'stick Down feathers the tail stall');assert.ok(a.rail>0&&a.turnIntensity>.5&&a.weight<0);
  p.buttons[2].pressed=true;assert.equal(r.read([p],true,false,'flow').stall,1);
  p.buttons[1].pressed=true;p.axes=[-1,1,0,-1];p.buttons[4].pressed=true;
@@ -85,7 +87,7 @@ test('Flow fall resets multiplier and forfeits all pending points',()=>{
 });
 function scoringRun(fail=false){
  const score=createSurfScoring(()=>undefined,()=>true),m=startDynamicRide(26,defaults),dt=1/120;
- m.u=.18;m.speed=10;m.heading=m.course=0;m.pressure=.8;m.bank=.5;
+ m.u=.2;m.speed=10;m.heading=m.course=0;m.pressure=.8;m.bank=.5;
  for(let i=0;i<120;i++){m.age+=dt;m.heading=m.course+=.012;score.step(m,dt);}
  m.pressure=0;for(let i=0;i<20;i++){m.age+=dt;score.step(m,dt);}
  assert.ok(score.combo.points>0);assert.equal(score.total,0);assert.ok(score.last?.provisional);
@@ -98,11 +100,11 @@ test('wave end still banks a pending Flow combo once and an unbanked wipeout pay
 });
 function scoringLine(hz=120){
  const score=createSurfScoring(()=>undefined,()=>true),m=startDynamicRide(26,defaults),dt=1/hz;
- m.u=.18;m.speed=10;m.heading=m.course=0;m.pressure=0;m.bank=.5;
+ m.u=.2;m.speed=10;m.heading=m.course=0;m.pressure=0;m.bank=.5;
  const tick=(delta=0,stalled=false)=>{m.age+=dt;m.heading=m.course+=delta;return score.step(m,dt,1,{stalled});};
  const wait=(seconds:number,stalled=false)=>{for(let i=0;i<Math.round(seconds*hz);i++)tick(0,stalled);};
  const carve=()=>{
-  const before=score.count;m.u=m.u===.18?.21:.18;m.pressure=.8;
+  const before=score.count;m.u=m.u===.2?.24:.2;m.pressure=.8; // (a top carve off the lip and a face carve on the wall: a bottom turn is no move)
   for(let i=0;i<hz;i++)tick(1.44/hz);
   m.pressure=0;
   for(let i=0;i<hz/2&&score.count===before;i++)tick();
@@ -135,7 +137,7 @@ test('Flow timed payouts include the multiplier and a later wipeout preserves ea
  assert.equal(score.combo.points,0);assert.equal(score.last?.status,'bailed');
 });
 test('a completed Flow move links on the final timer tick and keeps the entire new window',()=>{
- const {score,m,tick,carve}=scoringLine();carve();m.u=.18;m.pressure=.8;
+ const {score,m,tick,carve}=scoringLine();carve();m.u=.2;m.pressure=.8;
  for(let i=0;i<120;i++)tick(.012);
  m.pressure=0;for(let i=0;i<14;i++)tick();assert.ok(score.active);
  score.combo.setFlowLink(true,true);score.combo.step(score.combo.remaining-1/120,score.active);

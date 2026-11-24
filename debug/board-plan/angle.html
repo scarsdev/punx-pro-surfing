@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#0b2230}canvas{display:block}</style></head><body>
+<script type="module">
+import * as T from 'three';
+import {createSurfBoard} from '/src/surf-board-visual.ts';
+import {QUIVER_ORDER,boardLength} from '/src/surf-quiver.ts';
+import {freeSurfBoardOutline} from '/src/free-surf-board.ts';
+const W=1200,H=1000,renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(W,H);document.body.append(renderer.domElement);
+const scene=new T.Scene();scene.add(new T.HemisphereLight(0xffffff,0x334455,2.2));const sun=new T.DirectionalLight(0xffffff,1.2);sun.position.set(0,5,1);scene.add(sun);
+// Orthographic, straight down: 3 m across, boards in rows, nose to the right.
+const cam=new T.PerspectiveCamera(30,W/H,.05,30);cam.position.set(-1.6,.55,.9);cam.lookAt(-.62,0,0);
+['shortboard'].forEach((id,i)=>{const b=createSurfBoard();b.updateHandlingVisual(new URLSearchParams(location.search).get('b')||id,undefined,undefined);const z=0;b.root.position.set(0,0,z);scene.add(b.root);});
+renderer.render(scene,cam);
+// The 2D outlines at the same scale over each (5.3 px an inch in a 600 box): a 1:1 overlay in metres.
+const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width',W);svg.setAttribute('height',H);svg.style.cssText='position:absolute;left:0;top:0';
+const pxPerM=W/3.2;QUIVER_ORDER.forEach((id,i)=>{const o=freeSurfBoardOutline(id,4,600,130,5.3);const g=document.createElementNS(svg.namespaceURI,'path');
+ const s=pxPerM*.0254/5.3,zpx=H/2+(-1.05+i*.52)*(H/2.66);g.setAttribute('d',o.outline);g.setAttribute('transform',`translate(${W/2-300*s} ${zpx-65*s}) scale(${s})`);g.setAttribute('fill','none');g.setAttribute('stroke','#ff4a6a');g.setAttribute('stroke-width',2/s);svg.append(g);});
+window.__T=T;window.__create=createSurfBoard;window.__done=true;
+</script></body></html>

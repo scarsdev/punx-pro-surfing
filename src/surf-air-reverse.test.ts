@@ -5,7 +5,7 @@ import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {defaults} from './wave';
 import {createSurfScoring,scoreAir,type TrickScore} from './surf-scoring';
 
-// (The user's references, Oct 2026: John John Florence's frontside air reverses and Filipe Toledo's backside one.)
+// (The user's reference clips, Oct 2026: a frontside and a backside air reverse.)
 test('an air reverse lands only off a plain spin held round and coming in sideways to backwards',()=>{
  const deg=(d:number)=>d*Math.PI/180;
  assert.ok(airReverseLanding(null,true,deg(200),deg(170)),'held round, coming in backwards');

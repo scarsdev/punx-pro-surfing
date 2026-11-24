@@ -58,7 +58,7 @@ test('combo awards arcade points exactly once and never buys judge marks',()=>{
 });
 
 test('real scorer samples between moves, rewards grounded flow, banks without double multiplying and resets per wave',()=>{
- const build=(speed:number,bank:number)=>{const s=createSurfScoring(),m=startDynamicRide(26,defaults),dt=1/120;m.u=.18;m.speed=speed;m.bank=bank;
+ const build=(speed:number,bank:number)=>{const s=createSurfScoring(),m=startDynamicRide(26,defaults),dt=1/120;m.u=.2;m.speed=speed;m.bank=bank;
   for(let i=0;i<360;i++){m.pressure=0;m.age+=dt;s.step(m,dt);}assert.equal(s.count,0);assert.equal(s.total,0);
   m.speed=12;m.bank=.5;m.pressure=.8;for(let i=0;i<120;i++){m.age+=dt;m.heading=m.course+=.012;s.step(m,dt);}
   m.pressure=0;for(let i=0;i<20;i++){m.age+=dt;s.step(m,dt);}s.finishRide();return {s,m};};

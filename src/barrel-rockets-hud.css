@@ -1,0 +1,21 @@
+/* The Barrel Rockets in hand (barrel-rockets-hud.ts), in the modern HUD's style: a small tag bottom left above the flow
+   meter, a pip a rocket; lit in the tube, where one can be fired. Navy, yellow, aqua and white: no red. */
+#barrel-rockets{--br-accent:var(--hud-accent,#ffe45c);--br-ink:var(--hud-ink,#10161a);--br-aqua:#7fe9ff;--br-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009);
+ position:fixed;left:34px;bottom:max(132px,19vh);z-index:44;pointer-events:none;display:flex;align-items:center;gap:9px;
+ color:#fff;font-family:system-ui,sans-serif;text-shadow:var(--br-shadow);opacity:.82;transition:opacity .15s}
+#barrel-rockets[hidden]{display:none}
+#barrel-rockets .br-tag{background:#0b1f3a;color:#fff;padding:3px 11px 3px 8px;font:900 11px/1.2 system-ui,sans-serif;letter-spacing:.16em;text-shadow:none;
+ clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+#barrel-rockets .br-pips{display:flex;gap:4px}
+#barrel-rockets .br-pips i{width:7px;height:15px;background:#ffffff38;clip-path:polygon(50% 0,100% 32%,100% 100%,50% 82%,0 100%,0 32%)}
+#barrel-rockets .br-pips i.on{background:var(--br-accent)}
+#barrel-rockets .br-note{font:800 11px/1.2 system-ui,sans-serif;letter-spacing:.12em;color:#fff}
+#barrel-rockets.armed{opacity:1}
+#barrel-rockets.armed .br-tag{background:var(--br-accent);color:var(--br-ink)}
+#barrel-rockets.armed .br-pips i.on{animation:br-pulse .7s ease-in-out infinite}
+#barrel-rockets.flash{opacity:1}
+#barrel-rockets.flash .br-tag{background:var(--br-aqua);color:var(--br-ink)}
+#barrel-rockets.flash .br-note{color:var(--br-aqua);font-size:13px}
+#barrel-rockets.pop{animation:br-pop .35s cubic-bezier(.2,.8,.2,1)}
+@keyframes br-pulse{50%{background:#fff}}
+@keyframes br-pop{from{transform:scale(1.35);transform-origin:0 50%}}

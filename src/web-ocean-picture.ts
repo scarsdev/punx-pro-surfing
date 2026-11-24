@@ -7,6 +7,13 @@
 export const WEB_OCEAN_PICTURE=Object.freeze({exposure:1.35,bloom:.1,bloomLevels:8,vignette:.1,saturation:1.05,contrast:1.06,
  /** White balance: red scaled by 1 + warmth, blue by 1 - warmth (web-ocean -0.19: a cooler picture). */
  warmth:-.19});
+/** E's sunset (user, Oct 18 2026, with a photo of a coast at sunset in golden haze: "can we change late sunset in E to
+ * be more like this? its a tad too dark"): the low sun's light graded gold rather than web-ocean's cool balance
+ * (`balance`, linear rgb; a little blue kept, so a wave's face stays teal as in their second photo), brighter
+ * (`exposure`, times E's), and a touch of golden haze over everything (`veil`, linear rgb added before the tone map:
+ * the darks lifted to it; more washed the water out). */
+export const WEB_OCEAN_SUNSET=Object.freeze({exposure:1.38,balance:[1.28,1.02,.8] as readonly number[],veil:[.06,.034,.008] as readonly number[],
+ /** Bloom, times E's: the low sun and its glints glare ("ultra glarey from the angle the sun's setting"). */bloom:2.6});
 const P=WEB_OCEAN_PICTURE,f=(v:number)=>v.toFixed(4);
 /** E's white balance (linear rgb multipliers) under a time of day's grade (water.ts lightingGradeOf): web-ocean's
  * cool balance on a neutral grade; a warm one (golden hour) kept in its place, as C keeps it (user, Oct 18 2026:
@@ -16,7 +23,7 @@ export function webOceanBalance(grade:readonly number[]):[number,number,number]{
 }
 /** For the glare composite: eoPicture(hdr, uv, texel, frame) -> display-referred colour. */
 export const webOceanPictureGLSL=`
-uniform float eoLook,eoExposure,eoBloom;uniform vec3 eoBalance;uniform sampler2D tBloom;
+uniform float eoLook,eoExposure,eoBloom;uniform vec3 eoBalance,eoVeil;uniform sampler2D tBloom;
 vec3 eoAgxContrast(vec3 x){vec3 x2=x*x,x4=x2*x2;return 15.5*x4*x2-40.14*x4*x+31.96*x4-6.868*x2*x+.4298*x2+.1191*x-.00232;}
 vec3 eoAgx(vec3 v){
  const mat3 m=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);
@@ -34,6 +41,7 @@ vec3 eoPicture(vec3 c,vec2 uv,vec2 texel,float frame){
  vec2 d=(uv-.5)*vec2(texel.y/texel.x,1.);
  c*=1.-${f(P.vignette)}*dot(d,d);
  c*=eoBalance; // white balance (webOceanBalance)
+ c+=eoVeil; // the time of day's haze (WEB_OCEAN_SUNSET: sunset's gold)
  // film/sensor-like highlight desaturation: very bright glints and the sun go toward white
  float lum=dot(c,vec3(.2126,.7152,.0722));c=mix(c,vec3(lum),smoothstep(.7,6.,lum)*.55);
  vec3 o=eoAgxEotf(eoAgxLook(eoAgx(c),${f(P.saturation)},${f(P.contrast)}));

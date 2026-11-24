@@ -19,13 +19,14 @@ await page.addInitScript(()=>{
  const raf=window.requestAnimationFrame.bind(window);
  window.requestAnimationFrame=cb=>raf(t=>{
   let q=null;if(ext&&gl){q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);}
-  const t0=performance.now();cb(t);window.__cpu.push(performance.now()-t0);
+  // (The game's own loop only: tickAudio runs a second one, which doubled the frame rate counted.)
+  const t0=performance.now();cb(t);if(cb.name==='frame')window.__cpu.push(performance.now()-t0);
   if(q){gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push(q);}
   for(let i=pending.length-1;i>=0;i--){const p=pending[i];if(gl.getQueryParameter(p,gl.QUERY_RESULT_AVAILABLE)){if(!gl.getParameter(ext.GPU_DISJOINT_EXT))window.__gpu.push(gl.getQueryParameter(p,gl.QUERY_RESULT)/1e6);gl.deleteQuery(p);pending.splice(i,1);}}
  });
 });
 let navs=0;page.on('framenavigated',f=>{if(f===page.mainFrame())navs++;});
-await page.goto(`http://127.0.0.1:${process.env.PORT??5173}/?graphics=4&character=legacy&look=r186&water=1&break=${process.env.BREAK??"temae"}&seed=1&start=0&surferId=kelly-slater&mode=freesurf&height=4&autoPop=1${extra}`,{waitUntil:'load',timeout:120000});
+await page.goto(`http://127.0.0.1:${process.env.PORT??5173}/?graphics=4&character=legacy&look=r186&water=1&break=${process.env.BREAK??"temae"}&seed=1&start=0&surferId=cletus-rawlins&mode=freesurf&height=4&autoPop=1${extra}`,{waitUntil:'load',timeout:120000});
 await page.waitForFunction(()=>window.__breakwaterDev?.state?.(),null,{timeout:180000,polling:500});
 await page.waitForTimeout(5000);
 const back=page.getByText('BACK TO THE WAVES',{exact:false});if(await back.count()&&await back.first().isVisible().catch(()=>false)){await back.first().click().catch(()=>{});await page.waitForTimeout(500);}

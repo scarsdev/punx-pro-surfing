@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {createClothMotion} from './surfer-cloth-motion';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+import {computeVertexNormalsFast} from './fast-normals';
 import {roughDiffuse} from './rough-diffuse';
 import {fabric} from './surfer-fabric';
 
@@ -18,12 +19,19 @@ export function surferFlutterLevel(clip:string,entryPhase?:string,airborne=false
 const clamp=T.MathUtils.clamp;
 const smooth=T.MathUtils.smoothstep;
 type Vertex={p:T.Vector3;w:Map<number,number>};
+/** The tee's sleeve about the arm (m from the arm's line): at least `top` over it and `side` front and back, never less
+ * than the skin plus `over` (the deltoid's round); `under` below it plus `hang` toward the cuff. `band`: where the
+ * shoulder hands over from the collarbone to the upper arm (m out from the spine). `flutter`: the furthest (m) the
+ * sleeve's fabric moves off its rest about the arm, in the wind, hanging or flapping. */
+export const SLEEVE={top:.064,side:.076,over:.012,under:.08,hang:.014,band:[.15,.32] as const,flutter:.022};
 /** A separate, loose skinned garment. The source skin and rig stay intact so
  * changing outfits never changes contacts or the rider's animation. */
 export function createSurferTshirt(body:T.SkinnedMesh){
  const bones=body.skeleton.bones;
  const joint=(name:string)=>body.worldToLocal(bones.find(b=>b.name===name)!.getWorldPosition(new T.Vector3()));
  const pelvis=joint('pelvis'),neck=joint('neck_01'),shoulder=joint('upperarm_l'),elbow=joint('lowerarm_l');
+ const boneIndex=(name:string)=>bones.findIndex(b=>b.name===name);
+ const upperL=boneIndex('upperarm_l'),upperR=boneIndex('upperarm_r'),clavicleL=boneIndex('clavicle_l'),clavicleR=boneIndex('clavicle_r');
  const hem=pelvis.y+.025,collar=neck.y+.006,cuff=T.MathUtils.lerp(shoulder.x,elbow.x,.80);
  const geometry=body.geometry,p=geometry.getAttribute('position'),si=geometry.getAttribute('skinIndex'),sw=geometry.getAttribute('skinWeight');
  const read=(i:number):Vertex=>({p:new T.Vector3().fromBufferAttribute(p,i),w:new Map(Array.from({length:4},(_,k)=>[si.getComponent(i,k),sw.getComponent(i,k)]))});
@@ -61,12 +69,24 @@ export function createSurferTshirt(body:T.SkinnedMesh){
   q.z=T.MathUtils.lerp(q.z,centerZ+Math.sin(angle)*radiusZ,bodyBlend);
   // Thin fabric rests over the top of the arm and hangs underneath it;
   // flattened openings and irregular folds must not resemble padded tubes.
-  const sleeveHang=looseCuff*(.028+.008*Math.sin(Math.atan2(armDir.z,armDir.y)*3));
-  q.y=T.MathUtils.lerp(q.y,shoulder.y+armDir.y*(armDir.y>0?.064:.105)-sleeveHang,arm);
-  q.z=T.MathUtils.lerp(q.z,shoulder.z+armDir.z*(.076+.008*Math.sin(looseCuff*4+armDir.y*3)),arm);
+  // (The sleeve keeps the shoulder's own round over the top, a little proud of the skin, so the deltoid joins the
+  // torso; underneath it hangs only a little: a deep flap swung up beside his head whenever the arm rose, and the
+  // shoulder read as a box with an arm coming out of it. User, Oct 2026: "we have an arm and a torso but not really a
+  // joining shoulder".)
+  const own=Math.hypot(v.p.y-shoulder.y,v.p.z-shoulder.z)+SLEEVE.over;
+  const sleeveHang=looseCuff*(SLEEVE.hang+.006*Math.sin(Math.atan2(armDir.z,armDir.y)*3));
+  q.y=T.MathUtils.lerp(q.y,shoulder.y+armDir.y*(armDir.y>0?Math.max(SLEEVE.top,own):SLEEVE.under)-sleeveHang,arm);
+  q.z=T.MathUtils.lerp(q.z,shoulder.z+armDir.z*(Math.max(SLEEVE.side,own)+.008*Math.sin(looseCuff*4+armDir.y*3)),arm);
   q.addScaledVector(dir,.0045*Math.sin(angle*9+q.y*3)*(1-collarPin));
   positions.push(q.x,q.y,q.z);freedom.push(free);sleeves.push(arm);directions.push(dir.x,dir.y,dir.z);
-  const ranked=[...v.w].filter(([,n])=>n>1e-8).sort((a,b)=>b[1]-a[1]).slice(0,4),sum=ranked.reduce((n,[,w])=>n+w,0);while(ranked.length<4)ranked.push([0,0]);indices.push(...ranked.map(([j])=>j));weights.push(...ranked.map(([,w])=>w/sum));
+  // The shoulder bends over a broad band (SLEEVE.band, m out from the spine) rather than the body's own 8 cm: lifted
+  // overhead, that narrow band folded the tee into a crease between a torso and an arm.
+  const upper=v.p.x>0?upperL:upperR,share=v.w.get(upper)??0;
+  const w=new Map(v.w);
+  if(share>1e-6||arm>0){const rest=1-share,want=smooth(Math.abs(v.p.x),SLEEVE.band[0],SLEEVE.band[1]);
+   if(rest>1e-6){for(const [j,n] of v.w)if(j!==upper)w.set(j,n/rest*(1-want));}else w.set(v.p.x>0?clavicleL:clavicleR,1-want);
+   w.set(upper,want);}
+  const ranked=[...w].filter(([,n])=>n>1e-8).sort((a,b)=>b[1]-a[1]).slice(0,4),sum=ranked.reduce((n,[,w])=>n+w,0);while(ranked.length<4)ranked.push([0,0]);indices.push(...ranked.map(([j])=>j));weights.push(...ranked.map(([,w])=>w/sum));
   const c=q.y<hem+.012||Math.abs(v.p.x)>cuff-.01||v.p.y>collar-.009?seam:cream;colors.push(c.r,c.g,c.b);
  }
  for(let f=0;f<index.count;f+=3){
@@ -148,10 +168,25 @@ export function createSurferClothing(shorts:T.SkinnedMesh,shirt:T.SkinnedMesh,bo
      // Cuffs fold and flick, not inflate. Opposite arms have different phases.
      let gx=0,gy=0,gz=0;
      if(g)for(let k=0;k<4;k++){const b=skinIndex.getComponent(i,k)*3,w=skinWeight.getComponent(i,k)*free*.055;gx+=gravity[b]*w;gy+=gravity[b+1]*w;gz+=gravity[b+2]*w;}
+     // A sleeve hangs off the arm, never slides along it (bind-space x: the arm's line): raised, gravity ran the cuff
+     // back down the arm and crumpled it into a ragged rim.
+     gx*=1-sleeveWeight;
      const flap=amount*sleeveWeight*(Math.sin(phase+x*7)+.3*Math.sin(phase*1.43));
-     p.setXYZ(i,x+gx+direction[n]*billow+dx*trail+flap*.18,y+gy+direction[n+1]*billow+amount*(g?.24:.10)*Math.sin(fold+1.2)+flap*.9,z+gz+direction[n+2]*billow+dz*trail+flap*.5);
+     let ox=gx+direction[n]*billow+dx*trail+flap*.18,oy=gy+direction[n+1]*billow+amount*(g?.24:.10)*Math.sin(fold+1.2)+flap*.9,oz=gz+direction[n+2]*billow+dz*trail+flap*.5;
+     // A sleeve wraps the arm: it never sinks into it (its offset toward the arm's line is dropped) and moves at most
+     // SLEEVE.flutter off it, easing to the torso's freedom toward the armpit. In an air at speed the whole cuff swung
+     // ~15 cm as one ring, the arm out through its top and its underside hanging off like a flap (the user, Oct 27:
+     // "sometimes the body isnt blended right").
+     if(sleeveWeight>0){
+      const inward=ox*direction[n]+oy*direction[n+1]+oz*direction[n+2];
+      if(inward<0){ox-=inward*direction[n];oy-=inward*direction[n+1];oz-=inward*direction[n+2];}
+      const length=Math.hypot(ox,oy,oz),limit=SLEEVE.flutter/sleeveWeight;
+      if(length>limit){const k=limit/length;ox*=k;oy*=k;oz*=k;}
+     }
+     p.setXYZ(i,x+ox,y+oy,z+oz);
     }
-    p.needsUpdate=true;mesh.geometry.computeVertexNormals();
+    // (Every frame: the typed-array normals, bit-identical to three's: fast-normals.ts.)
+    p.needsUpdate=true;computeVertexNormalsFast(mesh.geometry);
    }
   },
  };

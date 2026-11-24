@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
-import {REAL_COASTS,decodeHeights,sampleHeight,terrainAxis,realCoastPlacement,realCoastGeometry,plantRealCoast,buildRealTown,type RealCoastMeta} from './real-coast';
+import {REAL_COASTS,decodeHeights,faceSculpt,sampleHeight,terrainAxis,realCoastPlacement,realCoastGeometry,plantRealCoast,buildRealTown,type RealCoastHeights,type RealCoastMeta} from './real-coast';
 
 const meta:RealCoastMeta={x0:0,x1:30,z0:0,z1:20,step:10,nx:4,nz:3,min:-10,max:90,shore:[5,.5],xPeak:10};
 function grid(f:(x:number,z:number)=>number){
@@ -15,6 +15,19 @@ test('real coast heights decode from the two-byte image and interpolate between 
  assert.ok(Math.abs(sampleHeight(d,10,10)-30)<.01);
  assert.ok(Math.abs(sampleHeight(d,15,5)-35)<.01);
  assert.ok(Math.abs(sampleHeight(d,-50,0)-0)<.01,'the edge continues outside the grid');
+});
+test('a steep face falls from the hilltop toward its bearings only, lowering land and never the sea',()=>{
+ // (Angourie's car park headland, the user, Oct 24: "make the land from the carpark to the water much more steep".)
+ const meta={frame:{xp:0,zp:0,lat0:-29.4813,lon0:153.3638,c:[1,0],s:[0,1],wc:0,th:0}} as RealCoastMeta; // (x east, z north)
+ const face=faceSculpt({meta,heights:new Float32Array(1)} as RealCoastHeights,[{lat:-29.4813,lon:153.3638,from:45,to:135,ease:22,top:34,shoulder:5,run:74,base:2.5,power:1}]);
+ assert.ok(Math.abs(face(40,0,33)-(2.5+31.5*(1-35/74)))<.05,'east, 40 m out: down the steep fall');
+ assert.ok(face(60,0,33)<face(30,0,33),'falling all the way');
+ assert.equal(face(0,40,33),33,'north, outside its bearings: untouched');
+ assert.equal(face(3,0,33),33,'the top itself stays');
+ assert.equal(face(40,0,10),10,'land already lower stays');
+ assert.equal(face(40,0,-2),-2,'the sea stays the sea');
+ const side=face(40*Math.sin(145*Math.PI/180),40*Math.cos(145*Math.PI/180),33);
+ assert.ok(side>face(40,0,33)&&side<33,'eased out at the side of its span');
 });
 test('terrain grid is fine near the ride and coarse in the hills',()=>{
  const a=terrainAxis(-1000,1000,-100,100,10);
@@ -31,11 +44,12 @@ test('rigid placement puts the real coast on the stretched game shoreline withou
  assert.ok(along.normalize().dot(shore.normalize())>.9999,'the coast follows the stretched shoreline heading');
 });
 test('the real coasts ship with their terrain and open licences, and plant on land only',()=>{
- assert.deepEqual(Object.keys(REAL_COASTS).sort(),['beran','cloudbreak','desert-point','duranbah','g-land','hts','jbay','lowers','macaronis','nias','pipeline','skeleton-bay','snapper','sunset','teahupoo','temae','waimea']);
+ assert.deepEqual(Object.keys(REAL_COASTS).sort(),['angourie','beran','cloudbreak','desert-point','duranbah','g-land','hts','jbay','lowers','macaronis','nias','pipeline','skeleton-bay','snapper','sunset','teahupoo','temae','waimea']);
  assert.match(readFileSync(new URL('../public/assets/terrain/textures/LICENSE.txt',import.meta.url),'utf8'),/CC0/);
  for(const id of Object.keys(REAL_COASTS) as (keyof typeof REAL_COASTS)[]){
   const m=JSON.parse(readFileSync(new URL(`../public/assets/terrain/${id}/meta.json`,import.meta.url),'utf8'));
-  assert.equal(m.source.includes('Terrain Tiles'),true);assert.equal(m.shore.length,2);
+  // (Open elevation data: the AWS terrain tiles, or Copernicus GLO-30 where they filled steep valleys into domes, Teahupoʻo.)
+  assert.match(m.source,/Terrain Tiles|Copernicus DEM GLO-30/);assert.equal(m.shore.length,2);
   for(const t of [REAL_COASTS[id]!.sand,REAL_COASTS[id]!.rock,REAL_COASTS[id]!.veg,REAL_COASTS[id]!.ground])assert.ok(readFileSync(new URL(`../public/assets/terrain/textures/${t}.webp`,import.meta.url)).length>10000);
  }
  const land=grid((x,z)=>z*4-20),look={...REAL_COASTS.jbay!,trees:{...REAL_COASTS.jbay!.trees,count:50},town:undefined};

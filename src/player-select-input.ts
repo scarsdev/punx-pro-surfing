@@ -6,6 +6,7 @@ export const lockedPlaces=(roster:number,secrets:number)=>Math.max(4,Math.ceil((
 export function moveSurferSelection(index:number,dx:number,dy:number,rows=2){
  const column=((index%4+dx)%4+4)%4,row=((Math.floor(index/4)+dy)%rows+rows)%rows;return row*4+column;
 }
+import {haptics} from './pad-haptics';
 interface MenuPad {axes:readonly number[];buttons:readonly {pressed:boolean}[]}
 export function createSelectPadInput({repeatDirections=true}:{repeatDirections?:boolean}={}){
  let armed=false,previousConfirm=false,previousBack=false,previousDirection='',repeatAt=0;
@@ -19,6 +20,8 @@ export function createSelectPadInput({repeatDirections=true}:{repeatDirections?:
   const direction=x?`x${x}`:y?`y${y}`:'';let dx=0,dy=0;
   if(direction&&(direction!==previousDirection||repeatDirections&&now>=repeatAt)){dx=x;dy=x?0:y;repeatAt=now+(direction===previousDirection?180:360);}
   const result={dx,dy,confirm:confirm&&!previousConfirm,back:back&&!previousBack};
+  // (A light tick on the pad for a move, a firmer one to confirm: pad-haptics.ts.)
+  haptics.menu(result);
   previousDirection=direction;previousConfirm=confirm;previousBack=back;return result;
  }};
 }

@@ -9,6 +9,12 @@ export interface V4AerialInput {
   spin: number;
   /** No trick, grab or spin is being performed: a plain air may use a style variant. */
   plain?: boolean;
+  /** An air trick under way: its id, how far through the current revolution a spinning one is (0-1), and how long
+   * it has been held. With a clip named `AirTrick_<id>` loaded, the flight body plays that clip: a
+   * spinning trick at its point of the turn (so the tuck stays with the spin), a held one by the time held. */
+  trick?: { id: string; turn?: number; held: number };
+  /** An air grab held now (id, seconds held): with `AirGrab_<id>` loaded, the flight body plays it by time held. */
+  grab?: { id: string; held: number };
 }
 
 /** Physical continuation state supplied by the ride solver while a committed
@@ -42,7 +48,10 @@ export interface V4AnimationInput {
   aerial?: V4AerialInput;
   /** move: a shaped lip move's key-pose clip at `time`, with its held pose
    * (the reo hung in the lip, the released tail) blended in by `slide`. */
-  tailFlair?:{phase:'pivot'|'slide'|'reentry';time:number;balance:number;carve360?:boolean;move?:{clip:string;hold:string;time:number;slide:number}};
+  tailFlair?:{phase:'pivot'|'slide'|'reentry';time:number;balance:number;carve360?:boolean;move?:{clip:string;hold:string;time:number;slide:number;
+    /** The rider hands over to this move from his whole last pose over this long (surf-pose-handoff.ts): its clip
+     * then comes in at once, not snapped in over REO_FADE on top of the hand-over. */
+    handoff?:number}};
   /** Live rail/body effort. Omit for the authored clip study's timed playback. */
   flow?: {bank:number;releasing:boolean;extension:number;push:number;recovery?:'face'|'lip'|'flats';lip?:V4LipContinuationInput};
   /** Inside the tube: picks a barrel stance (only when barrel clips are loaded). */
@@ -79,7 +88,7 @@ const TURNS: Record<string, { load: number; hold: number }> = {
   TopCarve: { load: .55, hold: 1.08 },
 };
 const finite = (value: number, fallback = 0) => Number.isFinite(value) ? value : fallback;
-/** Kelly's every-turn crouch: how committed a bottom turn is from the board's
+/** The reference's every-turn crouch: how committed a bottom turn is from the board's
  * bank alone. Full by a modest 0.28 bank, so normal steering gets the deep
  * drive, not only hard leans or held compression. */
 /** Heel-side bottom turn (only when a BottomTurnHeel clip is loaded): a turn on
@@ -220,10 +229,19 @@ export function createV4ClipController(durations: Readonly<Record<string, number
     if (input.aerial) {
       const aerial = input.aerial;
       // A plain backside air flies the spread-arms style when it is loaded.
-      const requested = aerial.phase==='flight'&&aerial.plain&&input.stanceSign===1&&durations.AirSpread>0?'AirSpread'
+      // A trick or grab with its own body clip (tricks first): a spin's clip time is the point of the turn, so the
+      // tuck stays with the spin; a held trick or grab plays by the time held (crossfading in as the hand reaches).
+      const trickClip = aerial.phase==='flight'&&aerial.trick&&durations['AirTrick_'+aerial.trick.id]>0?'AirTrick_'+aerial.trick.id
+        :aerial.phase==='flight'&&aerial.grab&&durations['AirGrab_'+aerial.grab.id]>0?'AirGrab_'+aerial.grab.id:'';
+      const clipClock:{turn?:number;held:number}|undefined = trickClip.startsWith('AirTrick_')?aerial.trick:aerial.grab;
+      const requested = trickClip ? trickClip
+        :aerial.phase==='flight'&&aerial.plain&&input.stanceSign===1&&durations.AirSpread>0?'AirSpread'
         :{ load: 'AirLaunch', launch: 'AirLaunch', flight: 'AirFlight', landing: 'AirLand', wipeout: 'Wipeout' }[aerial.phase];
       const next = available(requested);
-      const sampleTime = aerial.phase === 'load' ? 0 : aerial.phase === 'flight'
+      const sampleTime = aerial.phase === 'load' ? 0 : trickClip
+        ? (clipClock?.turn!==undefined ? Math.max(0, Math.min(1, finite(clipClock.turn))) * duration(next)
+          : Math.max(0, Math.min(duration(next), finite(clipClock?.held ?? 0))))
+        : aerial.phase === 'flight'
         ? Math.max(0, Math.min(1, finite(aerial.progress))) * duration(next)
         : Math.max(0, Math.min(duration(next), finite(aerial.time)));
       select(next, sampleTime);
@@ -261,7 +279,7 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       // key-pose clip on the move's own clock, with the held pose (hung in the
       // lip, the released tail) blended in by how far the tail was pushed.
       const sample=Math.min(duration(move.clip),Math.max(0,move.time));
-      if(name!==move.clip){select(move.clip,sample);fadeTime=FADE-REO_FADE;}
+      if(name!==move.clip){select(move.clip,sample);fadeTime=move.handoff?FADE:FADE-REO_FADE;}
       time=sample;flowWasTurning=false;flowExit=null;flowTurn='Trim';flowStrength=0;
       const label=move.clip==='BacksideReo'?'Backside fin blast':move.clip==='FrontsideReo'?'Re-entry':move.clip==='FrontsideCloseout'?'Closeout turn':'Snap to tail release',phase=input.tailFlair!.phase;
       status=`${label} · ${phase==='pivot'?move.clip==='BacksideReo'?'stab the lip':move.clip==='FrontsideReo'?'hit the lip':'snap':phase==='slide'?move.clip==='BacksideReo'?'hung in the lip':move.clip==='FrontsideReo'?'off the lip':'tail released':'ride it out'}`;
@@ -362,6 +380,11 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       // A modest bank is already a committed bottom turn: blend fully into it
       // rather than leaving half the standing trim pose mixed in.
       if(isBottomTurn(active)&&turnRequested)amount=Math.max(amount,BOTTOM_TURN_COMMIT(bank));
+      // A frontside rider's own bottom turn (bottom_turn_ref.py, no procedural styling over it): all of it within a
+      // fifth of a second, whatever the bank, so the standing trim's arms-out pose never shows through as he starts to
+      // turn (user, Oct 2026: "front arm is now sticking straight out early in the bottom turn"); a light turn just
+      // shows the clip's lightly loaded opening.
+      if(active==='BottomTurn'&&turnRequested&&input.stanceSign===-1)amount=Math.max(amount,THREE.MathUtils.smoothstep(flowAge,0,.2));
       const weights=new Map<string,number>([['Trim',1-amount]]);
       if(active!=='Trim')weights.set(active,amount);
       const response=1-Math.exp(-dt/(flowExit?.12:.075));
@@ -379,7 +402,7 @@ export function createV4ClipController(durations: Readonly<Record<string, number
           const turn=turns[key],effort=THREE.MathUtils.clamp((finite(input.compression)-.25)/.7,0,1);
           // Power must reach the authored shoulder sweep, not freeze in its
           // early wind-up because the stick is drawing a moderate-radius arc.
-          // A bottom turn goes deep whenever the rail is truly loaded (Kelly's
+          // A bottom turn goes deep whenever the rail is truly loaded (the reference's
           // every-turn crouch), not only when compression is also held.
           const carveEffort=key==='PowerCarve'?Math.max(effort,THREE.MathUtils.clamp(input.power,0,1))
             :isBottomTurn(key)?Math.max(effort,BOTTOM_TURN_COMMIT(bank)):effort;
@@ -517,7 +540,15 @@ export interface V4Animation {
   /** Original pose time for contact overlays authored against the 2.2s study. */
   readonly poseTime:number;
   readonly boardTilt: THREE.Quaternion;
+  /** A board flip under the rider (a clip's `trickBoard.quaternion` track: board flips and shove-its), in
+   * the board's own frame, and how much of the blended pose carries one (0-1). Identity with weight 0 otherwise. */
+  readonly boardSpin: THREE.Quaternion;
+  readonly boardSpinWeight: number;
+  /** Where that flip carries the board (m, board frame; a `trickBoard.position` track): pulled up to a hand, say. */
+  readonly boardSpinOffset: THREE.Vector3;
 }
+/** The tracks a clip carries a board flip on (see V4Animation.boardSpin). */
+export const BOARD_SPIN_TRACK='trickBoard.quaternion',BOARD_OFFSET_TRACK='trickBoard.position';
 
 /** Times and weights are shared by body and hidden root proxy. The real root
  * never receives authored position, rotation or scale; physics owns its transform. */
@@ -538,28 +569,38 @@ export function createV4Animation(model: THREE.Object3D, clips: THREE.AnimationC
   const proxy = new THREE.Bone(); proxy.name = 'root';
   const rest = root.quaternion.clone(); proxy.quaternion.copy(rest);
   const proxyMixer = new THREE.AnimationMixer(proxy);
+  const spinProxy = new THREE.Object3D(); spinProxy.name = 'trickBoard';
+  const spinMixer = new THREE.AnimationMixer(spinProxy);
   const bodyActions = new Map<string, THREE.AnimationAction>();
   const proxyActions = new Map<string, THREE.AnimationAction>();
+  const spinActions = new Map<string, THREE.AnimationAction>();
+  const spinning = new Set<string>();
   for (const source of playback) {
     const body = source.clone();
-    body.tracks = body.tracks.filter(track => !['position', 'quaternion', 'scale'].includes(rootBinding(track, root) || ''));
+    body.tracks = body.tracks.filter(track => !['position', 'quaternion', 'scale'].includes(rootBinding(track, root) || '')&&track.name!==BOARD_SPIN_TRACK&&track.name!==BOARD_OFFSET_TRACK);
+    const spinTrack = source.tracks.find(track => track.name === BOARD_SPIN_TRACK);
+    const offsetTrack = source.tracks.find(track => track.name === BOARD_OFFSET_TRACK);
+    if (spinTrack) spinning.add(source.name);
+    const spinClip = new THREE.AnimationClip(source.name, source.duration, [spinTrack ? spinTrack.clone()
+      : new THREE.QuaternionKeyframeTrack(BOARD_SPIN_TRACK, [0, source.duration], [0, 0, 0, 1, 0, 0, 0, 1]),
+      offsetTrack ? offsetTrack.clone() : new THREE.VectorKeyframeTrack(BOARD_OFFSET_TRACK, [0, source.duration], [0, 0, 0, 0, 0, 0])]);
     const rootTrack = source.tracks.find(track => rootBinding(track, root) === 'quaternion');
     const rotation = rootTrack ? rootTrack.clone()
       : new THREE.QuaternionKeyframeTrack('root.quaternion', [0, source.duration], [...rest.toArray(), ...rest.toArray()]);
     rotation.name = 'root.quaternion';
     const proxyClip = new THREE.AnimationClip(source.name, source.duration, [rotation]);
-    for (const [mixer, clip, actions] of [[bodyMixer, body, bodyActions], [proxyMixer, proxyClip, proxyActions]] as const) {
+    for (const [mixer, clip, actions] of [[bodyMixer, body, bodyActions], [proxyMixer, proxyClip, proxyActions], [spinMixer, spinClip, spinActions]] as const) {
       const action = mixer.clipAction(clip);
       action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true;
       actions.set(source.name, action);
     }
   }
-  const boardTilt = new THREE.Quaternion();
-  let current = controller.frame, disposed = false;
+  const boardTilt = new THREE.Quaternion(), boardSpin = new THREE.Quaternion(), boardSpinOffset = new THREE.Vector3();
+  let current = controller.frame, disposed = false, boardSpinWeight = 0;
 
   function apply(frame: V4ClipFrame, stanceSign: 1 | -1) {
     const active = new Map(frame.layers.map(layer => [layer.name, layer]));
-    for (const actions of [bodyActions, proxyActions]) {
+    for (const actions of [bodyActions, proxyActions, spinActions]) {
       for (const [name, action] of actions) {
         const layer = active.get(name);
         if (!layer || layer.weight <= 0) { action.stop(); continue; }
@@ -567,8 +608,13 @@ export function createV4Animation(model: THREE.Object3D, clips: THREE.AnimationC
         action.setEffectiveWeight(layer.weight); action.time = layer.time; action.play();
       }
     }
-    bodyMixer.update(0); proxyMixer.update(0);
+    bodyMixer.update(0); proxyMixer.update(0); spinMixer.update(0);
     boardTilt.copy(authoredBoardTilt(proxy.quaternion, rest, stanceSign));
+    boardSpinWeight = Math.min(1, frame.layers.reduce((sum, layer) => sum + (spinning.has(layer.name) ? layer.weight : 0), 0));
+    boardSpin.copy(spinProxy.quaternion).normalize();
+    // (The opposite stance is the character reflected through local Z: a turn about x or y runs the other way.)
+    boardSpinOffset.copy(spinProxy.position);
+    if (stanceSign === -1) { boardSpin.set(-boardSpin.x, -boardSpin.y, boardSpin.z, boardSpin.w); boardSpinOffset.z *= -1; }
     current = frame;
   }
   apply(current, 1);
@@ -585,18 +631,21 @@ export function createV4Animation(model: THREE.Object3D, clips: THREE.AnimationC
     },
     reset(entry = false) {
       if (disposed) return;
-      bodyMixer.stopAllAction(); proxyMixer.stopAllAction();
+      bodyMixer.stopAllAction(); proxyMixer.stopAllAction(); spinMixer.stopAllAction();
       apply(controller.reset(entry), 1);
     },
     dispose() {
       if (disposed) return;
-      disposed = true; bodyMixer.stopAllAction(); proxyMixer.stopAllAction();
-      bodyMixer.uncacheRoot(model); proxyMixer.uncacheRoot(proxy);
+      disposed = true; bodyMixer.stopAllAction(); proxyMixer.stopAllAction(); spinMixer.stopAllAction();
+      bodyMixer.uncacheRoot(model); proxyMixer.uncacheRoot(proxy); spinMixer.uncacheRoot(spinProxy);
     },
     get status() { return current.status; },
     get clipName() { return current.clipName; },
     get clipTime() { return current.clipTime; },
     get poseTime(){return current.clipTime/(current.clipName.startsWith('PowerCarve')?powerScale:1);},
     boardTilt,
+    boardSpin,
+    boardSpinOffset,
+    get boardSpinWeight() { return boardSpinWeight; },
   };
 }

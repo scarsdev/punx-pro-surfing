@@ -1,10 +1,10 @@
 /** Riding pace. 'classic' is the original tuning (cruise ~16 m/s, wide sweeping
  * turns) that the air, super-air and hidden-path systems are tuned around.
  * 'tight' keeps the classic speed and projection (slowing to 11-13 m/s lost the
- * rocket for big airs) but loosens the lower-face rail cap 2.5x (4x pivoted too fast; Kelly Slater's
+ * rocket for big airs) but loosens the lower-face rail cap 2.5x (4x pivoted too fast; the reference's
  * turns run ~150 deg/s), so the rider's
- * lean, not a forced broad path, sets how tight a bottom turn is (Kelly
- * Slater's Pro Surfer-style cadence). No steering assists: the rider is free. The game selects it at startup (?pace=classic to
+ * lean, not a forced broad path, sets how tight a bottom turn is (classic
+ * console-surf-game-style cadence). No steering assists: the rider is free. The game selects it at startup (?pace=classic to
  * compare); modules and tests default to classic. */
 export type RidePace='classic'|'tight';
 export const RIDE_PACE={name:'classic' as RidePace,cruise:16,topScale:1,topMax:26,overDrag:0,lowerRail:1,

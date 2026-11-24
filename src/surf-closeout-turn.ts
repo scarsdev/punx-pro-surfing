@@ -4,7 +4,7 @@ import {resetLipCarve} from './surf-lip-carve';
 import {boardBottom} from './surf-board';
 import {shoalExtent,sectionLeadAt} from './line-sections';
 import {breakDistance,breakFrontAt,impactAge,sampleTravellingWave,sectionAhead,waveLifecycle,type WaveSettings} from './wave';
-import {FLOATER,LIP_IMPACT,faceUAt,fallGround,floaterLanding,lipReach,lipUnder,sectionTop} from './surf-floater';
+import {FLOATER,LIP_IMPACT,faceUAt,fallGround,floaterLanding,lipFall,lipReach,lipUnder,sectionTop} from './surf-floater';
 import type {DynamicRide} from './surf-dynamics';
 import type {TailFlairState} from './surf-tail-flair';
 
@@ -26,7 +26,8 @@ const hermite=(p:number,s0:number,s1:number)=>{p=clamp(p,0,1);const p2=p*p,p3=p2
  * - pivot, the hit: one swing from the climb up through along the crest and on round to the nose pointing at the
  *   beach (`aim` toward down the line), the board up onto the apex of the lip as it comes round, on the lip's face;
  * - slide, the projection: off the lip with it, out toward the beach (the projection's own speed, or the lip's
- *   throw, whichever is further), falling with gravity, held up by the lip's outer face while it is under the board;
+ *   throw, whichever is further), falling as heavily as the floater's fall (lipFall), held up by the lip's outer face
+ *   while it is under the board;
  * - reentry, the landing: in front of the lip, centred over the board, absorbed deep, the nose coming round down the
  *   line, riding on at the speed brought into it.
  * The landing follows the floater's rules (floaterLanding: the user's): made beach side of the lip, before or clear
@@ -41,20 +42,25 @@ export const CLOSEOUT_TURN={
  /** The hit (s), the climb's swing round to pointing at the beach `aim` rad off straight down toward down the line:
   * leaving at `load` and arriving at `arrive` times its mean rate; up onto the apex by `apexAt` of it. */
  hit:.36,aim:.32,load:.55,arrive:.7,apexAt:.6,
- /** Off the lip toward the beach (m/s): `outShare` of the speed into it, at least `outMin`; a pop up off the apex (m/s);
-  * down the line with the lip at `alongShare` of the speed into it; the longest down (s). */
- outShare:.4,outMin:3.4,pop:.3,alongShare:.35,dropMax:1.5,
+ /** Off the lip toward the beach (m/s): `outShare` of the speed into it, at least `outMin`; down the line with the lip at
+  * `alongShare` of the speed into it; the longest down (s). Straight on out and down off the hit's apex, no pop up off it
+  * (user, 4 Nov 2026: it "hops up a tad like the surfer does the turn then jumps up off the lip"). */
+ outShare:.4,outMin:3.4,alongShare:.35,dropMax:1.5,
  /** How far the lip throws him out with it, by how it had pitched at the hit (m past its breaking front): from none
   * (`from[0]`, not yet throwing) to all of it (`from[1]`), all of it through to `to[0]`, none again by `to[1]` (falling,
-  * already coming down: he hits into its curtain). Carried, he stays in front of it (FLOATER.clear beach side of the
-  * furthest-thrown lip beside him) until it connects, thrown out to it at up to `rate` m/s on top of his own, or as
-  * fast as gets him there before it connects (a heavy lip throws further, faster: Beran's some 9 m in under a second). */
+  * already coming down: he hits into its curtain). Carried, he leaves the apex as fast as lands him in front of it
+  * (FLOATER.clear beach side of the furthest-thrown lip beside him) by the time it connects or he touches down, up to
+  * `rate` m/s on top of his own (a heavy lip throws further, faster: Beran's some 9 m in under a second): one speed out
+  * from the apex all the way down (closeoutProjection; user, 4 Nov 2026: pulled out "like a magnet 1m-1.5m" first,
+  * then down, it wasn't natural). */
  carry:{from:[-13,-10.5] as const,to:[-1,2.5] as const,rate:9},
  /** Through the hit the board stands on the lip as on a wall, its deck out to the beach tilted up this much (rad: the
   * photo's; the face itself is curling over at the top of a hollow section, and its own facing turned the deck down). */
  wallTilt:.25,
- /** Nose down (rad) riding the lip down at the beach, easing level as the water comes up to it (m above it). */
- pitch:-.5,flare:1.2,
+ /** Nose down (rad) riding the lip down at the beach, easing level as the water comes up to it (m above it). Off the
+  * lip's wall to level over the first `level` m of the fall (less on a short one: level by the touchdown), so it swings
+  * under him as he drops; levelled by the clock (0.18 s) it swung him up off the lip first. */
+ pitch:-.5,flare:1.2,level:1.2,
  /** The landing absorbed (s), the nose coming round to `exitHeading` (down the line, toward the beach); the touchdown
   * eased into the ride's own place over `settle` s. */
  absorb:.5,exitHeading:-.4,settle:.3,
@@ -176,21 +182,20 @@ export function stepCloseoutTurn(m:DynamicRide,f:TailFlairState,rail:number,dt:n
   along=(f.carry??0)*(1-smooth(g/.8));across=f.entrySpeed*Math.max(0,Math.sin(f.travel??Math.PI/2))*Math.pow(1-smooth(g/C.apexAt),2);
   f.weight=smooth(g/.35);
   if(f.time>=C.hit){
-   // Off the apex: from the top of the lip (sectionTop), popping up off it.
-   const top=sectionTop(m.x,time,s);
-   f.phase='slide';f.time=0;f.slideTime=0;f.out=top.out;f.extra=top.y;f.fallY=top.y;f.fallV=-C.pop;f.startSpeed=speed;f.peakU=F.tipU;
+   // Off the apex, from where the hit left the board on it (closeoutApex): on out and down.
+   const apex=closeoutApex(m.x,time,s);
+   f.phase='slide';f.time=0;f.slideTime=0;f.out=apex.out;f.extra=apex.y;f.fallY=apex.y;f.fallV=0;f.startSpeed=speed;f.peakU=F.tipU;
+   f.projection=closeoutProjection(f,m.x,time,s);
   }
  }else if(f.phase==='slide'){
-  // Projecting off the lip toward the beach with it: out as far as the projection carries him, or thrown on in
-  // front of the lip as far as it has thrown (timed as it pitched: closeoutCarry), held up on its outer face while it
-  // is under the board (coming down as it does), to the water.
+  // Projecting off the apex toward the beach, at the one speed it left with (closeoutProjection: thrown in front of the
+  // lip, timed as it pitched), falling all the way: held up on the lip's outer face only while it is under the board
+  // (coming down as it does), to the water.
   f.slideTime+=dt;f.controlSum+=dt;heading=end;
-  const out=Math.max(C.outMin,C.outShare*f.entrySpeed),run=C.alongShare*f.entrySpeed,connecting=impactAge(m.x,time,s);
+  const out=f.projection??Math.max(C.outMin,C.outShare*f.entrySpeed),run=C.alongShare*f.entrySpeed,connecting=impactAge(m.x,time,s);
   f.out=(f.out??0)+out*dt;
-  const carry=connecting<0?closeoutCarry(f.lipAt??0):0;
-  if(carry>0){const gap=lipReach(m.x,time,s)+F.clear-(f.out??0);f.out=(f.out??0)+clamp(gap,0,Math.max(C.carry.rate,1.15*gap/Math.max(.12,-connecting))*dt)*carry;}
   const was=f.fallY??f.extra??0,held=lipUnder(m.x,f.out,time,s);
-  f.fallV=(f.fallV??0)+9.81*dt;let y=was-f.fallV*dt;
+  f.fallV=(f.fallV??0)+lipFall(f.fallV??0)*dt;let y=was-f.fallV*dt;
   if(y<held){y=Math.min(was,held);f.fallV=Math.max(0,(was-y)/dt);}
   const water=height(m.x,F.exitU,time,s);
   f.fallY=Math.max(water,y);f.fallTo=water;
@@ -242,6 +247,33 @@ export function stepCloseoutTurn(m:DynamicRide,f:TailFlairState,rail:number,dt:n
  return true;
 }
 
+/** The apex of the hit, where it leaves the board on the lip: up to `out` m beach side of the crest line (at most 1.2,
+ * onto the top of the lip: sectionTop), `y` m high (a little over the lip's top, or the crest's). The projection starts
+ * there. */
+export function closeoutApex(x:number,time:number,s:WaveSettings){
+ const top=sectionTop(x,time,s);
+ return {out:Math.min(1.2,top.out),y:Math.max(top.y,height(x,2/7,time,s))+.15};
+}
+/** How fast he goes out toward the beach off the apex (m/s), the one speed all the way down: his own projection
+ * (`outShare` of the speed into the hit, at least `outMin`), or, as far as the lip carries him (closeoutCarry), as fast as
+ * lands him FLOATER.clear beach side of the furthest-thrown lip beside him when it connects or he touches down,
+ * whichever comes first, and keeps his fall clear of the lip's outer face all the way (riding down it, the fall was out
+ * and then down again), at most `carry.rate` m/s more. (The wave is known ahead: where it will be then.) */
+export function closeoutProjection(f:TailFlairState,x:number,time:number,s:WaveSettings){
+ const C=CLOSEOUT_TURN,own=Math.max(C.outMin,C.outShare*f.entrySpeed),carry=closeoutCarry(f.lipAt??0);
+ if(!(carry>0))return own;
+ const step=1/120,touch=height(x,FLOATER.exitU,time,s)+.3,run=C.alongShare*f.entrySpeed,y0=f.fallY??f.extra??0,out0=f.out??0;
+ // The fall from the apex to the touchdown (lipFall): how long; at `speed` out, whether it stays over the lip's outer face.
+ const fall=(speed?:number)=>{let y=y0,v=f.fallV??0,t=0;
+  for(let k=1;y>touch&&t<C.dropMax;k++){v+=lipFall(v)*step;y-=v*step;t+=step;
+   if(speed!==undefined&&k%4===0&&y<lipUnder(x+run*t,out0+speed*t,time+t,s))return -1;}
+  return t;};
+ const t=fall(),connects=-impactAge(x,time,s),by=connects>0?Math.min(t,connects):t;
+ const needed=(lipReach(x+run*by,time+by,s)+FLOATER.clear-out0)/Math.max(.1,by);
+ let speed=own+clamp(needed-own,0,C.carry.rate);
+ for(let i=1;i<=8&&fall(speed)<0;i++)speed=own+clamp(needed-own,0,C.carry.rate)+(C.carry.rate-clamp(needed-own,0,C.carry.rate))*i/8;
+ return own+carry*(speed-own);
+}
 /** The FrontsideCloseout clip timeline (s): the hit 0-0.4, off the lip toward the beach 0.4-1.1, the landing
  * absorbed 1.1-1.45, rising to ride on 1.45-1.7. */
 export const CLOSEOUT_CLIP={hit:.4,land:1.1,absorbed:1.45,end:1.7};
@@ -296,15 +328,15 @@ export function closeoutFrame(f:TailFlairState,x:number,time:number,s:WaveSettin
  let ground:Vector3,orientation:Quaternion;
  if(f.phase==='pivot'){
   // Up the face to the crest, over it onto the apex of the lip (sectionTop) as the board comes round.
-  const g=smooth(clamp(f.time/(C.hit*C.apexAt),0,1)),top=sectionTop(x,time,s);
-  const a=at(x,f.entryU,time,s),b=crest.clone().add(new Vector3(0,.3,0)),c=crest.clone().addScaledVector(beach,Math.min(1.2,top.out)).setY(Math.max(top.y,crest.y)+.15);
+  const g=smooth(clamp(f.time/(C.hit*C.apexAt),0,1)),apex=closeoutApex(x,time,s);
+  const a=at(x,f.entryU,time,s),b=crest.clone().add(new Vector3(0,.3,0)),c=crest.clone().addScaledVector(beach,apex.out).setY(apex.y);
   ground=a.multiplyScalar((1-g)*(1-g)).addScaledVector(b,2*(1-g)*g).addScaledVector(c,g*g);
   orientation=onFace();
  }else if(f.phase==='slide'){
   ground=fallGround(f,x,time,s);
-  // Nose down riding the lip, levelling as the water comes up to it; off the lip's face over the first beat.
-  const water=height(x,FLOATER.exitU,time,s),flare=smooth(1-(ground.y-water)/C.flare);
-  orientation=onFace().slerp(offFace(C.pitch*(1-flare)),smooth((f.slideTime??0)/.18));
+  // Nose down riding the lip, levelling as the water comes up to it; off the lip's face as it falls (`level`).
+  const water=height(x,FLOATER.exitU,time,s),flare=smooth(1-(ground.y-water)/C.flare),from=f.extra??ground.y;
+  orientation=onFace().slerp(offFace(C.pitch*(1-flare)),smooth((from-ground.y)/clamp(from-water-.4,.3,C.level)));
  }else{
   ground=at(x,f.peakU??FLOATER.exitU,time,s);
   if(f.landing)ground.add(new Vector3(...f.landing).multiplyScalar(1-smooth(f.time/C.settle)));

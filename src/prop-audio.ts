@@ -34,6 +34,15 @@ export function propLevel(d:number,near:number,far:number){
  if(!(d<far))return 0;
  return Math.min(1,near/Math.max(d,near))*Math.min(1,(far-d)/(far*.25));
 }
+/** The voices out on the water (the lifeguard yelling, the bikini girl calling out: surf-action-audio.ts), as loud as the
+ * surfer is near whoever calls (the user, Oct 24 2026: "make sure the voices for the lifeguard and the bikini girls are
+ * louder and quieter depending on surfers distance to them"; the lifeguard "seemed very loud and i couldnt see him"):
+ * full within `near` m, as near/d past it (a shout from his ski out the back faint, not silent), gone by `far`. Full
+ * out to 12 m since they ride along with him (the user, Nov 14 2026: "make it so the user hears the lifeguard more"; it
+ * was 7: the girl chasing him a dozen metres up the line and over the lip fell to a third). */
+export const VOICE_HEARD={near:12,far:120} as const;
+/** A voice's level `d` m from the surfer (0-1). */
+export const voiceLevel=(d:number)=>propLevel(d,VOICE_HEARD.near,VOICE_HEARD.far);
 export interface PropMixer {
  startLoop(key:string,url:string,gain:number,eventId?:string,rate?:number):boolean;
  setLoop(key:string,gain:number,rate?:number):void;

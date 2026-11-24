@@ -6,10 +6,10 @@ import {newSurfHeat,type HeatState} from './surf-heat';
 const wave=(id:string,score:number)=>({id,number:1,score}) as unknown as HeatState['entrants'][number]['waves'][number];
 
 test('the board names surfers as the broadcast does: first initial and surname',()=>{
- assert.equal(heatBoardName('Jimmy Slade'),'J. Slade');
- assert.equal(heatBoardName('BJ Tamiya'),'B. Tamiya');
+ assert.equal(heatBoardName('Cletus Rawlins'),'C. Rawlins');
+ assert.equal(heatBoardName('BJ Tibbs'),'B. Tibbs');
  assert.equal(heatBoardName('Conner O’Leary'),'C. O’Leary');
- assert.equal(heatBoardName('Kelly'),'Kelly','a single name stays whole');
+ assert.equal(heatBoardName('Cletus'),'Cletus','a single name stays whole');
 });
 
 test('the round label: QF/SF with the heat number, FINAL alone, R1 H1 for a single heat',()=>{
@@ -20,14 +20,14 @@ test('the round label: QF/SF with the heat number, FINAL alone, R1 H1 for a sing
 });
 
 test('the event’s top five waves come from every heat so far, best first, this heat’s surfers marked',()=>{
- const live=newSurfHeat('cloudbreak',1,1,'kelly-slater'),earlier=newSurfHeat('cloudbreak',1,2,'gabriel-medina');
+ const live=newSurfHeat('cloudbreak',1,1,'cletus-rawlins'),earlier=newSurfHeat('cloudbreak',1,2,'tico-navalha');
  // (An earlier heat between two surfers who are not in this one.)
- earlier.entrants[1].surferId='barron-mamiya';earlier.entrants[1].name='BJ Tamiya';
+ earlier.entrants[1].surferId='makoa-grimes';earlier.entrants[1].name='Makoa Grimes';
  live.entrants[0].waves=[wave('a',6.5),wave('b',9)];live.entrants[1].waves=[wave('c',2.33)];
  earlier.entrants[0].waves=[wave('d',9.5),wave('e',8.67)];earlier.entrants[1].waves=[wave('f',8.5),wave('g',0)];
  const top=eventTopWaves(live,[earlier]);
  assert.deepEqual(top.map(w=>w.score),[9.5,9,8.67,8.5,6.5]);
  assert.deepEqual(top.map(w=>w.inHeat),[false,true,false,false,true]);
- assert.equal(top[1].name,'J. Slade');
- assert.equal(eventTopWaves(newSurfHeat('cloudbreak',1,3,'kelly-slater')).length,0,'no waves yet, nothing to show');
+ assert.equal(top[1].name,'C. Rawlins');
+ assert.equal(eventTopWaves(newSurfHeat('cloudbreak',1,3,'cletus-rawlins')).length,0,'no waves yet, nothing to show');
 });

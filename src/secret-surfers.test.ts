@@ -12,7 +12,7 @@ const queen=CHEAT_CODES.find(c=>c.surfer==='fantasy-queen')!;
 test('the secret surfer stays off the tour: its field is still the eight',()=>{
  assert.equal(SURFER_IDS.length,8);
  for(const s of SECRET_SURFERS){assert.equal(isSurferId(s.id),false);assert.equal(isRiderId(s.id),true);assert.equal(riderProfile(s.id),s);}
- assert.equal(riderProfile('kelly-slater').id,'kelly-slater');
+ assert.equal(riderProfile('cletus-rawlins').id,'cletus-rawlins');
 });
 
 test('the code fires on its last press, after any presses before it, and starts again after',()=>{
@@ -42,7 +42,7 @@ test('unlocks are kept, once; the picked secret surfer rides Free Surf only once
  assert.equal(unlockCheat(queen,storage),true);assert.equal(unlockCheat(queen,storage),false);
  assert.deepEqual(readUnlocks(storage).secretSurfers,['fantasy-queen']);assert.equal(isUnlocked('fantasy-queen',storage),true);
  assert.equal(readSelectedRider(storage),'fantasy-queen');
- saveSelectedRider('tom-curren',storage);
+ saveSelectedRider('spike-dooley',storage);
  assert.equal(storage.getItem(SECRET_RIDER_KEY),null,'one of the eight picked clears her');
  assert.equal(isSurferId(readSelectedRider(storage)),true);
  storage.setItem(UNLOCKS_KEY,'{"secretSurfers":["nobody","fantasy-queen","fantasy-queen"]}');
@@ -54,7 +54,7 @@ test('a secret surfer has her own stat points',()=>{
  const storage=memory();
  assert.equal(findPickup(storage,'fantasy-queen','teahupoo:1'),true);
  assert.deepEqual(readStatPoints(storage,'fantasy-queen').found,['teahupoo:1']);
- assert.deepEqual(readStatPoints(storage,'kelly-slater').found,[]);
+ assert.deepEqual(readStatPoints(storage,'cletus-rawlins').found,[]);
  assert.ok(JSON.parse(storage.getItem(STAT_POINTS_KEY)!)['fantasy-queen']);
 });
 

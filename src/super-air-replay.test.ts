@@ -119,3 +119,9 @@ test('disabling or restarting during the delay cancels the queued highlight',()=
  const tape=recorded();tape.finish(landed);tape.wait(.25);tape.enabled=false;waitForCut(tape);assert.equal(tape.ready,false);assert.equal(tape.waiting,false);
  tape.enabled=true;tape.begin();tape.finish(landed);tape.reset();waitForCut(tape);assert.equal(tape.start(),false);
 });
+test('the replay spans its recorded world times, so PAUSE · EDIT can save a clip that holds the whole air',()=>{
+ assert.equal(createSuperAirTape<number>().span,undefined);
+ const tape=recorded();tape.finish(landed);waitForCut(tape);tape.start();
+ assert.deepEqual(tape.span,[0,99/30],'from the frames kept before the launch to the landing');
+ tape.advance(1);const at=tape.sample()!.time;assert.ok(at>=tape.span![0]&&at<=tape.span![1],'the moment it has reached is inside it');
+});

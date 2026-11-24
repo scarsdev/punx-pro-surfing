@@ -34,7 +34,7 @@ export function createBroadcast(parent:HTMLElement=document.body,options:{covere
  if('popover' in root)root.setAttribute('popover','manual');
  root.innerHTML=`<div class="bc-slate" hidden>
    <video class="bc-video" muted playsinline loop preload="auto"></video><div class="bc-shade"></div>
-   <div class="bc-top"><img src="${STAB_LOGO_URL}" alt="STAB"><span>WORLD TOUR</span></div>
+   <div class="bc-top"><img src="${STAB_LOGO_URL}" alt="STAB"><span>PRO TOUR</span></div>
    <div class="bc-card"><p class="bc-kicker"></p><div class="bc-logos"></div></div>
    <div class="bc-lower"><span class="bc-next">UP NEXT</span><span class="bc-where"></span><span class="bc-detail"></span></div>
   </div>

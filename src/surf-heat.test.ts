@@ -45,7 +45,7 @@ test('heat clock gives the same result at thirty, sixty and one hundred twenty f
 test('challenger learner waves are damped once and survive restore without changing Tour defaults',()=>{
  const tour=simulateOpponentWave(17,2,0),challenger=simulateOpponentWave(17,2,0,'challenger');
  assert(tour.score>0);assert(challenger.score>0&&challenger.score<tour.score);
- const heat=newSurfHeat('jbay',1,17,'kelly-slater','challenger'),tourHeat=newSurfHeat('jbay',1,17);
+ const heat=newSurfHeat('jbay',1,17,'cletus-rawlins','challenger'),tourHeat=newSurfHeat('jbay',1,17);
  advanceSurfHeat(heat,180);advanceSurfHeat(tourHeat,180);
  const restored=restoreSurfHeat(JSON.stringify(heat));assert.equal(restored?.difficulty,'challenger');
  assert.equal(restored?.entrants[1].waves.length,heat.entrants[1].waves.length);

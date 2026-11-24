@@ -417,3 +417,44 @@ test('1260 and 1440 landed-air allocations play independently at their saved tri
   if(oldAudio)Object.defineProperty(globalThis,'Audio',oldAudio);else Reflect.deleteProperty(globalThis,'Audio');refreshAudioAssignments();
  }
 }));
+
+test('the lifeguard and the girl talk on voices of their own: nobody cuts them short, a new wave neither; their level follows them',()=>withAudio(async()=>{
+ const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),oldAudio=Object.getOwnPropertyDescriptor(globalThis,'Audio');
+ const played:{paused:boolean;volume:number;url:string}[]=[];
+ class Media{paused=true;volume=1;onended=null;constructor(public url:string){played.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
+ const assignments={'sfx:lifeguard-yell':{clip:SURF_ACTION_SOUNDS.hiddenPath.url,volume:1},'sfx:bikini-girl-call':{clip:SURF_ACTION_SOUNDS.landing.url,volume:1},'sfx:wipeout-upset':{clip:SURF_ACTION_SOUNDS.fire.url,volume:1},'sfx:kayaker-abuse':{clip:SURF_ACTION_SOUNDS.rodeo.url,volume:1}};
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>key===AUDIO_STORAGE_KEY?JSON.stringify(assignments):null}});
+ Object.defineProperty(globalThis,'Audio',{configurable:true,value:Media});refreshAudioAssignments();
+ const audio=createSurfActionAudio();
+ try{
+  audio.lifeguardYell(1);audio.bikiniGirlCall(1);const [guard,girl]=played,full=guard.volume;
+  audio.wipeoutUpset();audio.kayakerAbuse();
+  assert.equal(guard.paused,false,'his line plays on through the rider\'s own yell and the kayakers\'');assert.equal(girl.paused,false,'hers too');
+  assert.ok(audio.crewTalking('lifeguard')&&audio.crewTalking('girl'));
+  audio.crewVoiceLevel('girl',.4);assert.ok(Math.abs(girl.volume-full*.4)<1e-9,'as loud as she is near him now');
+  audio.reset(true);assert.equal(guard.paused,false,'a new wave starting: his line plays on to its end');assert.ok(audio.crewTalking('lifeguard'));
+  audio.reset();assert.equal(guard.paused,true,'back to the menu: stopped');assert.ok(!audio.crewTalking('lifeguard')&&!audio.crewTalking('girl'));
+ }finally{
+  audio.dispose();if(oldStorage)Object.defineProperty(globalThis,'localStorage',oldStorage);else Reflect.deleteProperty(globalThis,'localStorage');
+  if(oldAudio)Object.defineProperty(globalThis,'Audio',oldAudio);else Reflect.deleteProperty(globalThis,'Audio');refreshAudioAssignments();
+ }
+}));
+
+test('the lifeguard and the bikini girl call out as loud as the surfer is near them, silent out of earshot',()=>withAudio(async()=>{
+ const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),oldAudio=Object.getOwnPropertyDescriptor(globalThis,'Audio');
+ const played:{paused:boolean;volume:number;url:string}[]=[];
+ class Media{paused=true;volume=1;onended=null;constructor(public url:string){played.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
+ const assignments={'sfx:lifeguard-yell':{clip:SURF_ACTION_SOUNDS.hiddenPath.url,volume:1},'sfx:bikini-girl-call':{clip:SURF_ACTION_SOUNDS.landing.url,volume:1}};
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>key===AUDIO_STORAGE_KEY?JSON.stringify(assignments):null}});
+ Object.defineProperty(globalThis,'Audio',{configurable:true,value:Media});refreshAudioAssignments();
+ const audio=createSurfActionAudio();
+ try{
+  audio.lifeguardYell();const full=played[0].volume;assert.ok(full>0);
+  audio.lifeguardYell(.25);assert.ok(Math.abs(played[1].volume-full*.25)<1e-9,'a quarter as loud from further off');
+  audio.lifeguardYell(0);assert.equal(played.length,2,'out of earshot: not heard');
+  audio.bikiniGirlCall(.5);assert.equal(played[2].url,SURF_ACTION_SOUNDS.landing.url);assert.ok(Math.abs(played[2].volume-full*.5)<1e-9);
+ }finally{
+  audio.dispose();if(oldStorage)Object.defineProperty(globalThis,'localStorage',oldStorage);else Reflect.deleteProperty(globalThis,'localStorage');
+  if(oldAudio)Object.defineProperty(globalThis,'Audio',oldAudio);else Reflect.deleteProperty(globalThis,'Audio');refreshAudioAssignments();
+ }
+}));

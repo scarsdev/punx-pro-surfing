@@ -4,7 +4,7 @@ import * as T from 'three';
 import {BOARD,TAIL_PAD,boardDeck,boardBottom,boardRidingSurface,boardRocker,boardWidth,createBoardGeometry} from './surf-board';
 import {createSurfBoard} from './surf-board-visual';
 import {createThrusterFinGeometry,finProfile,THRUSTER_TEMPLATE} from './surf-fin';
-test('JJF-style thrusters use a conventional raked outline and the published medium dimensions',()=>{
+test('thrusters use a conventional raked outline and the published medium dimensions',()=>{
  const {height,base,cant}=THRUSTER_TEMPLATE;
  assert.equal(height,4.56*.0254);assert.equal(base,4.45*.0254);
  assert.ok(Math.abs(cant*180/Math.PI-6.5)<1e-8);

@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BREAK_IDS,createBreakProfile,sampleBreak,setBreakVariant,setBreakLandEnd,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,racingStretches,type BreakId} from './break-profile';
-import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK} from './break-pacing';
+import {BREAK_IDS,createBreakProfile,sampleBreak,setBreakVariant,setBreakLandEnd,breakPacingLayout,breakPeelTime,breakPosition,closeoutSections,rideWaveVariant,racingStretches,PEEL_PACE,type BreakId} from './break-profile';
+import {BREAK_PACING,NATURAL,PACING_DEFAULTS,PACING_EVENTS,SHOREBREAK,SNAPPER_SUPERBANK,WAVE_CHARACTER_STEP,waveCharacterHash} from './break-pacing';
+import {A_FRAME_AXIS} from './reef-topography';
 import {scoreBarrel,backdoorScore,BACKDOOR_BONUS} from './surf-scoring';
 import {randomSections} from './section-callouts';
 import {breakOpportunities} from './break-cues';
-const BREAK_LENGTH={snapper:546,jbay:624,sunset:520} as const;
-import {ridingDefaults,localWaveSettings,foamColumn,surfaceFoamAt,peelPosition,waveLifecycle} from './wave';
+import {waveQuality} from './wave-quality';
+const BREAK_LENGTH={snapper:SNAPPER_SUPERBANK.length,jbay:624,sunset:240} as const;
+import {ridingDefaults,localWaveSettings,foamColumn,surfaceFoamAt,peelPosition,waveLifecycle,aFramePeak,breakDistance} from './wave';
 
 const paced=Object.keys(BREAK_PACING) as BreakId[];
 const shapeAt=(id:BreakId,variant:number,q:number)=>{const p=createBreakProfile(id,1);setBreakVariant(p,variant);const s=sampleBreak(p,q);setBreakVariant(p,0);return s;};
@@ -35,7 +37,8 @@ test('Snapper, J-Bay and Sunset roll patches of rolling whitewater with no barre
    }
    setBreakVariant(p,0);
   }
-  assert.ok(patches>=20,`${id}: rolling whitewater on most waves (${patches})`);
+  // (Sunset's real-sized ride, 240 m, has room for fewer than the long points'.)
+  assert.ok(patches>=(id==='sunset'?12:20),`${id}: rolling whitewater on most waves (${patches})`);
   assert.ok(reforms>0&&reforms<patches,`${id}: some patches suck up into a barrel, some don't`);
  }
 });
@@ -101,6 +104,7 @@ test('a fresh random wave on every takeoff; test rides as authored; an async hea
 test('waves change size: shrinking stretches and double-ups twice the size, each double-up behind a fast-closing back door',()=>{
  let doubles=0,shrinks=0;
  for(const id of ['snapper','jbay','sunset'] as const)for(let variant=1;variant<=40;variant++){
+  if(waveQuality(variant)!=='clean')continue; // (a poor wave, wave-quality.ts, isn't the break's script)
   const p=createBreakProfile(id,1);setBreakVariant(p,variant);const layout=breakPacingLayout(p)!;
   for(const ev of layout.events){
    const at=sampleBreak(p,ev.centre),base=1/(layout.size||1);
@@ -111,7 +115,9 @@ test('waves change size: shrinking stretches and double-ups twice the size, each
     const door=sampleBreak(p,ev.centre-ev.half-10/BREAK_LENGTH[id]);assert.ok(door.pace/(door.surge??1)>1.8,`${id} wave ${variant}: the back door closes fast (${door.pace.toFixed(2)})`);
     assert.ok(!(door.backdoor??0),'the door itself is not the barrel');
    }
-   if(ev.kind==='shrink'){shrinks++;assert.ok(at.height*base<.65&&at.hollow<.3,`${id} wave ${variant}: the wave backs off small`);}
+   // (Within a natural run of a double-up it is still coming down off it: NATURAL.)
+   const afterDouble=layout.events.some(o=>(o.kind==='double'||o.kind==='doubleUp')&&Math.abs(o.centre-ev.centre)*BREAK_LENGTH[id]<NATURAL.run);
+   if(ev.kind==='shrink'){shrinks++;assert.ok(at.height*base<(afterDouble?.75:.65)&&at.hollow<.3,`${id} wave ${variant}: the wave backs off small`);}
   }
   setBreakVariant(p,0);
  }
@@ -128,8 +134,10 @@ test('a backdoor barrel banks at twice the points, named for it; other barrels a
 
 test('Macaronis: some waves are perfect, the rest roll wedges, double-ups, slow and fast hollow sections as they are surfed',()=>{
  const named={wedge:['wedge'],doubleUp:['doubleUp','double'],slow:['mush','shrink'],fastHollow:['speed']} as const;
- let perfect=0;const seen=new Set<string>(),mixes=new Set<string>();
+ let perfect=0,waves=0;const seen=new Set<string>(),mixes=new Set<string>();
  for(let variant=1;variant<=60;variant++){
+  if(waveQuality(variant)!=='clean')continue; // (a poor wave, wave-quality.ts, isn't the break's script)
+  waves++;
   const p=createBreakProfile('macaronis',1);setBreakVariant(p,variant);const layout=breakPacingLayout(p)!,tube=layout.stretches[1];
   assert.ok(sampleBreak(p,tube.from+26/416).hollow>.9,`wave ${variant}: a tube off the takeoff`);
   if(layout.perfect){
@@ -145,34 +153,86 @@ test('Macaronis: some waves are perfect, the rest roll wedges, double-ups, slow 
  }
  assert.ok(perfect>=10&&perfect<=30,`some waves are perfect, most aren't (${perfect}/60)`);
  assert.deepEqual([...seen].sort(),['doubleUp','fastHollow','slow','wedge'],'the others roll every kind of section');
- assert.ok(mixes.size>=55,`never the same wave twice (${mixes.size}/60)`);
+ assert.ok(mixes.size>=waves-5,`never the same wave twice (${mixes.size}/${waves})`);
 });
 
-test('Nias: a regular-size paddle-in, a huge double-up wedge 20 m in, the heaviest barrel for ~100 m, then random wedges, slow-downs and craziness',()=>{
- const L=364,kinds=new Set<string>();
+test('Nias (the user, Oct 27 2026): a big fat paddle-in, then it suddenly triple sucks and barrels like Teahupoʻo, peels off really fast for 250 m, then fizzles out into deep water and back to nothing',()=>{
+ const L=364,tube=new Set(['speed','long','wide','narrow']);
  for(let variant=0;variant<=30;variant++){
+  if(waveQuality(variant)!=='clean')continue; // (a poor wave, wave-quality.ts, isn't the break's script)
   const p=createBreakProfile('nias',1);setBreakVariant(p,variant);const size=breakPacingLayout(p)!.size,s={...ridingDefaults,profile:p};
   const at=(m:number)=>sampleBreak(p,m/L),lip=(m:number)=>localWaveSettings(s,breakPosition(p,m/L)).thickness;
-  assert.ok(at(5).height<1.1*size,`wave ${variant}: a regular-size paddle-in`);
-  assert.ok(at(30).height>1.4*size,`wave ${variant}: the double-up wedge jacks 20 m in`);
-  for(let m=55;m<=115;m+=10){const sec=at(m);
-   assert.ok(sec.height>1.75*size&&sec.hollow>.9&&(sec.heavy??1)>=1.9&&lip(m)>lip(5)*1.6,`wave ${variant}: a huge barrel with the heaviest lip at ${m} m`);}
-  const random=randomSections(p);
-  assert.ok(random.every(o=>o.start>breakPosition(p,.36)),'nothing random in the takeoff, the wedge or the barrel');
-  if(variant)assert.ok(random.length>=2,`wave ${variant}: random sections after the barrel (${random.length})`);
-  for(const o of random)kinds.add(o.kind);
+  const pace=(o:ReturnType<typeof at>)=>o.pace/(o.surge??1);
+  // A big, soft wall to paddle into, hardly drawing, peeling slower than the barrel it turns into.
+  const fat=at(12);
+  assert.ok(fat.height>1.15*size&&fat.hollow<.5&&fat.pitch<.6&&(fat.suck??1)<.5,`wave ${variant}: a big fat paddle-in`);
+  // The suck: square, thick-lipped, the reef drawn off harder than anywhere (reef-draw.ts, suck-shelf.ts).
+  const suck=at(50);
+  assert.ok(suck.hollow>.9&&suck.box>.9&&suck.projection>2&&(suck.heavy??1)>=2.3&&(suck.suck??1)>1.9,`wave ${variant}: the triple suck`);
+  // The freight train, to 250 m from the suck (ends ~288 m, eased over the last ~20): hollow, heavy, drawn below sea
+  // level, peeling really fast.
+  const paces:number[]=[];
+  for(let m=80;m<=265;m+=5){const sec=at(m);paces.push(pace(sec));
+   assert.ok(sec.hollow>.8&&(sec.heavy??1)>=2&&(sec.suck??1)>1.15&&lip(m)>lip(12)*1.6,`wave ${variant}: the freight train at ${m} m`);}
+  paces.sort((a,b)=>a-b);
+  assert.ok(paces[paces.length>>1]>2.6&&paces[paces.length>>1]>pace(fat)*1.4,`wave ${variant}: it peels off really fast (median ${paces[paces.length>>1].toFixed(2)})`);
+  // Then it backs off over the deep channel to a swell, no longer drawing.
+  const backing=at(310),gone=at(350);
+  assert.ok(backing.height<.8*size&&backing.hollow<.3,`wave ${variant}: it backs off into deep water`);
+  assert.ok(gone.height<.45*size&&gone.hollow<.1&&(gone.suck??1)<.05,`wave ${variant}: back to nothing`);
+  // Nothing random in the paddle-in or the suck; only tube sections in the train.
+  for(const o of randomSections(p)){assert.ok(o.start>breakPosition(p,.16),`wave ${variant}: ${o.kind} in the paddle-in or the suck`);assert.ok(tube.has(o.kind),`wave ${variant}: a ${o.kind} in the freight train`);}
   setBreakVariant(p,0);
  }
- for(const k of ['wedge','mush','doubleUp','speed'])assert.ok(kinds.has(k),`${k} comes up after the barrel`);
+});
+
+test('Duranbah: every wave one of six characters, never the same one twice in a row, each clearly itself; the A-frame peak stays put',()=>{
+ const L=390,p=createBreakProfile('duranbah',1),s={...ridingDefaults,profile:p};
+ assert.ok(WAVE_CHARACTER_STEP>0&&WAVE_CHARACTER_STEP<.38,'heat waves N and N+1 (.38 apart) never share one either');
+ for(let n=0;n<60;n++){setBreakVariant(p,rideWaveVariant({shared:true,waveIndex:n,seed:2001}));const a=breakPacingLayout(p)!.character;setBreakVariant(p,rideWaveVariant({shared:true,waveIndex:n+1,seed:2001}));assert.notEqual(breakPacingLayout(p)!.character,a,`heat waves ${n + 1} and ${n + 2}`);}
+ // Takeoffs as the game draws them (a seeded random source in place of the crypto one).
+ let seed=7;const random=()=>(seed=seed*48271%2147483647)/2147483647;
+ const waves=new Map<string,number[]>();let last='',sizes:number[]=[];
+ for(let n=0;n<240;n++){
+  const v=rideWaveVariant({},random);setBreakVariant(p,v);const layout=breakPacingLayout(p)!,c=layout.character!;
+  assert.notEqual(c,last,`takeoff ${n}: a different kind of wave from the last`);last=c;
+  // (Each character's own checks below on its good waves: a poor one, wave-quality.ts, isn't the character's script.)
+  if(waveQuality(v)==='clean')waves.set(c,[...(waves.get(c)??[]),v]);sizes.push(layout.size);
+  // No air ramp's launch (18 m before the lip) or landing (33 m after) has a barrel on it.
+  const airs=layout.stretches.flatMap(o=>o.stretch.cue==='air'?(o.stretch.airs??[.5]).map(at=>o.from+(o.to-o.from)*at):[]);
+  const barrels=[...layout.events.filter(e=>(PACING_EVENTS[e.kind] as {cue?:string}).cue==='barrel').map(e=>[e.centre-e.half-((PACING_EVENTS[e.kind] as {door?:{length:number}}).door?.length??0)/L,e.centre+e.half]),
+   ...layout.pulses.map(o=>[o.centre-o.half,o.centre+o.half]),...breakOpportunities(p).filter(o=>o.kind==='barrel').map(o=>[o.progress-o.radius/L,o.progress+o.radius/L])];
+  for(const at of airs)for(const [u,w] of barrels)assert.ok(w<=at-18/L||u>=at+33/L,`${c} wave ${v}: a barrel at ${Math.round(u*L)}-${Math.round(w*L)} m on the air at ${Math.round(at*L)} m`);
+  if(n<40)assert.ok(Math.abs(aFramePeak(s)-A_FRAME_AXIS)<1.6,`${c} wave ${v}: the peak at ${aFramePeak(s).toFixed(1)} stays on the bank's fold`);
+ }
+ assert.deepEqual([...waves.keys()].sort(),['banks','bomb','closeout','mushy','racer','runner']);
+ assert.ok(Math.min(...sizes)<.88&&Math.max(...sizes)>1.3,'small days and big sets');
+ const along=(v:number)=>{setBreakVariant(p,v);const layout=breakPacingLayout(p)!,close=closeoutSections(p)[0];
+  return {layout,close,at:Array.from({length:L/2},(_,i)=>i*2/L).filter(q=>!close||q<close.start-10/L).map(q=>sampleBreak(p,q))};};
+ for(const v of waves.get('bomb')!){const {layout,at}=along(v);
+  assert.ok(layout.size>=1.12&&at.some(o=>o.height>1.6*layout.size&&(o.heavy??1)>1.95&&o.hollow>.95),`bomb ${v}: a giant barrel with the thickest lip`);
+  assert.ok(at.some(o=>o.pace<.75),`bomb ${v}: it backs off after`);}
+ for(const v of waves.get('mushy')!){const {layout,at}=along(v),small=at.findIndex(o=>o.pace<.75&&o.height<.7*layout.size);
+  assert.ok(at.some(o=>o.pace<.65)&&small>0&&at.slice(small).some(o=>o.height>1.35*layout.size),`mushy ${v}: slow and fat, nearly gone, then the inside wedge jacks`);}
+ for(const v of waves.get('racer')!){const {at}=along(v);
+  assert.equal(breakOpportunities(p).filter(o=>o.kind==='air').length,3,`racer ${v}: three ramps`);assert.ok(at.some(o=>o.pace>1.6),`racer ${v}: it races`);}
+ const closed=(c:string)=>waves.get(c)!.filter(v=>along(v).close).length/waves.get(c)!.length;
+ assert.ok(closed('closeout')>.8&&closed('banks')>.5&&closed('banks')<.95,'a closeout set nearly always shuts down; the banks on most waves (a beach break: beach-park.ts)');
+ for(const v of waves.get('runner')!){const {close}=along(v);assert.ok(!close,`runner ${v}: it never closes out`);}
+ setBreakVariant(p,0);
+ assert.equal(breakPacingLayout(p)!.character,undefined,'without a variant: the classic banks as authored');
+ assert.ok(waveCharacterHash(1)!==waveCharacterHash(2));
 });
 
 test('G-Land: freight-train barrels, fast and heavy, and super-slow stalls in turn, over and over, with double-up wedges thrown in',()=>{
  const L=780,kinds=new Set<string>();let events=0;
  for(let variant=0;variant<=30;variant++){
+  if(waveQuality(variant)!=='clean')continue; // (a poor wave, wave-quality.ts, isn't the break's script)
   const p=createBreakProfile('g-land',1);setBreakVariant(p,variant);
   // Down the wave every 2 m: the freight trains and the stalls in turn.
   const runs:string[]=[];
-  for(let m=0;m<=L;m+=2){const s=sampleBreak(p,m/L),kind=s.hollow>.9&&(s.heavy??1)>1.5?'train':s.pace<.7&&s.hollow<.35?'stall':'';if(kind&&runs.at(-1)!==kind)runs.push(kind);}
+  // (Its stalls super slow against its own pace: the whole cycle runs 1.5x since it went expert-only.)
+  for(let m=0;m<=L;m+=2){const s=sampleBreak(p,m/L),kind=s.hollow>.9&&(s.heavy??1)>1.5?'train':s.pace<.7*(BREAK_PACING['g-land']!.pace??1)&&s.hollow<.35?'stall':'';if(kind&&runs.at(-1)!==kind)runs.push(kind);}
   assert.ok(runs[0]==='train'&&runs.filter(k=>k==='train').length>=5&&runs.filter(k=>k==='stall').length>=5,`wave ${variant}: over and over (${runs.join(' ')})`);
   // Each train's barrel opens fast (a double-up, slower and bigger, only comes later in it).
   for(const o of breakOpportunities(p).filter(c=>c.kind==='barrel'&&c.strength===1))assert.ok(sampleBreak(p,o.progress).pace>1.25,`wave ${variant}: a fast freight train`);
@@ -186,6 +246,7 @@ test('G-Land: freight-train barrels, fast and heavy, and super-slow stalls in tu
 test('Beran Island: out of the pass thick and square, a long fast tube down the reef, double-sections on many waves',()=>{
  const L=600;let doubles=0;
  for(let variant=0;variant<=40;variant++){
+  if(waveQuality(variant)!=='clean')continue; // (a poor wave, wave-quality.ts, isn't the break's script)
   const p=createBreakProfile('beran',1);setBreakVariant(p,variant);const layout=breakPacingLayout(p)!,size=layout.size,at=(m:number)=>sampleBreak(p,m/L);
   const pass=at(30);assert.ok(pass.hollow>.9&&(pass.heavy??1)>1.6&&pass.height>1.1*size,`wave ${variant}: the pass stands up thick and square`);
   const run=Array.from({length:16},(_,i)=>at(90+i*10)).map(s=>s.pace).sort((a,b)=>a-b);
@@ -196,13 +257,37 @@ test('Beran Island: out of the pass thick and square, a long fast tube down the 
  assert.ok(doubles>=12&&doubles<=36,`double-sections on many waves, not all (${doubles}/41)`);
 });
 
-const medianPace=(id:BreakId)=>{const p=createBreakProfile(id,1),paces:number[]=[];for(let v=1;v<=12;v++){setBreakVariant(p,v);for(let q=.05;q<.95;q+=.05)paces.push(sampleBreak(p,q).pace);}setBreakVariant(p,0);paces.sort((a,b)=>a-b);return paces[paces.length>>1];};
-test('Beran Island peels faster than any other break (user: "really really fast")',()=>{
- const beran=medianPace('beran');
- for(const id of BREAK_IDS)if(id!=='beran')assert.ok(beran>medianPace(id),`${id}: ${medianPace(id).toFixed(2)} against Beran's ${beran.toFixed(2)}`);
+const medianPace=(id:BreakId)=>{const p=createBreakProfile(id,1),paces:number[]=[];for(let v=1;v<=12;v++){if(waveQuality(v)!=='clean')continue;setBreakVariant(p,v);for(let q=.05;q<.95;q+=.05)paces.push(sampleBreak(p,q).pace);}setBreakVariant(p,0);paces.sort((a,b)=>a-b);return paces[paces.length>>1];};
+test('Nias runs like a point: nothing breaks ahead of its curl down the line, no closeouts (the user, Oct 27 2026)',()=>{
+ for(let variant=1;variant<=12;variant++){
+  const p=createBreakProfile('nias',1);setBreakVariant(p,variant);const s={...ridingDefaults,height:5,profile:p};
+  assert.equal(closeoutSections(p).length,0,`wave ${variant}: a closeout`);
+  for(let x=breakPosition(p,0);x<breakPosition(p,.95);x+=4){
+   const peel=waveLifecycle(40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(p,x,s.speed),s).peelTime;
+   for(let ahead=4;ahead<=60;ahead+=4)assert.ok(breakDistance(x+ahead,peel,s)<=0,`wave ${variant}: broken ${ahead} m ahead of the curl at ${x.toFixed(0)}`);
+  }
+  setBreakVariant(p,0);
+ }
 });
-test('Waimea peels like a huge big-wave spot: second only to Beran (user: 40% faster)',()=>{
+test('Beran Island peels faster than any other break but Nias (user: "really really fast")',()=>{
+ const beran=medianPace('beran');
+ for(const id of BREAK_IDS)if(id!=='beran'&&id!=='nias')assert.ok(beran>medianPace(id),`${id}: ${medianPace(id).toFixed(2)} against Beran's ${beran.toFixed(2)}`);
+});
+test('Nias, HT\'s and Cloudbreak peel 25% faster (user, Oct 27 2026), Nias the fastest break of all',()=>{
+ const nias=medianPace('nias');
+ for(const id of BREAK_IDS)if(id!=='nias')assert.ok(nias>medianPace(id),`${id}: ${medianPace(id).toFixed(2)} against Nias's ${nias.toFixed(2)}`);
+ const niasPace=BREAK_PACING.nias!.pace!;
+ try{(BREAK_PACING.nias as {pace?:number}).pace=2;assert.ok(nias/medianPace('nias')>1.2,`Nias ${(nias/medianPace('nias')).toFixed(2)}x its 2x`);}
+ finally{(BREAK_PACING.nias as {pace?:number}).pace=niasPace;}
+ for(const id of ['hts','cloudbreak'] as const){
+  const faster=medianPace(id),was=PEEL_PACE[id];
+  try{delete PEEL_PACE[id];const ratio=faster/medianPace(id);assert.ok(ratio>1.2&&ratio<1.3,`${id}: ${ratio.toFixed(2)}x its own pace`);}
+  finally{PEEL_PACE[id]=was;}
+ }
+});
+test('Waimea peels like a huge big-wave spot: behind only Beran and Nias (user: 40% faster; Nias 2x)',()=>{
  const waimea=medianPace('waimea');
  assert.ok(waimea>=1.7,`Waimea's median pace ${waimea.toFixed(2)} (was 1.26)`);
- for(const id of BREAK_IDS)if(id!=='beran'&&id!=='waimea')assert.ok(waimea>medianPace(id),`${id}: ${medianPace(id).toFixed(2)} against Waimea's ${waimea.toFixed(2)}`);
+ assert.ok(medianPace('nias')>waimea,'Nias peels twice as fast as it did, faster than Waimea');
+ for(const id of BREAK_IDS)if(id!=='beran'&&id!=='waimea'&&id!=='nias')assert.ok(waimea>medianPace(id),`${id}: ${medianPace(id).toFixed(2)} against Waimea's ${waimea.toFixed(2)}`);
 });

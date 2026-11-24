@@ -81,7 +81,7 @@ export function createBottomTurnPose(rig:Pick<ReturnType<typeof createHumanoidPo
    const wrist=orientation(c.lower.bone).invert().multiply(orientation(c.hand.bone));
    let arm:{joint:T.Vector3;end:T.Vector3;normal:T.Vector3};
    if(front){
-    // Curren-style leading arm: establish the humerus alongside the torso
+    // Classic-style leading arm: establish the humerus alongside the torso
     // first, then flex the forearm towards the nose. A wrist-first target
     // can put the hand in place while flaring the elbow ahead of the chest.
     const down=point(get('pelvis').bone).sub(point(get('spine_03').bone)).normalize();

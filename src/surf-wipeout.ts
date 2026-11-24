@@ -7,6 +7,8 @@ const Y=new T.Vector3(0,1,0),X=new T.Vector3(1,0,0);
 /** The ride's reason when the shorebreak throws the rider up onto the sand (main.ts). */
 export const SAND_SLAM_REASON='Shorebreak — it threw you up onto the dry sand';
 export const CLOSEOUT_SWALLOWED_REASON='Closed out — the wave shut down with you in the tube.';
+/** Desert Point's last closeout caught a rider who had not straightened toward the beach (break-profile.ts STRAIGHTEN). */
+export const CLOSEOUT_CAUGHT_REASON='Closed out — straighten toward the beach before it shuts down.';
 const SAND_SLAM=/onto the (dry )?sand/i;
 /** Thrown up the beach: launch (m/s up, and shoreward beyond the wave's own travel), how
  * quickly the sand stops a sliding body or board (1/s), seconds sprawled there, and the
@@ -50,7 +52,10 @@ export function createSurfWipeout(){
   if(thrown){velocity.y=SAND_THROW.up+severity*.6;velocity.z=Math.max(velocity.z,s.waveSpeed/3.6+SAND_THROW.shoreward);boardVelocity.y=SAND_THROW.up*.7;boardVelocity.z=Math.max(boardVelocity.z,s.waveSpeed/3.6+SAND_THROW.shoreward+1);}
  }
  function step(dt:number,time:number,s:WaveSettings){
-  if(!active||done||!Number.isFinite(dt)||dt<=0)return;
+  if(!active||!Number.isFinite(dt)||dt<=0)return;
+  // Back on his board, it floats on the water still moving under it (the clock runs on while a hold-down's lens comes up
+  // with him, main.ts; otherwise it has stopped and this holds him where he is).
+  if(done){if(!onSand&&!thrown){boardPosition.y=surface(boardPosition,time,s)+.045;riderPosition.copy(boardPosition);}return;}
   elapsed+=dt;
   const waterSpeed=s.waveSpeed/3.6;
   const boardOnSand=sandAt(boardPosition,time,s)&&boardPosition.y<=surface(boardPosition,time,s)+.1;

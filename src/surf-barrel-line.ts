@@ -41,15 +41,17 @@ export function stepBarrelLine(m:DynamicRide,dt:number,time:number,s:WaveSetting
  // line, and slides out below the cover.)
  const tubeSteer=m.barrel.inside&&!(s.profile&&!s.secret&&closeoutAhead(s.profile,peel)<CLOSEOUTS.warn);
  const eligible=m.aerial.phase==='grounded'&&(!airHeld||m.barrel.inside)&&power<.1
-  &&local.hollow>.15&&waveLifecycle(time,s).breaking>.96
+  // (A fresh pop-up's line holds before the wave has finished breaking: a big swell's fuller shoulder, wave.ts
+  // SHOULDER_FULL, catches a paddler far ahead of the curl earlier, and waiting for .96 let them slide onto the flats.)
+  &&local.hollow>.15&&(fresh||waveLifecycle(time,s).breaking>.96)
   // A fresh drop overshoots low; the line catches it there and carves back up (the bottom turn).
   &&m.u>(fresh&&line.u!==null?.085:.155)&&m.u<.25&&Math.abs(m.heading)<(fresh?1.4:.85)&&m.velocityAlong>(controlled||(skeleton||fresh)&&(m.barrel.inside||line.u!==null)?(fresh&&!skeleton?-2.5:-.25):3)
   // A real pop-up lands ahead of the peeling lip. Support its chosen face line
   // immediately, before the old 24 m proximity gate lets it slide onto the flats.
   &&(distance> -24||fresh)&&distance<barrelDimensions(s,m.x).closure+(m.barrel.inside?barrelDimensions(s,m.x).closureLength*.45:0);
  const input=tubeSteer?1:1-smooth(.08,.35,Math.abs(rail));
- // A blowout's blast owns the rider until it fades; the line recaptures after.
- if(!eligible||input<=0||m.blowout?.active&&m.blowout.age>=0){line.strength=0;line.u=null;return;}
+ // (A blowout's blast spits the rider forward level on their line: a stall still holds it.)
+ if(!eligible||input<=0){line.strength=0;line.u=null;return;}
  // Skeleton's round tube needs a low trim on the curved floor. Capturing
  // the pop-up's .205 line held the rider almost halfway up its vertical wall.
  // This is a force target: the board descends continuously and rail input

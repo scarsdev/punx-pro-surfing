@@ -1,7 +1,8 @@
-import {createFlowDrainTiming,createFlowFullCue,createFlowTransferTiming,FLOW_SCORE_READ as SCORE_READ,FLOW_MELT_TIME as MELT_TIME,FLOW_PULL_START as PULL_START,FLOW_PULL_TIME as PULL_TIME} from './surf-flowmeter-timing';
+import {createFlowDrainTiming,createFlowFullCue,createFlowTransferTiming,flowFlightPull,flowFlightVisible,FLOW_SCORE_READ as SCORE_READ,FLOW_MELT_TIME as MELT_TIME,FLOW_PULL_START as PULL_START,FLOW_PULL_TIME as PULL_TIME} from './surf-flowmeter-timing';
 import {FLOW_ZONES,type Flowmeter,type FlowZone} from './surf-flowmeter';
 import './surf-flowmeter-hud.css';
 import {reducedMotionQuery} from './motion-preference';
+import {createFlowFx,type FlowCell} from './flow-fx';
 
 let globuleSerial=0;
 // A brief score read, then overlapping melt and suction. All timings use the
@@ -19,6 +20,14 @@ const ZONE_LIQUID:Record<FlowZone,readonly string[]>={
 const FULL_FLIGHT=25;
 /** Smaller fills (HUD units) only raise the gauge: no flight and no orb sound for every bottom turn. */
 const MIN_FLIGHT=1.5;
+/** The gauge's rise as points pour in: a spring (stiffness, damping: about 10% overshoot, settled in 0.7 s). */
+const FILL_SPRING={stiffness:90,damping:11};
+/** The gauge's dash (lit 2.9 + gap 0.8 of its 100): one segment, and its lit part. */
+const GAUGE_SEGMENT=3.7,GAUGE_LIT=2.9;
+/** Explosions per hit: one, plus one per `per` HUD units of fill, at most `most`. */
+const FLOW_FX_HITS={per:5,most:4};
+/** The bar ticks up a segment at a time for this long (s) after a hit. */
+const HIT_BURST={tick:.7};
 /** A locked-special notice shows at most this often (seconds). */
 const LOCKED_REPEAT=2;
 
@@ -54,7 +63,7 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
  <g class="flow-impact-sparks" stroke="#ecfff8" stroke-linecap="round">${Array.from({length:16},(_,i)=>`<path transform="rotate(${i*22.5+7} 110 440)" d="M110 355v-14" stroke-width="${i%3===0?3:1.5}"/>`).join('')}</g>
  </g><ellipse class="flow-absorption" cx="110" cy="440" rx="45" ry="52" fill="none" stroke="#caffef" stroke-width="3" opacity="0"/><g class="flow-glints" fill="#eafff5"><circle cx="151" cy="91" r="2.4"/><circle cx="155" cy="91" r="5" fill="none" stroke="#eafff5" stroke-width=".8"/><circle cx="49" cy="780" r="1.8"/><circle cx="49" cy="780" r="4" fill="none" stroke="#eafff5" stroke-width=".7"/></g>
  
- <g class="flow-gauge"><defs><linearGradient id="flow-gauge-heat" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1fd6b8"/><stop offset=".45" stop-color="#8ff5ff"/><stop offset=".8" stop-color="#ffb347"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient><mask id="flow-gauge-level" maskUnits="userSpaceOnUse" x="0" y="0" width="220" height="880"><path class="flow-gauge-reach" d="M160 812C42 640 42 242 160 70" pathLength="100" fill="none" stroke="#fff" stroke-width="44" stroke-dasharray="0 200"/></mask></defs><path class="flow-gauge-bed" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-track" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-lit" d="M160 812C42 640 42 242 160 70" pathLength="100" mask="url(#flow-gauge-level)"/></g></svg><div class="flow-caption"><span>FLOW</span><strong>COLD</strong><small>${FLOW_ZONES[0].perk}</small></div><span class="flow-announcement" role="status" aria-live="polite"></span>`;
+ <g class="flow-gauge"><defs><linearGradient id="flow-gauge-heat" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1fd6b8"/><stop offset=".45" stop-color="#8ff5ff"/><stop offset=".8" stop-color="#ffb347"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient><mask id="flow-gauge-level" maskUnits="userSpaceOnUse" x="0" y="0" width="220" height="880"><path class="flow-gauge-reach" d="M160 812C42 640 42 242 160 70" pathLength="100" fill="none" stroke="#fff" stroke-width="44" stroke-dasharray="0 200"/></mask></defs><g id="flow-gauge-art"><path class="flow-gauge-bed" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-track" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-lit" d="M160 812C42 640 42 242 160 70" pathLength="100" mask="url(#flow-gauge-level)"/></g></g></svg><div class="flow-caption"><span>FLOW</span><strong>COLD</strong><small>${FLOW_ZONES[0].perk}</small></div><span class="flow-announcement" role="status" aria-live="polite"></span>`;
  document.body.append(root);
  const flights=document.createElement('div');flights.id='flow-point-flights';document.body.append(flights);
  const gaugeReach=root.querySelector('.flow-gauge-reach')!;let gaugeShown='';
@@ -65,12 +74,24 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
  root.setAttribute('role','meter');root.setAttribute('aria-valuemin','0');
  const reduced=reducedMotionQuery;
  const reduceMotion=()=>options.reducedMotion??reduced.matches;
- type Flight={id:number;points:number;energy:number;label?:string;age:number;timing:ReturnType<typeof createFlowTransferTiming>;node?:HTMLElement;melt?:HTMLElement;letters?:{node:HTMLElement;x:number;y:number}[];body?:SVGPathElement;shine?:SVGPathElement;drops?:NodeListOf<SVGPathElement>;x:number;y:number;tx:number;ty:number};
- let time=0,shown=0,revision=-1,ariaShown='',impact=0,impactAge=1,impactStrength=0;
+ type Flight={id:number;points:number;energy:number;label?:string;age:number;fx?:number;fy?:number;timing:ReturnType<typeof createFlowTransferTiming>;node?:HTMLElement;melt?:HTMLElement;letters?:{node:HTMLElement;x:number;y:number}[];body?:SVGPathElement;shine?:SVGPathElement;drops?:NodeListOf<SVGPathElement>;x:number;y:number;tx:number;ty:number};
+ let time=0,shown=0,fillSpeed=0,fillFrom=0,revision=-1,ariaShown='',impact=0,impactAge=1,impactStrength=0;
  const absorption=root.querySelector('.flow-absorption')!;
+ const bar=root.querySelector<SVGPathElement>('.flow-gauge-lit')!,gauge=root.querySelector<SVGSVGElement>('svg.flow-orb')!;let barLength=0;
+ // The fire: the points fly in as a fireball, hammer the meter where they land and leave its cells smoking (flow-fx.ts).
+ const fx=createFlowFx();
+ /** Where on screen (CSS px) the bar stands at `share` (0-1) of its length: its centre, direction, and one cell's size. */
+ function onScreen(share:number):FlowCell{
+  barLength||=bar.getTotalLength();const m=gauge.getScreenCTM();const at=(k:number)=>{const q=bar.getPointAtLength(barLength*Math.max(0,Math.min(1,k)));return m?new DOMPoint(q.x,q.y).matrixTransform(m):new DOMPoint(q.x,q.y);};
+  const c=at(share),n=at(share+.01),scale=m?Math.hypot(m.a,m.b):1;
+  return {x:c.x,y:c.y,angle:Math.atan2(n.y-c.y,n.x-c.x),length:barLength*GAUGE_LIT/100*scale,width:26*scale};
+ }
+ /** The cells (their centres' shares of the bar) from `from` to `to` (HUD units), at least the one at `to`. */
+ function cellsBetween(from:number,to:number){const a=Math.floor(Math.max(0,from)/GAUGE_SEGMENT),b=Math.max(a,Math.floor(Math.max(0,to-.01)/GAUGE_SEGMENT)),out:number[]=[];
+  for(let k=Math.max(0,a);k<=b&&k<27;k++)out.push((k*GAUGE_SEGMENT+GAUGE_LIT/2)/100);return out;}
  const impactEffects=root.querySelector('.flow-impact-effects')!,impactFlash=root.querySelector('.flow-impact-flash')!;
  const shockRing=root.querySelector('.flow-shock-ring')!,shockEcho=root.querySelector('.flow-shock-echo')!,impactSparks=root.querySelector('.flow-impact-sparks')!;
- function resetImpact(){impact=0;impactAge=1;impactStrength=0;root.style.transform='';root.style.setProperty('--flow-hit-flash','0');impactEffects.setAttribute('opacity','0');}
+ function resetImpact(){impact=0;impactAge=1;impactStrength=0;fillSpeed=0;root.style.setProperty('--flow-hit-flash','0');impactEffects.setAttribute('opacity','0');fx.clear();}
 
  const fullCue=createFlowFullCue(),drain=createFlowDrainTiming();
  let drainFrom=0,drainTo=0;
@@ -107,7 +128,11 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
    for(let i=queue.length-1;i>=0;i--){
     const f=queue[i],event=f.timing.update(step);f.age=f.timing.age;
     if(event.cue)options.onCue?.(f.points);
-    if(event.absorb){options.onAbsorb?.(f.points);impactStrength=Math.min(1,.32+.68*Math.sqrt(f.energy/FULL_FLIGHT));impactAge=0;f.node?.remove();f.melt?.remove();}
+    if(event.absorb){options.onAbsorb?.(f.points);impactStrength=Math.min(1,.32+.68*Math.sqrt(f.energy/FULL_FLIGHT));impactAge=0;fillFrom=shown;f.node?.remove();f.melt?.remove();
+     // The points hammer the meter: explosions run along the cells they fill, which are left sizzling.
+     if(!reduceMotion()){const shares=cellsBetween(shown,Math.min(flow.capacity,shown+f.points)),n=Math.min(FLOW_FX_HITS.most,1+Math.floor(f.points/FLOW_FX_HITS.per));
+      const hits=Array.from({length:n},(_,k)=>onScreen(shares[Math.round((shares.length-1)*(n===1?1:k/(n-1)))]));
+      fx.hammer(hits,impactStrength);fx.heat(shares.map(onScreen));}}
     if(f.timing.done){queue.splice(i,1);continue;}
     if(f.timing.absorbed)continue;
     if(f.age>=SCORE_READ&&!f.node){
@@ -151,6 +176,7 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
       <path class="flow-globule-shine" fill="none" stroke="#fffef0" stroke-width="3" stroke-linecap="round"/>
       ${Array.from({length:5},()=>`<path class="flow-globule-drop" fill="none" stroke="#a8fff0" stroke-linecap="round"/>`).join('')}
       </svg>`;
+     n.style.visibility='hidden'; // (the fireball flies in its place: flow-fx.ts)
      flights.append(n);f.node=n;f.body=n.querySelector<SVGPathElement>('.flow-globule-body')!;f.shine=n.querySelector<SVGPathElement>('.flow-globule-shine')!;f.drops=n.querySelectorAll('.flow-globule-drop');
     }
     if(f.node){
@@ -159,13 +185,23 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
      const p=Math.max(0,Math.min(1,(meltAge-flightStart)/flightTime));
      // Immediate forward motion, accelerating into the gauge without a pause
      // between melting and flight. A shallow curl straightens on absorption.
-     const pull=p*(.55+.45*p),dx=f.tx-f.x,dy=f.ty-f.y;
+     // Homing on the head of the fill, where these points will land.
+     if(!shortFlight){const aim=onScreen(Math.min(1,(shown+f.points*.5)/flow.capacity));f.tx=aim.x;f.ty=aim.y;}
+     // The fireball's flight (FLOW_FLIGHT): out of sight and fast across the middle of the screen.
+     const flight=shortFlight?{pull:p*(.55+.45*p),rate:.55+.9*p}:flowFlightPull(p);
+     const pull=flight.pull,dx=f.tx-f.x,dy=f.ty-f.y;
      const distance=Math.max(1,Math.hypot(dx,dy)),nx=-dy/distance,ny=dx/distance;
      const bend=shortFlight?0:Math.min(36,distance*.055)*(f.id%2?1:-1);
      const curl=Math.sin(p*Math.PI)*(1-p)*bend;
      const x=f.x+dx*pull+nx*curl,y=f.y+dy*pull+ny*curl;
      const tangent=(Math.PI*Math.cos(p*Math.PI)*(1-p)-Math.sin(p*Math.PI))*bend;
-     const angle=Math.atan2(dy*(.55+.9*p)+ny*tangent,dx*(.55+.9*p)+nx*tangent)*180/Math.PI;
+     const angle=Math.atan2(dy*flight.rate+ny*tangent,dx*flight.rate+nx*tangent)*180/Math.PI;
+     // A fireball: its white-hot core and trail of flame, sparks and smoke. It forms on the score as the score melts,
+     // leaves in sight, is not drawn across most of the screen, and reappears just before it hits the meter.
+     if(!reduceMotion()&&step>0){const power=Math.min(1,f.energy/FULL_FLIGHT);
+      if(p<=0)fx.fireball(x,y,x,y,power*(.3+.7*Math.min(1,meltAge/Math.max(.01,flightStart))),step);
+      else if(p<1&&flowFlightVisible(p))fx.fireball(x,y,f.fx??x,f.fy??y,power,step);}
+     f.fx=x;f.fy=y;
      f.melt?.style.setProperty('--melt-angle',`${angle}deg`);
      f.melt?.style.setProperty('--melt-pull-x',`${x-f.x}px`);
      f.melt?.style.setProperty('--melt-pull-y',`${y-f.y}px`);
@@ -202,18 +238,20 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
    const draining=drain.active;
    if(drain.update(step,reduceMotion()))options.onSpend?.();
    if(draining){const p=drain.progress;shown=drainTo+(drainFrom-drainTo)*(1-p*p*(3-2*p));}
-   else {shown+=(target-shown)*(1-Math.exp(-step*15));if(Math.abs(shown-target)<.5)shown=target;}
+   else if(reduceMotion()){shown=target;fillSpeed=0;}
+   // The points pour in: the liquid surges up to its new level, overshoots a little and settles (a spring, about
+   // 0.7 s), rather than snapping there (user, Oct 2026: "make the flowmeter animate the hit it takes from the newly
+   // absorbed points filling the meter").
+   else if(step>0){fillSpeed+=(FILL_SPRING.stiffness*(target-shown)-FILL_SPRING.damping*fillSpeed)*step;shown+=fillSpeed*step;
+    if(Math.abs(shown-target)<.05&&Math.abs(fillSpeed)<.5){shown=target;fillSpeed=0;}}
    root.dataset.draining=String(drain.active);
    root.style.setProperty('--flow-drain-progress',String(drain.progress));
    root.style.setProperty('--flow-drain-glow',String(drain.active&&!reduceMotion()?Math.sin(drain.progress*Math.PI):0));
-   // A local HUD hit impulse: snap/compress, overshoot, then a damped recoil.
-   // Keeping this on the frame clock makes pause freeze the entire impact.
+   // The hit, in the gauge: it stays still (user, Oct 2026: "when points hit the flowmeter theyre causing the whole
+   // screen to jolt. please remove that"); the lit bar flares and the new points' segments flash (below). On the frame
+   // clock: pause freezes it.
    const hitTime=impactAge,hit=reduceMotion()?0:impactStrength;
    impact=hit*Math.pow(1-hitTime,2);
-   const recoil=hit*Math.exp(-hitTime*7)*(Math.sin(hitTime*23)-.34*Math.exp(-hitTime*35));
-   const shake=hit*7*Math.sin(hitTime*87)*Math.exp(-hitTime*9);
-   const scale=1+.26*recoil;
-   root.style.transform=hitTime<1&&hit?`translate(${shake}px,${-recoil*10}px) rotate(${shake*.32}deg) scale(${scale},${1+.2*recoil})`:'';
    root.style.setProperty('--flow-hit-flash',String(hit*Math.max(0,1-hitTime/.19)));
    root.dataset.impact=String(hit>0&&hitTime<.85);
    impactEffects.setAttribute('opacity',String(hitTime<.85?hit:0));
@@ -243,12 +281,15 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
    if(perk!==hintShown){hintShown=perk;hint.textContent=perk;}
    const aria=`${zone.label}, ${Math.round(flow.ratio*100)} percent${flow.ready?'. Next air is a Super Air':''}`;
    if(aria!==ariaShown){ariaShown=aria;root.setAttribute('aria-valuemax',String(flow.capacity));root.setAttribute('aria-valuenow',String(Math.round(flow.points)));root.setAttribute('aria-valuetext',aria);}
-   const reach=`${(ratio*100).toFixed(1)} 200`;if(reach!==gaugeShown){gaugeShown=reach;gaugeReach.setAttribute('stroke-dasharray',reach);}
+   // While the points pour in the bar ticks up a whole segment at a time, arcade style (its dashes: 2.9 lit, 0.8 gap).
+   const filling=hit>0&&hitTime<HIT_BURST.tick,level=filling?Math.round(ratio*100/GAUGE_SEGMENT)*GAUGE_SEGMENT:ratio*100;
+   const reach=`${level.toFixed(1)} 200`;if(reach!==gaugeShown){gaugeShown=reach;gaugeReach.setAttribute('stroke-dasharray',reach);}
    const y=820-730*ratio,ripple=reduceMotion()?0:(4+impact*12)*Math.sin(time*(3.2+impact*4));
    const wave=`M49 ${y} Q78 ${y+ripple} 110 ${y} T171 ${y}`;
    fluid.setAttribute('d',wave+' V812 H49Z');foam.setAttribute('d',wave);
    back.setAttribute('d',`M49 ${y+4} Q81 ${y-ripple*2} 110 ${y+3} T171 ${y+4} V812H49Z`);
+   fx.update(step);
   },
-  dispose(){clear();root.remove();flights.remove();document.body.classList.remove('flowmeter-visible');},
+  dispose(){clear();fx.dispose();root.remove();flights.remove();document.body.classList.remove('flowmeter-visible');},
  };
 }

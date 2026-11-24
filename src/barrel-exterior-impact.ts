@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {sharedTexture} from './shared-texture';
 import {followLight} from './effect-light';
 import {barrelDimensions,impactAge,localWaveSettings,peelPosition,sampleTravellingWave,smooth,waveLifecycle,type WaveSettings} from './wave';
 import {windDrift,type WindVector} from './wind';
@@ -74,7 +75,9 @@ export function createExteriorImpact(tint:THREE.IUniform<THREE.Color>){
  geometry.setAttribute('impactState',new THREE.InstancedBufferAttribute(states,4).setUsage(THREE.DynamicDrawUsage));
  const placeholder=new THREE.Texture(),corePlaceholder=new THREE.Texture();let disposed=false;
  const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:true,side:THREE.DoubleSide,
-  uniforms:{tint,atlas:{value:placeholder},ready:{value:0},core:{value:corePlaceholder},coreReady:{value:0}},
+  // (`fade`: drawn at this share, 0 while the lens is inside the tube, main.ts: seen through the clear curtain from in there
+  // the strikes read as cauliflower clumps where the user's Teahupoʻo clip shows only fine mist, Nov 1 2026.)
+  uniforms:{tint,atlas:{value:placeholder},ready:{value:0},core:{value:corePlaceholder},coreReady:{value:0},fade:{value:1}},
   vertexShader:`attribute vec3 impactCentre,impactSize;attribute vec4 impactState;
    varying vec2 vUV;varying vec4 state;varying float eyeFade;
    void main(){vUV=position.xy*.5+.5;state=impactState;
@@ -83,7 +86,7 @@ export function createExteriorImpact(tint:THREE.IUniform<THREE.Color>){
     centre.xy+=mat2(c,-s,s,c)*(position.xy*impactSize.xy*.5);
     gl_Position=projectionMatrix*centre;
    }`,
-  fragmentShader:`uniform sampler2D atlas,core;uniform vec3 tint;uniform float ready,coreReady;
+  fragmentShader:`uniform sampler2D atlas,core;uniform vec3 tint;uniform float ready,coreReady,fade;
    varying vec2 vUV;varying vec4 state;varying float eyeFade;
    void main(){if(ready<.5||state.z<.002)discard;
     vec2 uv=vUV;uv.x=mix(uv.x,1.-uv.x,step(.5,fract(state.y*.173)));
@@ -101,23 +104,18 @@ export function createExteriorImpact(tint:THREE.IUniform<THREE.Color>){
      tex=texture2D(core,vec2(offset+uv.x*crop,uv.y));
     }
     float margin=smoothstep(0.,.04,uv.x)*(1.-smoothstep(.96,1.,uv.x))*smoothstep(0.,.045,uv.y)*(1.-smoothstep(.975,1.,uv.y));
-    float alpha=pow(tex.a,.78)*state.z*eyeFade*margin;if(alpha<.002)discard;
+    float alpha=pow(tex.a,.78)*state.z*eyeFade*margin*fade;if(alpha<.002)discard;
     float luma=dot(tex.rgb,vec3(.25,.6,.15));
     vec3 colour=mix(tex.rgb,vec3(luma),.65)*1.24*mix(vec3(1.),tint,.08);
     gl_FragColor=vec4(colour,alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});followLight(material);material.userData.aFrameX='impactCentre.x'; // A-frame clip by billboard centre
- if(typeof document!=='undefined')new THREE.TextureLoader().load('/textures/barrel-exterior-impact.png',texture=>{
-  if(disposed){texture.dispose();return;}
-  texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
-  material.uniforms.atlas.value=texture;material.uniforms.ready.value=1;
- });
- if(typeof document!=='undefined')new THREE.TextureLoader().load('/textures/barrel-exterior-core.png',texture=>{
-  if(disposed){texture.dispose();return;}
-  texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
-  material.uniforms.core.value=texture;material.uniforms.coreReady.value=1;
- });
+ // (Shared with the other impact: one copy of each sheet, shared-texture.ts.)
+ const sheet=(t:THREE.Texture)=>{t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;};
+ const sheets=typeof document==='undefined'?[]:[
+  sharedTexture('/textures/barrel-exterior-impact.png',sheet,texture=>{material.uniforms.atlas.value=texture;material.uniforms.ready.value=1;}),
+  sharedTexture('/textures/barrel-exterior-core.png',sheet,texture=>{material.uniforms.core.value=texture;material.uniforms.coreReady.value=1;})];
  const mesh=new THREE.Mesh(geometry,material);mesh.name='Exterior lip impact · wet mass';mesh.frustumCulled=false;
  const births:({cycle:number;origin:ReturnType<typeof exteriorImpactBirth>}|undefined)[]=new Array(EXTERIOR_BURSTS);
  let settingsKey='';
@@ -136,5 +134,5 @@ export function createExteriorImpact(tint:THREE.IUniform<THREE.Color>){
    }
   }
   geometry.attributes.impactCentre.needsUpdate=true;geometry.attributes.impactSize.needsUpdate=true;geometry.attributes.impactState.needsUpdate=true;
- },dispose(){disposed=true;placeholder.dispose();corePlaceholder.dispose();if(material.uniforms.core.value!==corePlaceholder)material.uniforms.core.value.dispose();if(material.uniforms.atlas.value!==placeholder)material.uniforms.atlas.value.dispose();geometry.dispose();material.dispose();mesh.removeFromParent();}};
+ },dispose(){disposed=true;placeholder.dispose();corePlaceholder.dispose();for(const s of sheets)s.release();geometry.dispose();material.dispose();mesh.removeFromParent();}};
 }

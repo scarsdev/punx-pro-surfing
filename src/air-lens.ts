@@ -82,6 +82,9 @@ export function createAirLens(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Pe
   set enabled(value:boolean){enabled=value;},
   get enabled(){return enabled;},
   get strength(){return strength;},
+  /** Drop the focus pull at once (the pause menu's Depth Of Field switched off): a paused game doesn't ease, so a
+   * big air's blur held under the menu stayed through Fly Around. */
+  rest(){strength=0;applied=0;},
   get depthTexture(){return enabled&&applied>0?color.depthTexture??undefined:undefined;},
   render(dt:number,height:number,phase:string,focusPoint:T.Vector3,eligible:boolean,haze=0,time=0,steady=0){
    strength=eligible?advanceAirLens(strength,airLensTarget(height,phase),dt):0;

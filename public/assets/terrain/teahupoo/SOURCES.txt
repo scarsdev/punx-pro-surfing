@@ -1,0 +1,12 @@
+Teahupo'o terrain and sea bed (tools/terrain/build_coast.py, build_reef.py, build_flutes.py, build_osm.py)
+
+height.png  Copernicus DEM GLO-30 (1 arc-second). (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space
+            GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
+            Free to use, reproduce and distribute with this attribution (Copernicus DEM licence).
+reef.png    Contains modified Copernicus Sentinel data 2025 (Sentinel-2 L2A scenes S2B_5KRA_20250720,
+            S2C_5KRA_20250814, S2B_5KRA_20250531; AWS Open Data, Element84 earth-search), processed into
+            depth (blue/green log ratio) and bottom cover. Copernicus Sentinel data terms: free and open.
+osm.json    Map data (c) OpenStreetMap contributors, ODbL (see ../OSM-LICENSE.txt). The mapped coastline,
+            beaches and water in height.png too. The footbridge is OSM way 1282955126.
+flutes.png  Derived from height.png (napali eroFlutes, MIT; THIRD_PARTY_NOTICES/napali.md).
+Positions of the reef's rim and corner were checked against Esri World Imagery (reference only, nothing copied).

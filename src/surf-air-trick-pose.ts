@@ -7,8 +7,8 @@ import type {AirTrickState,AirTrickId} from './surf-air-tricks';
 /** A special's pose, or 'air-reverse': the body through a plain spin (L1 / R1) once it is well round. */
 export type AirTrickPoseId=AirTrickId|'air-reverse';
 /** How far into the spinning body (0-1) a plain spun air is: from 20 to 100 degrees round (grabbed soon off the lip). It is a tucked indy with
- * the front arm up and out (surf-v4-air-grab 'air-reverse'; the user's references, Oct 2026: John John Florence's
- * frontside and Filipe Toledo's backside air reverses, and Dane Reynolds': "he needs to grab rail or it looks like a
+ * the front arm up and out (surf-v4-air-grab 'air-reverse'; the user's reference clips, Oct 2026:
+ * three pros' frontside and backside air reverses: "he needs to grab rail or it looks like a
  * mannequin rotating in the air").
  * Linear: the pose eases it once, and the caller smooths it over time (the user: "blend that arm so its not so
  * sudden"). */
@@ -45,6 +45,9 @@ export function airTrickPoseAmount(trick:(Pick<AirTrickState,'id'|'rotation'|'we
  * Clear restores bones AND zeroes outputs on landing, reset, model switch or
  * disposal. Repeated update calls restore their own edits and cannot accumulate.
  */
+/** Where the Christ air's front hand holds the board, along it: near the tail, the board hanging nose down beside his
+ * legs (held by its middle the fins stood half a board over his head: QA, Oct 2026). */
+export const CHRIST_GRIP_X=-.5;
 export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,board:T.Object3D){
  const {root,model,rests}=rig,grab=createV4AirGrab(rig,board);
  const bones=[...rests.values()].map(r=>r.bone);
@@ -137,10 +140,10 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
     const side=V().crossVectors(forward,down).normalize(),front=V().crossVectors(side,forward).normalize();
     hips.setFromRotationMatrix(new T.Matrix4().makeBasis(side,forward,front));chest.copy(hips);
    }else if(id==='alley-oop'){
-    // The user's reference (John John Florence's alley-oop): no grab; compact, knees tucked up under him, the
+    // The user's reference (a pro's alley-oop clip): no grab; compact, knees tucked up under him, the
     // shoulders leading the backside spin, the arms out wide for balance.
-    move(hip,oldHip.clone().lerp(centre.clone().add(V(-.02,.5,-.03)),weight));
-    hips.setFromEuler(new T.Euler(.24,-.18,.02,'YXZ'));chest.setFromEuler(new T.Euler(.36,-.52,-.04,'YXZ'));
+    move(hip,oldHip.clone().lerp(centre.clone().add(V(-.02,.34,-.06)),weight));
+    hips.setFromEuler(new T.Euler(.5,-.18,.02,'YXZ'));chest.setFromEuler(new T.Euler(.45,-.52,-.04,'YXZ'));
    }else if(id==='christ'){
     const leg=chains.find(c=>c.a.name==='thigh_l')!,length=leg.lengths[0]+leg.lengths[1];
     move(hip,oldHip.clone().lerp(centre.clone().add(V(0,.30+length*.96,.015)),weight));
@@ -169,7 +172,8 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
    }
    const targets=feet.map(f=>{
     const target=f.position.clone();
-    if(['shoveit','varial','varial-sexchange','kickflip-indy'].includes(id))target.y+=.27*weight;
+    // (A board-flip air's feet tucked up and drawn together over the turning board, not a wide straight A-frame.)
+    if(['shoveit','varial','varial-sexchange','kickflip-indy'].includes(id)){target.y+=.45*weight;target.lerp(feet[0].position.clone().add(feet[1].position).multiplyScalar(.5),.38*weight);}
     if(id==='superman'){
      const c=chains.find(c=>c.a.name===`thigh_${f.side}`)!,reach=(c.lengths[0]+c.lengths[1])*.96;
      const aft=board.localToWorld(V(-1,.06,f.side==='l'?-.07:.07)).applyMatrix4(inverse).sub(board.localToWorld(V()).applyMatrix4(inverse)).normalize();
@@ -222,9 +226,11 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
     else if(id==='backflip')target=front?point(upper).add(V(.30,.06,-.18)):flipGrip!.wrist.clone();
     // Alley-oop: arms spread wide through the spin; coming round to land, the front arm swings up overhead.
     else if(id==='alley-oop')target=point(upper).add(front?V(.46,.12,-.06).lerp(V(.1,.52,-.04),T.MathUtils.smoothstep(cycle,.6,.92)):V(-.46,.16,.06));
-    else target=point(upper).add(V(front?.40:-.37,front?.08:.18,front?-.12:.12));
+    // (Arms out and down for balance, not up beside the head: QA, Oct 2026.)
+    else target=point(upper).add(V(front?.48:-.46,front?-.08:-.02,front?-.10:.10));
     target=h.position.clone().lerp(target,weight);
-    hinge(upper.name,target,V(front?.55:-.55,-.45,.35),weight);
+    const generic=!['christ','backflip','alley-oop','superman'].includes(id);
+    hinge(upper.name,target,generic?V(front?.3:-.3,-.8,.3):V(front?.55:-.55,-.45,.35),weight);
     const wrist=oldQ.get(lower)!.clone().invert().multiply(oldQ.get(hand)!);
     wrist.slerp(get(lower.name).q.clone().invert().multiply(get(hand.name).q),weight);
     const handQ=qOf(lower).multiply(wrist);
@@ -256,7 +262,7 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
     // Stand the board vertically beside the front hand. Compute translation
     // from the actual solved palm, including root scale, mirror and placement.
     boardRotation.slerp(new T.Quaternion().setFromAxisAngle(V(0,0,1),-Math.PI/2),weight);
-    const x=.10,rail=V(x,boardRocker(x)+.012,-stance*boardWidth((x-BOARD.tail)/BOARD.length));
+    const x=CHRIST_GRIP_X,rail=V(x,boardRocker(x)+.012,-stance*boardWidth((x-BOARD.tail)/BOARD.length));
     const palm=board.worldToLocal(bone('hand_l').getWorldPosition(V()).lerp(bone('middle_01_l').getWorldPosition(V()),.55));
     boardOffset.copy(palm).sub(rail.clone().applyQuaternion(boardRotation)).multiplyScalar(weight);
     metrics.palmError=palm.distanceTo(rail.applyQuaternion(boardRotation).add(boardOffset));

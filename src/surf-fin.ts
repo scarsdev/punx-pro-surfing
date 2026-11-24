@@ -1,8 +1,7 @@
 import * as T from 'three';
 
-// Published JJF Techflex Medium dimensions; outline reconstructed from the
+// A published medium thruster fin's dimensions; outline reconstructed from the
 // manufacturer's side photograph, not a scan or its proprietary CAD model.
-// https://futuresfins.com/products/john-john-florence-techflex-m
 export const THRUSTER_TEMPLATE={height:4.56*.0254,base:4.45*.0254,cant:6.5*Math.PI/180,thickness:.007} as const;
 // Depth, forward edge, trailing edge. X values are multiples of the root chord.
 // The concave trailing edge and swept rounded tip replace the broad delta foil.

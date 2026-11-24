@@ -4,22 +4,24 @@ import {boardFit} from './surf-quiver';
 import {riderHandling} from './rider-upgrades';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
-import {backsideRebound,createTailFlair,isLipBlast,startBacksideReo,startCutbackMove,startCloseoutTurnMove,startFloaterMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
+import {FACE_TRICKS,FACE_TRICK_STEER,startFaceTrick,type FaceTrickId} from './surf-face-trick';
+import {ROUNDHOUSE,backsideRebound,createTailFlair,isLipBlast,tailFlairActive,startBacksideReo,startCutbackMove,startCloseoutTurnMove,startFloaterMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
 import {cutbackEligible,cutbackProjecting} from './surf-cutback';
 import {floaterEligible} from './surf-floater';
 import {CLOSEOUT_TURN,closeoutTurnComing,closeoutTurnEligible} from './surf-closeout-turn';
 import {REO_RAIL,reoLipU} from './surf-backside-reo';
 import {snapReleaseU} from './surf-frontside-snap';
 import {createBarrelLine,stepBarrelLine,stepBarrelTrim,hasBarrelLine} from './surf-barrel-line';
-import {createBlowout,stepBlowout,blowoutEnvelope,BLOWOUT,BLOWOUT_BREAKS,type Blowout} from './surf-blowout';
+import {createBlowout,stepBlowout,blowoutEnvelope,blowoutPush,BLOWOUT_BREAKS,type Blowout} from './surf-blowout';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {faceCarveSupport,faceCarveResistance} from './surf-face-turn';
 import {smooth,sampleTravellingWave,localWaveSettings,resolveSessionWaveSettings,type WaveSettings} from './wave';
 import {startSurf,type SurfMotion} from './surf-motion';
 import {hullAndFins} from './surf-hydrodynamics';
+import {waveArcScale} from './surf-arc-scale';
 import {boostAcceleration} from './surf-boost';
 import {createSurfDrive,stepSurfDrive,type SurfDrive} from './surf-drive';
-import {createBarrelState,barrelBrake,stepBarrel,stepBarrelStall,barrelExitAcceleration,barrelPumpAcceleration,barrelTurbulenceAcceleration,foamballAcceleration,checkBarrelLipCollision,type BarrelState,type BarrelControl} from './surf-barrel';
+import {BARREL_ROCKET,createBarrelState,barrelBrake,stepBarrel,stepBarrelStall,barrelExitAcceleration,barrelPumpAcceleration,barrelTurbulenceAcceleration,foamballAcceleration,checkBarrelLipCollision,type BarrelState,type BarrelControl} from './surf-barrel';
 import {createAerialState,stepAerial,tryAerialLaunch,type AerialState,type AerialControl} from './surf-aerial';
 import {createLipCarveState,resetLipCarve,stepLipCarve,type LipCarveState} from './surf-lip-carve';
 import {stepSuperWedge,type SuperWedgeState} from './super-wedge';
@@ -38,7 +40,7 @@ export interface DynamicRide extends SurfMotion {
  barrelLine:ReturnType<typeof createBarrelLine>;
  model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
  rearLoad:number;gripUsage:number;slipTime:number;phase:number;power:number;grab:number;pigdog:boolean;
- recovery:'face'|'lip'|'flats';stallTime:number;/** Waimea's Super Wedge speed pad, once hit (super-wedge.ts). */superWedge?:SuperWedgeState;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face, and Circle held, for how far it goes; seconds left on a second Circle press made soon after the first (a double tap: the speed carve). */triangle?:boolean;square?:boolean;/** Seconds Square has been held down (0 while up), and how long the last hold lasted: the frontside re-entry's gauge counts from the press (user, Oct 2026: it showed too late for a short-held move). */squareHeld?:number;squareLastHold?:number;/** A frontside rider climbing at the lip with Square pressed, the re-entry about to go: its gauge shows already. */reentryArmed?:boolean;squareBuffer?:number;/** Seconds a Square press has been held good waiting for a section coming to close out on him (CLOSEOUT_TURN.lead). */closeoutWait?:number;circleBuffer?:number;circle?:boolean;circleDouble?:number;/** The Circle press now pending was held good waiting for a climb to top out (a second press then is a double tap; after a refused press it is just a press). */circleWaited?:boolean;/** An air reverse sliding round on the water after a tail-first landing (surf-aerial, AIR_REVERSE): the way it spun and how long it has been sliding. */spinOut?:{dir:number;time:number};/** The stance the rider has switched to in the tube (R3 / N, main.ts): a frontside compressed crouch, or a backside no-hands pigdog (semi-crouched, hands in, off the rail). */tubeStance?:'crouch'|'noHands';/** Floater (surf-floater.ts): 0-1 how well this surfer on this board rides the lip (floaterSkill, set by the game); drive held (0-1, the barrel drive input) pumping along it. */floaterSkill?:number;floaterDrive?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
+ recovery:'face'|'lip'|'flats';stallTime:number;/** Waimea's Super Wedge speed pad, once hit (super-wedge.ts). */superWedge?:SuperWedgeState;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** A backside rider has carved round to pointing back at the curl (a roundhouse, ROUNDHOUSE): until they head down the line again, their lip hit is the frontside rebound (backsideRebound, surf-tail-flair.ts). */roundhouse?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face, and Circle held, for how far it goes; seconds left on a second Circle press made soon after the first (a double tap: the speed carve). */triangle?:boolean;square?:boolean;/** Seconds Square has been held down (0 while up), and how long the last hold lasted: the frontside re-entry's gauge counts from the press (user, Oct 2026: it showed too late for a short-held move). */squareHeld?:number;squareLastHold?:number;/** A frontside rider climbing at the lip with Square pressed, the re-entry about to go: its gauge shows already. */reentryArmed?:boolean;squareBuffer?:number;/** Seconds a Square press has been held good waiting for a section coming to close out on him (CLOSEOUT_TURN.lead). */closeoutWait?:number;circleBuffer?:number;circle?:boolean;circleDouble?:number;/** The Circle press now pending was held good waiting for a climb to top out (a second press then is a double tap; after a refused press it is just a press). */circleWaited?:boolean;/** An air reverse sliding round on the water after a tail-first landing (surf-aerial, AIR_REVERSE): the way it spun and how long it has been sliding. */spinOut?:{dir:number;time:number};/** The stance the rider has switched to in the tube (R3 / N, main.ts): a frontside compressed crouch, or a backside no-hands pigdog (semi-crouched, hands in, off the rail). */tubeStance?:'crouch'|'noHands';/** A face trick asked for this step (○ + △ chord + direction, ?motion=ksps; surf-face-trick.ts). */faceTrickRequest?:FaceTrickId|null;/** Floater (surf-floater.ts): 0-1 how well this surfer on this board rides the lip (floaterSkill, set by the game); drive held (0-1, the barrel drive input) pumping along it. */floaterSkill?:number;floaterDrive?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
 }
 export const isDynamic=(m:SurfMotion):m is DynamicRide=>'model' in m&&m.model==='dynamic';
 export function startDynamicRide(time:number,s:WaveSettings):DynamicRide{
@@ -124,12 +126,16 @@ export function landingSnap(m:{aerial:{phase:string}},dt:number){
  * the face (u), pointed up it at least this much (velocity across / speed, about 30 deg), and so from the press low on
  * the climb, not only in the last moment before the hit (user, Oct 2026: "the re-entry gauge rarely shows even if i hold
  * square"). A press held already (through a power carve) starts the gauge's hold fresh, at most `grace` s in. */
+/** The Super Stall's brake on top of the full tube stall (1/s). */
+export const SUPER_STALL_BRAKE=1.4;
 export const REENTRY_ARM={u:.12,climb:.5,grace:.1} as const;
 export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,s:WaveSettings,crouch=0,foreAft=0,power=0,grab=0,boost=0,aerial?:AerialControl,barrelControl?:BarrelControl,lipExtension=false,flairControl?:TailFlairControl,flow?:{turn:number;pumpAcceleration:number;tuck:number}){
  if(m.reason||dt<=0)return;
  // Square's hold, from the press (the frontside re-entry's gauge counts it, surf-frontside-snap.ts).
  if(m.square)m.squareHeld=(m.squareHeld??0)+dt;else{if((m.squareHeld??0)>0)m.squareLastHold=m.squareHeld;m.squareHeld=0;}
  const reentryWasArmed=!!m.reentryArmed;m.reentryArmed=false;
+ // Carved round to the curl backside (a roundhouse) the rider faces the wave until they head down the line again.
+ if(!m.backside||Math.cos(m.heading)>ROUNDHOUSE.clear)m.roundhouse=false;else if(Math.cos(m.heading)<-ROUNDHOUSE.round)m.roundhouse=true;
  m.floaterDrive=Math.max(0,Math.min(1,barrelControl?.drive??0));
  // The board in this swell: the gun sized to it; a board ridden in waves over its range short of drive, one too big for
  // them stiff to turn (surf-quiver.ts boardFit). (Not on the hidden giant surface: it has its own board speed scale.)
@@ -138,13 +144,18 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
  const blasting=isLipBlast(m.tailFlair.mode)&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
  if(!blasting&&(m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
+ if(m.faceTrickRequest)startFaceTrick(m,m.faceTrickRequest,time,s);
+ // (A face trick keeps the board's ordinary physics, with the steering damped while the pose is held.)
+ if(m.tailFlair.mode==='face'&&tailFlairActive(m.tailFlair))rail*=FACE_TRICK_STEER;
  if(stepTailFlair(m,rail,dt,time,s,flairControl))return;
  armCutbackRedirect(m);
  const local=localWaveSettings(s,m.x);
  const grounded=m.aerial.phase==='grounded';
  if(!grounded){m.barrelLine.strength=0;m.barrelLine.u=null;resetLipCarve(m.lipCarve);}
  const pigdog=grounded&&m.pigdog&&grab>.01&&!m.aerial.groundGrabBlocked;
- stepBarrelStall(m.barrel,barrelControl?.stall??0,dt,grounded);
+ // The Super Stall (□ + △ in the tube, held): the tube stall at full, and a harder brake below.
+ const superStall=m.tailFlair.mode==='face'&&tailFlairActive(m.tailFlair)&&!!m.tailFlair.faceTrick&&!!FACE_TRICKS[m.tailFlair.faceTrick].stall;
+ stepBarrelStall(m.barrel,superStall?1:barrelControl?.stall??0,dt,grounded);
  m.barrel.drive=grounded&&m.barrel.inside?damp(m.barrel.drive,clamp(barrelControl?.drive??0,0,1),dt,.10):0;
  m.barrel.dragRequest=damp(m.barrel.dragRequest,pigdog?clamp(grab,0,1)*(1-m.barrel.drive):grounded&&!grab?clamp(barrelControl?.armDrag??0,0,1):0,dt,.12);
  m.barrel.curtainRequest=damp(m.barrel.curtainRequest,grounded&&!grab?clamp(barrelControl?.curtainDrag??0,0,1):0,dt,.12);
@@ -180,6 +191,11 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  m.pressure=damp(m.pressure,requestedRail,dt,railSwitch?.025:power>.35?.045:.025);
  m.power=Math.min(support,damp(m.power,clamp(power,0,1)*support,dt,.12));
  m.grab=damp(m.grab,clamp(grab,0,1),dt,.12);
+ // Square's face carve (the top-turn rail loaded with Square held) drawn out or tightened for the wave's size
+ // (surf-arc-scale.ts; the player, Nov 11: a tight arc on 1 m at Lowers, drawn out on 5 m at Sunset, the same turn):
+ // the same carve run on a clock this times as slow, its rail rolled on, its turn and its grip all paced by it, so
+ // its line is that much bigger at the same speed. Faded in with Square and the rail, so letting go never kinks it.
+ const faceCarveScale=grounded?1+(waveArcScale(local.height)-1)*smooth(.35,.65,m.power)*clamp(-m.pressure/.25,0,1):1;
  m.compression=damp(m.compression,clamp((aerial?.held&&m.aerial.armed? .50:.25)+Math.abs(m.pressure)*.4+crouch*.6+m.grab*.5+m.barrel.stall*.28,.2,.95),dt,.16);
  // Toe/heel pressure selects the rail; tail pressure is an independent axis.
  m.rearLoad=damp(m.rearLoad,clamp(.5+foreAft*.25+m.power*.25+m.barrel.stall*.375-m.barrel.drive*.12,.25,.8),dt,m.barrel.stall>.01||m.barrel.drive>.01?.10:.18);
@@ -199,7 +215,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // (a short, fading window), rather than a long lazy arc.
  const snap=landingSnap(m,dt);
  // Critically damped loading/release: quick input onset, same settled rail angle.
- const roll=board.rollResponse*(1+snap);
+ const roll=board.rollResponse*(1+snap)/faceCarveScale;
  m.rollRate+=((unloading||switching?576:400)*roll*roll*(targetBank-m.bank)-(unloading||switching?48:40)*roll*m.rollRate)*dt;
  m.bank=clamp(m.bank+m.rollRate*dt,-.72+.34*covered,.72-.34*covered);
  const f=Math.cos(m.heading),h=Math.sin(m.heading);
@@ -224,10 +240,11 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Square carries a visibly committed bank while the water force follows the
  // finite-radius line; sustained pressure may therefore return barrelward.
  const forceBank=power>.35?m.bank*POWER_CARVE_FORCE_BANK:m.bank;
- const forces=hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u);
+ // (On the face carve's own clock: the fins feel the turn rate it has there.)
+ const forces=hullAndFins(vf,vs,m.yawRate*faceCarveScale,forceBank,m.rearLoad,m.power,m.grab,m.u);
  // Moment from spatial hull/fin forces changes yaw through rotational inertia.
  // The old 2.25x commanded-yaw multiplier is no longer used by live steering.
- m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*fit.turn*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap);
+ m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*fit.turn*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap)/(faceCarveScale*faceCarveScale);
  if(m.misalignmentTime>.18){
   let error=headingError;
   // At exactly 180 degrees either direction is equally short; let the selected
@@ -252,10 +269,12 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  }
  // Hand resistance steadies the current line, while deliberate rail input wins.
  if(m.barrel.drag>0){const hold=m.barrel.drag*(1-Math.min(1,Math.abs(rail)));m.yawRate*=Math.exp(-8*hold*dt);m.heading=damp(m.heading,m.course,dt,1/Math.max(.001,hold*5));}
- // Square is the stylized, hard-leaning power carve (Kelly Slater's-style):
+ // Square is the stylized, hard-leaning power carve (classic-surf-game-style):
  // it sweeps round at a strong, readable pace rather than whipping. Only its
  // rate eases; how far round and where it goes stay the rider's.
- if(power>.35&&m.aerial.phase==='grounded'&&Math.abs(m.yawRate)>POWER_CARVE_SWEEP)m.yawRate=Math.sign(m.yawRate)*(POWER_CARVE_SWEEP+(Math.abs(m.yawRate)-POWER_CARVE_SWEEP)*Math.exp(-6*dt));
+ // (Its sweep paced for the wave's size too.)
+ const sweep=POWER_CARVE_SWEEP/faceCarveScale;
+ if(power>.35&&m.aerial.phase==='grounded'&&Math.abs(m.yawRate)>sweep)m.yawRate=Math.sign(m.yawRate)*(sweep+(Math.abs(m.yawRate)-sweep)*Math.exp(-6*dt));
  // Projection: let go of the rail climbing out of a bottom turn and the board
  // finishes turning up into the climb, then the fins hold it on its line near
  // 12 o'clock instead of drifting on round past it toward the lip.
@@ -273,7 +292,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  }
  m.heading+=m.yawRate*dt;
  m.heading=Math.atan2(Math.sin(m.heading),Math.cos(m.heading));
- const side=forces.across*board.rail*(1+.8*snap);
+ const side=forces.across*board.rail*(1+.8*snap)/faceCarveScale;
  const forwardForce=(forces.along*board.rail+.009*(1-board.drag)*vf*Math.abs(vf))*(flow?1-.16*flow.tuck:1);
  // Opt-in arcade thrust, not a speed reset; only while planing in forward contact.
  const thrust=boostAcceleration(vf,boost)*clamp((vf-2)/3,0,1)*clamp((m.u-.10)/.04,0,1)*vf*vf/Math.max(1,vf*vf+vs*vs*4);
@@ -303,13 +322,19 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  m.velocityAcross+=9.81*c.across.y*Math.max((barrelControl?.stall??0)>.01?1:m.barrel.stall,m.barrel.drive,m.barrel.drag)*(1-Math.min(1,Math.abs(rail)))*dt;
  stepBarrelLine(m,dt,time,s,rail,power,aerial?.held??false,alongBefore,acrossBefore,c.along.x,c.across.x,tx,faceScale,
   (barrelControl?.stall??0)>.01||m.barrel.stall>.01||m.barrel.drag>.01,m.barrel.drive>.01||hasBarrelLine(s)&&(barrelControl?.drive??0)>.01);
- // Blowout: the compressed tube blasts spray out, shoving the rider up toward
- // the lip and spitting them forward; the line hold lets go while it blows.
+ // Blowout: the compressed tube blasts spray out and spits the rider forward
+ // out of it; only a hard tail stall (the brake below) holds them deep.
  if(grounded){
   stepBlowout(m.blowout,dt,m.barrel.inside,m.barrel.time,!s.secret&&BLOWOUT_BREAKS.has(s.profile?.id??'')?1:0);
   const blast=blowoutEnvelope(m.blowout);
-  // The blast holds the board on the wall against gravity, then shoves it up.
-  if(blast>0){m.velocityAcross+=(9.81*c.across.y+BLOWOUT.across)*blast*dt;m.velocityAlong+=BLOWOUT.along*blast*dt;}
+  // The blast holds the board level on its line against gravity, not up into the roof.
+  if(blast>0){m.velocityAcross+=9.81*c.across.y*blast*dt;m.velocityAlong+=blowoutPush(blast,m.velocityAlong,local.speed,m.barrel.distance,m.barrel.stall)*dt;}
+  // A Barrel Rocket (surf-barrel.ts BARREL_ROCKET): driven down the line out through the tube, level on his line.
+  if((m.barrel.rocket??0)>0){
+   const want=Math.max(BARREL_ROCKET.floor,local.speed*BARREL_ROCKET.speed);
+   m.velocityAlong+=Math.max(0,Math.min(BARREL_ROCKET.accel*dt,want-m.velocityAlong));
+   if(m.barrel.inside){m.velocityAcross+=9.81*c.across.y*dt;m.velocityAcross*=Math.exp(-5*dt);}
+  }
  }
  if(grounded&&m.barrel.inside){
   m.velocityAlong+=(barrelExitAcceleration(m.velocityAlong,m.barrel.drive,local.speed)*(1+m.barrel.skillLevel*.12)
@@ -339,6 +364,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  }
  const braked=barrelBrake(m.velocityAlong,m.velocityAcross,m.barrel.stall,m.barrel.drag,rail,local.speed,dt);
  m.velocityAlong=braked.along;m.velocityAcross=braked.across;
+ if(superStall){const k=Math.exp(-SUPER_STALL_BRAKE*dt);m.velocityAlong*=k;m.velocityAcross*=k;}
  stepBarrelTrim(m,dt,time,s,rail,alongBefore,c.along.x,c.across.x,tx,faceScale,
   (barrelControl?.stall??0)>.01||m.barrel.stall>.01||m.barrel.drag>.01,m.barrel.drive>.01||boost>.01);
  // Wave work points toward the exit, not toward the rider's current heading.

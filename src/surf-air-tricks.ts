@@ -1,9 +1,18 @@
 import {grabLabel,type AerialGrabId} from './surf-aerial-grabs';
-import {airTrickPace} from './air-trick-pace';
+import {airTrickFeel,airTrickPace} from './air-trick-pace';
+import {EXIT_SAVE} from './exit-save';
 /** Player-driven specials. Super airs permit up to three rotations and linked
  * catches. No special adds lift or automatically completes another move. */
-export type AirTrickId='backflip'|'rodeo'|'christ'|'shoveit'|'superman'|'mctwist'|'madonna'|'kickflip-indy'|'varial'|'miller-flip'|'alley-oop'|'varial-sexchange'|'rocket'|'sean-penn'|'andrecht'|'judo'|'cannonball'|'truckdriver';
-export type AirTrickFamily='square'|'triangle';
+export type AirTrickId='backflip'|'rodeo'|'christ'|'shoveit'|'superman'|'mctwist'|'madonna'|'kickflip-indy'|'varial'|'miller-flip'|'alley-oop'|'varial-sexchange'|'rocket'|'sean-penn'|'andrecht'|'judo'|'cannonball'|'truckdriver'
+ |ChordAirTrickId;
+/** The chord airs (the classic arcade surf airs STAB had no move for, animated by STAB's own key poses in
+ * tools/stab-tricks). Every button + direction was taken (□ flips/spins, △ signatures, ○ grabs), so these
+ * are two-button chords + direction (the user, 12 Oct 2026): ○ + △ first, the adjacent pair that is easiest on a pad,
+ * then ✕ + ○ ("x+circle is the next easiest"; ✕ only launches, so it is free in the air). □ + △ ("harder") and the
+ * opposite pairs are not used. */
+export type ChordAirTrickId='front-flip'|'right-flip'|'left-flip'|'air-walk'|'helicopter'|'sun-child'|'tweaker'|'nacnac'|'cross-air'|'indian'|'monkeyman'|'jc-air'|'heelflip'|'lien'|'nuclear'|'roastbeef'
+ |'pressure-drop'|'fist-pump'|'back-flop'|'tuck-and-roll'|'nose-dive'|'cannonball-exit'|'flapper'|'indy-bail';
+export type AirTrickFamily='square'|'triangle'|'circle-triangle'|'cross-circle'|'square-triangle';
 export type AirCatchMode='auto'|'manual';
 export type AirTrickTiming='sloppy'|'clean'|'perfect';
 export interface AirTrickResult {id:AirTrickId;turns:1|2|3;timing:AirTrickTiming}
@@ -37,19 +46,95 @@ export const AIR_TRICKS={
  // Existing replays and saved sequences retain their original moves.
  rodeo:{name:'Rodeo clown',family:'legacy',direction:'—',key:'9',rate:Math.PI*2/1.04,points:1150},
  shoveit:{name:'360 shove-it',family:'legacy',direction:'—',key:'0',rate:Math.PI*2/.66,points:750},
+ // Two-button chords + direction: one cycle is the whole of the trick's animation (1.06 s at most, STAB's longest,
+ // so every trick fits a basic air). The flips spin the rider like the backflip; the rest leave him upright while the board does the work under
+ // him. Points sit in STAB's range by how big the trick is. Keyboard: E + T or Shift + E, with the arrows.
+ // ○ + △ (the easy chord): the flips and the biggest moves.
+ 'front-flip':{name:'Front Flip',family:'circle-triangle',direction:'↑',key:'—',rate:Math.PI*2/1.0,points:1250},
+ 'right-flip':{name:'Right Flip',family:'circle-triangle',direction:'→',key:'—',rate:Math.PI*2/1.0,points:1250},
+ 'left-flip':{name:'Left Flip',family:'circle-triangle',direction:'←',key:'—',rate:Math.PI*2/1.0,points:1250},
+ 'air-walk':{name:'Air Walk',family:'circle-triangle',direction:'↓',key:'—',rate:Math.PI*2/1.0,points:1250},
+ 'sun-child':{name:'Sun Child',family:'circle-triangle',direction:'↗',key:'—',rate:Math.PI*2/1.06,points:1300},
+ helicopter:{name:'Helicopter',family:'circle-triangle',direction:'↘',key:'—',rate:Math.PI*2/1.0,points:1300},
+ 'cross-air':{name:'Cross Air',family:'circle-triangle',direction:'↙',key:'—',rate:Math.PI*2/1.06,points:1250},
+ 'jc-air':{name:'JC Air',family:'circle-triangle',direction:'↖',key:'—',rate:Math.PI*2/1.0,points:1250},
+ // ✕ + ○.
+ lien:{name:'Lien Air',family:'cross-circle',direction:'↑',key:'—',rate:Math.PI*2/1.0,points:1000},
+ tweaker:{name:'Tweaker Air',family:'cross-circle',direction:'→',key:'—',rate:Math.PI*2/1.0,points:1250},
+ nacnac:{name:'Nac Nac',family:'cross-circle',direction:'←',key:'—',rate:Math.PI*2/1.0,points:1250},
+ roastbeef:{name:'Roastbeef Grab',family:'cross-circle',direction:'↓',key:'—',rate:Math.PI*2/1.0,points:1000},
+ indian:{name:'Indian Air',family:'cross-circle',direction:'↗',key:'—',rate:Math.PI*2/1.0,points:1250},
+ heelflip:{name:'Heelflip',family:'cross-circle',direction:'↘',key:'—',rate:Math.PI*2/1.0,points:800},
+ monkeyman:{name:'Monkeyman',family:'cross-circle',direction:'↙',key:'—',rate:Math.PI*2/1.0,points:1250},
+ nuclear:{name:'Nuclear Grab',family:'cross-circle',direction:'↖',key:'—',rate:Math.PI*2/1.0,points:1000},
+ // □ + △: the exits, ending the ride on purpose: he bails off the board in style and hits the water (no catch; the
+ // pose holds until touchdown, which ends the ride as an exit, banked, not a wipeout).
+ 'pressure-drop':{name:'Pressure Drop',family:'square-triangle',direction:'→',key:'—',rate:Math.PI*2/1.0,points:1100,exit:true},
+ 'fist-pump':{name:'Fist Pump',family:'square-triangle',direction:'←',key:'—',rate:Math.PI*2/1.0,points:1000,exit:true},
+ 'back-flop':{name:'Back Flop',family:'square-triangle',direction:'↓',key:'—',rate:Math.PI*2/1.0,points:1000,exit:true},
+ 'tuck-and-roll':{name:'Tuck & Roll',family:'square-triangle',direction:'↑',key:'—',rate:Math.PI*2/1.0,points:1100,exit:true},
+ 'nose-dive':{name:'Nose Dive',family:'square-triangle',direction:'↗',key:'—',rate:Math.PI*2/1.0,points:900,exit:true},
+ 'cannonball-exit':{name:'Cannonball Exit',family:'square-triangle',direction:'↖',key:'—',rate:Math.PI*2/1.0,points:900,exit:true},
+ flapper:{name:'Flapper',family:'square-triangle',direction:'↘',key:'—',rate:Math.PI*2/1.0,points:900,exit:true},
+ 'indy-bail':{name:'Indy Bail',family:'square-triangle',direction:'↙',key:'—',rate:Math.PI*2/1.0,points:900,exit:true},
 } as const;
+export const isChordAirTrick=(id:AirTrickId|null):id is ChordAirTrickId=>!!id&&(AIR_TRICKS[id].family==='circle-triangle'||AIR_TRICKS[id].family==='cross-circle'||AIR_TRICKS[id].family==='square-triangle');
+/** An exit (□ + △): no catch; touchdown ends the ride on purpose (surf-aerial.ts). */
+export const isExitAir=(id:AirTrickId|null)=>!!id&&'exit' in AIR_TRICKS[id];
+/** The two-button chords are on in the game (?chords=off turns them off, leaving the single-button tricks only). */
+export function chordTricksEnabled(search:string=typeof location!=='undefined'?location.search:''){return new URLSearchParams(search).get('chords')!=='off';}
+/** Which trick family the held face buttons select: a two-button chord (with the chords on) before a single
+ * button. Circle alone is a grab and Cross alone the launch, so neither selects a trick here. */
+export function airTrickChordFamily(square:boolean,circle:boolean,triangle:boolean,cross=false,chords=chordTricksEnabled()):AirTrickFamily|null{
+ if(chords&&circle&&triangle)return 'circle-triangle';
+ if(chords&&cross&&circle)return 'cross-circle';
+ if(chords&&square&&triangle)return 'square-triangle';
+ return triangle?'triangle':square?'square':null;
+}
+/** Chords are never pressed in one instant. A △ pressed a moment before its ○ has already started the signature: within
+ * this long (s) of starting, it gives way to the chord's trick (stepAirTrick), so no button waits and timing-critical
+ * presses (manual catch, last chance) stay exact. */
+export const AIR_CHORD_WINDOW=.12;
+/** The two buttons of a chord must go down within this long (s) of each other: a ✕ still held from a held launch,
+ * then ○ for a grab, stays a grab. */
+export const AIR_CHORD_TOGETHER=.25;
+export function createAirChordGate(together=AIR_CHORD_TOGETHER){
+ const down={square:-1,circle:-1,triangle:-1,cross:-1};let latched:AirTrickFamily|null=null;
+ return (square:boolean,circle:boolean,triangle:boolean,now:number,chords=chordTricksEnabled(),cross=false):AirTrickFamily|null=>{
+  for(const [k,v] of [['square',square],['circle',circle],['triangle',triangle],['cross',cross]] as const){if(!v)down[k]=-1;else if(down[k]<0)down[k]=now;}
+  if(!chords){latched=null;return airTrickChordFamily(square,circle,triangle,false,false);}
+  // A chord, once made, holds until either of its buttons is let go.
+  if(latched==='circle-triangle'&&circle&&triangle||latched==='cross-circle'&&cross&&circle||latched==='square-triangle'&&square&&triangle)return latched;
+  latched=null;
+  const pair=(a:keyof typeof down,b:keyof typeof down)=>down[a]>=0&&down[b]>=0&&Math.abs(down[a]-down[b])<=together;
+  if(chords&&pair('circle','triangle'))return latched='circle-triangle';
+  if(chords&&pair('cross','circle'))return latched='cross-circle';
+  if(chords&&pair('square','triangle'))return latched='square-triangle';
+  const family=airTrickChordFamily(square,circle,triangle,false,false);
+  return family;
+ };
+}
+const keyboardChordGate=createAirChordGate();
+/** Keyboard chords for the chord airs (E = ○, T = △, Shift = ✕, Q = □, with the arrows), or null when not chording. */
+export function keyboardAirChord(keys:ReadonlySet<string>,chords=chordTricksEnabled(),now=typeof performance!=='undefined'?performance.now()/1000:0):AirTrickInput|null{
+ const family=keyboardChordGate(keys.has('KeyQ'),keys.has('KeyE'),keys.has('KeyT'),now,chords,keys.has('ShiftLeft')||keys.has('ShiftRight'));
+ if(family!=='circle-triangle'&&family!=='cross-circle'&&family!=='square-triangle')return null;
+ const x=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft')),y=Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));
+ return selectAirTrick(true,x,y,family);
+}
 export const AIR_DIRECTIONS=[['→',1,0],['↘',1,1],['↓',0,1],['↙',-1,1],['←',-1,0],['↖',-1,-1],['↑',0,-1],['↗',1,-1]] as const;
 export function airTrickBinding(id:AirTrickId){
  const trick=AIR_TRICKS[id],direction=AIR_DIRECTIONS.find(([label])=>label===trick.direction);
  return direction?{family:trick.family,x:direction[1],y:direction[2]}:null;
 }
 export function airTrickKeyboardKeys(id:AirTrickId){
+ if(AIR_TRICKS[id].key==='—')return [];
  const parts=AIR_TRICKS[id].key.split('+');return parts.length>1?['AltLeft',`Digit${parts[1]}`]:[`Digit${parts[0]}`];
 }
 /** The half-turn specials, caught tail first. (The alley-oop is a full backside 360 since Oct 2026, landing forward:
- * the user's reference, John John Florence's alley-oop, View From A Blue Moon.) */
+ * the user's reference clip: an alley-oop.) */
 export const airTrickAllowsTailLanding=(id:AirTrickId|null)=>id==='mctwist'||id==='madonna'||id==='sean-penn'||id==='varial-sexchange';
-/** Air reverse (the user's references, Oct 2026: John John Florence's frontside air reverses, Filipe Toledo's backside
+/** Air reverse (the user's reference clips, Oct 2026: a frontside air reverse and a backside
  * one at the Oi Rio Pro 2018): a plain spin (L1 / R1, no special) still held at touchdown, at least `minSpin` round and
  * coming in sideways to backwards (`minAngle` or more off its line: on a steep face a spin about the vertical rarely
  * brings the nose round past ~90 degrees in the face's own plane) lands as a reverse instead of washing out sideways;
@@ -71,7 +156,10 @@ export interface AirTrickState {
  wasHeld:boolean;rotation:number;releaseRotation:number;heldTime:number;recovery:number;weight:number;message:string;
  timing?:AirTrickTiming;multi?:boolean;completed?:AirTrickResult[];catchTurns?:1|2|3;remainingTime?:number;
  retryUsed?:boolean;lastChance?:boolean;
+ /** The air's last trick (AIR_TRICK_ARC): its turn carried on to just before touchdown. */arc?:boolean;
  retryReset?:{rotation:number;turns:1|2|3;weight:number;duration:number;elapsed:number;releaseValue?:number};
+ /** An exit taken back (saveExitAir): where its turn stood, and how long it has been running back to the board. */
+ exitSave?:{from:number;elapsed:number};
 }
 // Rocket moves both feet to the tail before the nose grip locks in. (Longer at a novice's pace: air-trick-pace.ts.)
 export const airTrickAcquisitionTime=(id:AirTrickId|null,pace=airTrickPace())=>(id==='rocket'?.24:.14)*pace;
@@ -85,7 +173,7 @@ export function selectAirTrick(held:boolean,x:number,y:number,family:AirTrickFam
 export function keyboardAirTrick(keys:ReadonlySet<string>):AirTrickInput {
  const alt=keys.has('AltLeft')||keys.has('AltRight');
  const id=(Object.keys(AIR_TRICKS) as AirTrickId[]).find(id=>{
-  const chord=airTrickKeyboardKeys(id);return (chord.length>1)===alt&&keys.has(chord.at(-1)!);
+  const chord=airTrickKeyboardKeys(id);return chord.length>0&&(chord.length>1)===alt&&keys.has(chord.at(-1)!);
  })??null;
  return {id,held:id!==null,strength:1};
 }
@@ -132,7 +220,39 @@ export function airTrickTimingGrade(t:AirTrickState):AirTrickTiming|null{
 export const airTrickCanCatch=(t:AirTrickState)=>airTrickTimingGrade(t)!==null;
 export const airTrickReady=(t:AirTrickState)=>!t.id||t.phase==='caught';
 export const airTrickLastChance=(t:AirTrickState)=>!!t.lastChance&&(t.phase==='failed'&&!!t.retryReset&&t.retryReset.releaseValue===undefined||t.phase==='retry'||t.phase==='recovering');
+/** A trick started by a △ or □ that has just become a chord gives way to the chord's trick (AIR_CHORD_WINDOW). */
+function chordTakesOver(t:AirTrickState,input:AirTrickInput|undefined){
+ const family=t.id?AIR_TRICKS[t.id].family:null;
+ if(t.phase!=='executing'||!t.id||family!=='triangle'&&family!=='square'||!input?.held||!input.id||!isChordAirTrick(input.id))return;
+ const elapsed=isExtensionAir(t.id)?t.heldTime:t.rotation/airTrickRate(t.id);
+ if(elapsed>AIR_CHORD_WINDOW)return;
+ Object.assign(t,{id:input.id,rotation:0,heldTime:0,weight:0,autoDuration:t.catchMode==='auto'?pacedAirDuration(input.id):t.autoDuration});
+}
+/** An exit taken back in the air (exit-save.ts: its code made in time): the bail runs backwards to the board over
+ * EXIT_SAVE `retract` s, and it's caught, a trick like any other, still to be landed. No other trick starts in what's left of the
+ * air (the code's last press is no trick). False when no exit is running. */
+export function saveExitAir(t:AirTrickState){
+ if(t.phase!=='executing'||!isExitAir(t.id))return false;
+ t.exitSave={from:t.rotation,elapsed:0};t.phase='recovering';t.recovery=0;t.timing='perfect';t.catchTurns=1;t.queuedTrick=undefined;
+ t.message='SAVED · back on the board';return true;
+}
 export function stepAirTrick(t:AirTrickState,input:AirTrickInput|undefined,dt:number,flightTime:number,height:number,mermaidGrace=false,remainingTime=Infinity,canStart=true){
+ if(t.exitSave){
+  t.remainingTime=remainingTime;t.wasHeld=!!input?.held;
+  if(t.phase==='recovering'&&dt>0){
+   // (Quicker if the water is nearer than foreseen: back on the board before it, always.)
+   t.exitSave.elapsed+=dt;const p=clamp(Math.max(t.exitSave.elapsed/EXIT_SAVE.retract,1-(remainingTime-.04)/EXIT_SAVE.retract)),e=p*p*(3-2*p);
+   t.rotation=Math.max(1e-4,t.exitSave.from*(1-e));t.weight=1-e*e;
+   if(p>=1){t.phase='caught';t.weight=0;t.rotation=0;(t.completed??=[]).push({id:t.id!,turns:1,timing:'perfect'});t.message='SAVED · land it';}
+  }
+  return;
+ }
+ chordTakesOver(t,input);
+ // An exit plays through and holds its last pose: there is no catch, touchdown ends the ride (surf-aerial.ts).
+ if(t.phase==='executing'&&isExitAir(t.id)&&dt>0){
+  t.remainingTime=remainingTime;t.heldTime+=dt;t.weight=1;t.rotation=full*Math.min(.999,t.heldTime*airTrickRate(t.id!)/full);
+  t.message='Exit · ride it into the water';return;
+ }
  if(t.catchMode==='auto'){stepAutomaticAirTrick(t,input,dt,flightTime,height,remainingTime,canStart);return;}
  if(!(dt>0)||!Number.isFinite(dt))return;
  t.remainingTime=remainingTime;
@@ -197,9 +317,22 @@ export function stepAirTrick(t:AirTrickState,input:AirTrickInput|undefined,dt:nu
 }
 /** Automatic moves have fixed animation speed. Inputs never add lift or extend flight. */
 export const AUTO_AIR={inputBuffer:.25,chordGrace:.20,catchTime:.10,landingMargin:.08,minFlight:.06,minHeight:.18,rideOutBonus:.10} as const;
+/** The two-button chord airs play STAB clips keyed as one 1.0 s cycle (tools/stab-tricks), so an automatic catch gives
+ * them all of it: squeezed into three quarters of their turn, they played a third fast, the heelflip twice as fast
+ * (user, Oct 2026: "rushing through their animations far too fast"). Their turns are a second for the same reason. */
+export const CHORD_AIR_SECONDS=1.0;
+const CHORD_AIR_FAMILIES:ReadonlySet<string>=new Set<AirTrickFamily>(['circle-triangle','cross-circle','square-triangle']);
 export function automaticAirDuration(id:AirTrickId){
+ if(CHORD_AIR_FAMILIES.has(AIR_TRICKS[id].family))return Math.max(CHORD_AIR_SECONDS,full/AIR_TRICKS[id].rate);
  return isExtensionAir(id)?.42:Math.max(.48,Math.min(.80,full/AIR_TRICKS[id].rate*.75));
 }
+/** An air's last trick is carried through the arc (the user, Nov 1 2026: "we fly up and then we do a back flip and the
+ * surfer floats at the apex finishing the flip and then the surfer thuds down hard - we need the whole move to continue
+ * through the arc"): its turn runs on to finish, caught, `lead` s before touchdown (time to line the board up for the
+ * landing: "a little tricky for new users" when it was caught right at the face), never slower than `stretch` x its own
+ * duration at his pace, never quicker than that pace while the air allows, and quicker if the air comes down sooner
+ * than foreseen. Ask for another trick mid-turn and it goes back to his pace, making room, the ask waiting for it. */
+export const AIR_TRICK_ARC={stretch:1.6,lead:.25};
 /** Accept either input order and remember a short tap until the next safe start.
  * Expired ground inputs cannot turn an old power-turn hold into an aerial. */
 export function bufferAirTrick(t:AirTrickState,input:AirTrickInput|undefined,dt:number){
@@ -221,17 +354,26 @@ function stepAutomaticAirTrick(t:AirTrickState,input:AirTrickInput|undefined,dt:
   const risk=t.multi&&(t.completed?.length??0)===SAFE_AIR_SPECIALS;
   if(!risk&&remainingTime<duration+AUTO_AIR.catchTime*pace+AUTO_AIR.landingMargin){t.message='Too low for another trick — land this air';return;}
   const completed=t.completed??[],wasHeld=t.wasHeld,multi=t.multi;
-  Object.assign(t,createAirTrick(wasHeld,'auto'),{completed,multi,id,phase:'executing',remainingTime,autoDuration:duration,timing:undefined,catchTurns:undefined,inputGrace:0,retryReset:undefined,lastChance:false});
+  Object.assign(t,createAirTrick(wasHeld,'auto'),{completed,multi,id,phase:'executing',remainingTime,autoDuration:duration,timing:undefined,catchTurns:undefined,inputGrace:0,retryReset:undefined,lastChance:false,arc:airTrickFeel()&&!isExtensionAir(id)?true:undefined});
  }
  if(t.phase==='executing'&&t.id){
-  const duration=t.autoDuration??pacedAirDuration(t.id);
-  t.heldTime+=dt;t.weight=clamp(t.heldTime/airTrickAcquisitionTime(t.id));
-  t.rotation=isExtensionAir(t.id)?0:full*clamp(t.heldTime/duration);
+  const pace=airTrickPace(),duration=t.autoDuration??pacedAirDuration(t.id,pace);
+  t.heldTime+=dt;t.weight=clamp(t.heldTime/airTrickAcquisitionTime(t.id,pace));
+  let finished=t.heldTime+1e-9>=duration,overshoot=Math.max(0,t.heldTime-duration);
+  if(isExtensionAir(t.id))t.rotation=0;
+  else if(t.arc!==undefined){
+   // (Carried through the arc, AIR_TRICK_ARC: another trick asked for puts this one back on his pace, the ask kept.)
+   if(t.queuedTrick){t.arc=false;t.queuedTrick.ttl=AUTO_AIR.inputBuffer;}
+   const done=t.rotation/full,left=remainingTime-AUTO_AIR.catchTime*pace-AUTO_AIR.landingMargin;
+   const spread=Math.min(1/duration,Math.max(1/(duration*AIR_TRICK_ARC.stretch),(1-done)/Math.max(left-AIR_TRICK_ARC.lead,dt)));
+   const rate=t.arc?Math.max(spread,(1-done)/Math.max(left,dt)):1/duration;
+   t.rotation=full*Math.min(1,done+rate*dt);finished=t.rotation>=full-1e-9;overshoot=0;
+  }else t.rotation=full*clamp(t.heldTime/duration);
   // Signature holds add style time, but open automatically before the landing.
   const extend=isExtensionAir(t.id)&&input?.held&&input.id===t.id&&!t.queuedTrick&&t.heldTime<1.1&&remainingTime>.32;
   t.message=extend?'Hold for style · automatic catch':'Completing trick · automatic catch';
-  if(t.heldTime+1e-9>=duration&&!extend){
-   t.phase='recovering';t.recovery=Math.min(dt,Math.max(0,t.heldTime-duration));t.releaseRotation=t.rotation;t.catchTurns=1;t.timing='clean';
+  if(finished&&!extend){
+   t.phase='recovering';t.recovery=Math.min(dt,overshoot);t.releaseRotation=t.rotation;t.catchTurns=1;t.timing='clean';
   }
  }else if(t.phase==='recovering')t.recovery+=dt;
  if(t.phase==='recovering'){

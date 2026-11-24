@@ -3,7 +3,7 @@ import {effectLight} from './effect-light';
 import {LIP_FAN,type CarveSprayEmit} from './surf-carve-spray';
 import {SPRAY_LANDING,type FaceProfile} from './surf-spray-landing';
 
-/** The see-through curtain a carve throws (Kelly Slater's Pro Surfer style).
+/** The see-through curtain a carve throws (the classic console surf game style).
  * Each step a strip of water leaves the tail rail, root at the rail and tip
  * thrown furthest; it then flies, drags and falls in world space on its own.
  * Neighbouring strips join into one sheet, so the curtain is real thrown

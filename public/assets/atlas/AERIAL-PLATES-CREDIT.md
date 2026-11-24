@@ -13,7 +13,8 @@ not photographs.
 `pipeline-ehukai-clean-v2.jpg`, `sunset-beach-clean-v2.jpg`, `waimea-bay-clean-v2.jpg`,
 `lower-trestles-clean-v2.jpg`, `duranbah-point-danger-clean-v2.jpg`,
 `skeleton-bay-pelican-point-clean-v2.jpg`, `g-land-plengkung-clean-v2.jpg`, `nias-lagundri-clean-v2.jpg`,
-`macaronis-pagai-clean-v2.jpg`, `temae-moorea-clean-v2.jpg`, `beran-island-ailinglaplap-clean-v2.jpg`
+`macaronis-pagai-clean-v2.jpg`, `temae-moorea-clean-v2.jpg`, `beran-island-ailinglaplap-clean-v2.jpg`,
+`angourie-point-clean-v2.jpg` (added 2026-10-22, its greens graded a little deeper after the re-render)
 
 The source images (`*-usgs-v1.jpg`, `*-s2-v1.jpg`) were single real images, cropped and resampled to
 1254 x 1254 with a light contrast/colour lift. They are no longer shipped; their sources follow.
@@ -32,7 +33,8 @@ A U.S. Government work, in the public domain.
 `duranbah-point-danger-s2-v1.jpg` (S2A_56JNP_20230530), `skeleton-bay-pelican-point-s2-v1.jpg`
 (S2B_33KVQ_20260816), `g-land-plengkung-s2-v1.jpg` (S2B_49LHL_20230619), `nias-lagundri-s2-v1.jpg`
 (S2C_47NLA_20250624), `macaronis-pagai-s2-v1.jpg` (S2B_47MPS_20250527), `temae-moorea-s2-v1.jpg`
-(S2B_6KTF_20250531), `beran-island-ailinglaplap-s2-v1.jpg` (S2A_59NKJ_20211230, added 2026-10-08)
+(S2B_6KTF_20250531), `beran-island-ailinglaplap-s2-v1.jpg` (S2A_59NKJ_20211230, added 2026-10-08),
+`angourie-point-s2-v1.jpg` (S2A_56JNN_20260416, added 2026-10-22)
 
 Contains modified Copernicus Sentinel data 2023-2026. Sentinel-2 L2A true colour (TCI, 10 m),
 read from the Sentinel-2 COGs on AWS Open Data (Element 84 Earth Search). Free use, including

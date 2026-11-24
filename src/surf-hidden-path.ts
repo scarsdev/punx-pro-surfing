@@ -1,6 +1,6 @@
-import {reefLipLead} from './reef-draw';
+import {reefThrowLead} from './reef-draw';
 import {Matrix4,Quaternion,Vector3} from 'three';
-import {breakPosition,breakPeelTime,sampleBreak} from './break-profile';
+import {breakPosition,breakPeelTime,crestHug,sampleBreak} from './break-profile';
 import {sampleTravellingWave,peelPosition,waveLifecycle,smooth,type WaveSettings} from './wave';
 import {faceContact} from './surf-contact';
 import {AIR_GRAVITY,createAerialState,wavePointVelocity} from './surf-aerial';
@@ -58,7 +58,8 @@ export function createHiddenPath(options:{enabled?:boolean}={}){
   // stronger board drive and enough down-line runout on the offshore surface.
   const sectionScale=Math.min(1,p.length*.5/(26*boardSpeedScale*HIDDEN_RIDE_SECONDS+100));
   branch={...s,height:HIDDEN_WAVE_HEIGHT,throw:s.throw*1.28,speed:Math.max(s.speed,16*boardSpeedScale*.65),
-   secret:{origin:entry,epoch,offset:hiddenWaveOffset(s.height),seed:p.seed,sectionScale,boardSpeedScale}};
+   // (Behind the main lip where a shore hug has bent it out to sea: Angourie's, break-profile.ts crestHug.)
+   secret:{origin:entry,epoch,offset:hiddenWaveOffset(s.height)+crestHug(p,entry),seed:p.seed,sectionScale,boardSpeedScale}};
   // A late discovery still grows visibly instead of popping into existence.
   formation=0;fade=0;phase='forming';discovered=true;
  }
@@ -78,7 +79,7 @@ export function createHiddenPath(options:{enabled?:boolean}={}){
   const vx=returning?Math.max(8,Math.min(15,m.velocityAlong)):Math.max(a.velocity[0],target.speed);
   // Land clear ahead of where the parent's lip starts to build (a long pitching
   // section at Teahupoʻo and Skeleton Bay, reef-draw.ts REEF_LIP_LEAD).
-  const targetX=returning?peelPosition(waveLifecycle(t+flight,target).peelTime,target)+Math.max(18,reefLipLead(target.profile)+2):a.position[0]+vx*flight;
+  const targetX=returning?peelPosition(waveLifecycle(t+flight,target).peelTime,target)+Math.max(18,reefThrowLead(target.profile)+2):a.position[0]+vx*flight;
   // The higher Cloudbreak receiving face gives the transfer arc enough clearance
   // over the throwing sheet, without bypassing the swept lip collision.
   const targetU=returning?.225:source.profile?.id==='cloudbreak'?.225:.205;

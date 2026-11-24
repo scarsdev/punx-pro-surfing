@@ -1,6 +1,6 @@
 import {SEABED_BOULDER,SEABED_MIXED,SEABED_ROCK} from './seabed-glsl';
 import {INITIAL_BREAKS,isInitialBreak,initialBreakRecord,type InitialBreakId} from './initial-breaks';
-import {snapperMapShore,snapperMapLayout,snapperWorldToMap,snapperMapDistances,snapperMapPark} from './snapper-map';
+import {snapperMapShore,snapperMapLayout,snapperMapLength,snapperWorldToMap,snapperMapDistances,snapperMapPark} from './snapper-map';
 import type {BreakId} from './break-profile';
 
 /** Reference-informed scenery, in the game's down-line/shoreward coordinates.
@@ -49,7 +49,10 @@ export const teahupooPassCenter=(v:number,length:number)=>length+210+68*Math.sin
 export const teahupooPassWidth=(v:number)=>180-142*smooth(290,485,v);
 export const teahupooPassBank=(v:number,length:number)=>teahupooPassCenter(v,length)-teahupooPassWidth(v)*.5;
 export function reefEdgeOffset(id:BreakId,x:number,length:number){
- if(id==='teahupoo')return -16+7*Math.sin(x*.019)+95*smooth(length*.72,length+145,x);
+ // (Teahupoʻo's rim runs straight under the ride to its corner at the pass, as the real reef does (Sentinel-2,
+ // Oct 2026): it turns in past the ride's end, where the real corner is laid (real-coast.ts reefRim). It hooked
+ // in from 72% of the ride before, leaving the end section over deep water, a notch in the real rim.)
+ if(id==='teahupoo')return -16+7*Math.sin(x*.019)+95*smooth(length+30,length+175,x);
  if(id==='desert-point')return -46+13*Math.sin((x+50)*.008)+44*smooth(length*.62,length+50,x)+7*Math.sin(x*.029);
  return -45;
 }
@@ -81,6 +84,9 @@ export const SEABED_SAND:Record<BreakId|'default',readonly [number,number,number
  default:[.5,.45,.34],snapper:[.44,.43,.36],duranbah:[.5,.4,.24],'skeleton-bay':[.26,.19,.12],jbay:[.52,.42,.25],lowers:[.4,.36,.29],
  cloudbreak:[.62,.59,.49],teahupoo:[.6,.57,.47],hts:[.62,.59,.49],'desert-point':[.6,.56,.45],'g-land':[.62,.59,.49],nias:[.6,.57,.47],
  temae:[.64,.61,.52],sunset:[.6,.56,.45],pipeline:[.6,.56,.45],waimea:[.6,.56,.45],macaronis:[.62,.59,.49],beran:[.65,.62,.53],
+ // Angourie: weedy sand between the dark rock of its shelf and Ledge (the user's photos: navy and teal over the rock;
+ // the golden sand of the bay pale under it read as a sandy spit off the tip).
+ angourie:[.18,.17,.14],
 };
 export const seabedSandColor=(id:BreakId|'wave-pool'|undefined)=>id&&id!=='wave-pool'?SEABED_SAND[id]:SEABED_SAND.default;
 export function sampleReef(id:BreakId,x:number,z:number,length=480):ReefSample{
@@ -152,7 +158,7 @@ function sampleNewCoast(id:BreakId,x:number,v:number,length:number,n:number,fine
   const shoreRock=clamp((point+greenmount*.8+kirra*.7)*2)*(1-smooth(4,16,Math.abs(d)));
   const outer=Math.max(0,-d),depth=1.4+.035*outer+20*smooth(70,160,outer);
   let y=mix(-depth,.12+d*.055,smooth(-18,3,d));
-  y=mix(y,2.4+1.2*n+(19*point+10*greenmount+10*kirra)*(length/420),land*vegetation);
+  y=mix(y,2.4+1.2*n+(19*point+10*greenmount+10*kirra)*(snapperMapLength(length)/420),land*vegetation);
   // The traced exposed fingers own this small rocky tip. Keep water in their clefts.
   const tip=(1-smooth(44,64,Math.abs(p.x-1748)))*(1-smooth(300,332,p.y))*smooth(140,175,p.y);
   y=mix(y,-.65,tip);
@@ -228,16 +234,25 @@ function sampleRefinedReef(id:'teahupoo'|'desert-point',x:number,v:number,length
 function sampleInitialCoast(id:InitialBreakId,x:number,v:number,length:number,n:number,fine:number,bank=v):ReefSample{
  const d=INITIAL_BREAKS[id],c=d.coast,shore=coastalShoreOffset(id,x,length),inland=v-shore;
  const land=smooth(-2,8,inland),vegetation=smooth(c.beach,c.beach+30,inland)*c.vegetation;
- const rock=d.substrate==='sand'?0:clamp(.58+.42*n);
+ const cover=d.rockCover??.58,rock=d.substrate==='sand'?0:clamp(cover+(1-cover)*n);
  // Up the line of a reef's end its edge sweeps in toward the beach (~60 m in 50 m up the line, 250 m in 100).
  // (Such a reef's drop-off wanders ~25 m either way along the line and round its end: a coral edge, not a
  // ruled line across the lagoon's light water.)
  const end=d.reefEnd!==undefined?Math.max(0,d.reefEnd+(fbm(bank*.008+3,x*.002+11)-.5)*90-x)**2/40:0,wander=d.reefEnd!==undefined?(fbm(x*.009+31,bank*.004+7)-.5)*70+(reefNoise(x*.05+9,bank*.05)-.5)*12:0;
  const inside=d.shoal?.inside?reefInside(id,x,length):0;
- const offshore=1-smooth(-75,-12,bank-end+wander+inside*(d.shoal?.inside?.out??0));
+ const ledge=d.ledge?1-smooth(20+d.ledge.to*length-25,20+d.ledge.to*length+25,x):0;
+ const offshore=1-smooth(-75+50*ledge,-12,bank-end+wander+inside*(d.shoal?.inside?.out??0));
  const outerDepth=d.bankDepth??(d.substrate==='coral'?24:d.substrate==='sand'?16:30);
  const shoal=d.shoal?reefShoal(id,x,length):0;
- let height=mix(-2.8-.8*n,-mix(d.shoal?.depth??2.8,d.shoal?.inside?.depth??2.8,inside)-.3*n,shoal)-outerDepth*offshore;
+ // (A ledge is a strip of reef along the edge the waves break on, ~20-45 m across, not the whole flat behind it.)
+ const ledgeBand=ledge*(1-smooth(18,45,bank-end+wander));
+ const flat=d.flat??2.8;
+ let height=mix(mix(-flat-.8*n,-mix(d.shoal?.depth??flat,d.shoal?.inside?.depth??flat,inside)-.3*n,shoal),-(d.ledge?.depth??flat)-.25*n,ledgeBand)-outerDepth*offshore;
+ // (Deep water at either end of the ride, d.deep: the reef drops away off it, the shore's own slope left as it is.)
+ if(d.deep){
+  const before=1-smooth(20+d.deep.to*length-25,20+d.deep.to*length+20,x),after=smooth(20+d.deep.from*length-15,20+d.deep.from*length+35,x);
+  height=Math.min(height,mix(height,-d.deep.depth[0]-2*n,before)+mix(0,-d.deep.depth[1]-2*n-height,after)*(1-before));
+ }
  height=mix(height,-.2+inland*.06,smooth(-45,6,inland));
  const dune=2.5+Math.max(0,inland)*.028+Math.sin(x*.009+inland*.018)*1.3;
  const ridge=c.hill*(.35+.65*hill(x,length*.5,length*.65))*(.35+.65*n)*smooth(c.beach+30,c.beach+160,inland);

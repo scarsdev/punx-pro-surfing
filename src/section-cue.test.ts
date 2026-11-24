@@ -92,7 +92,7 @@ test('the automatic camera swings round behind the rider toward the section, kee
 });
 
 test('the follow cameras swing round behind the rider toward the section too',()=>{
- for(const preset of ['follow-close','follow-medium','kelly-follow'] as const)for(const h of [-1,1]){
+ for(const preset of ['follow-close','follow-medium','lip-follow'] as const)for(const h of [-1,1]){
   const plain=new GameCameraRig(),cued=new GameCameraRig(),b=gameInput(surfInput(1,h));
   plain.update(preset,gameInput(surfInput(0,h)),0);cued.update(preset,b,0);
   assert.ok(yaw(cued.position,cued.target,h)<yaw(plain.position,plain.target,h)-.3,`${preset} turned round (${h})`);
@@ -104,8 +104,8 @@ test('the follow cameras swing round behind the rider toward the section too',()
 });
 
 test('every chase camera keeps the rider and the section ahead in frame together as it comes',()=>{
- // Follows, Kelly and Down the line: the follows only nudged their aim before.
- for(const preset of ['follow-close','follow-medium','kelly-follow','line-follow'] as const)for(const h of [-1,1])for(const ahead of [25,40]){
+ // Follows, Lip follow and Down the line: the follows only nudged their aim before.
+ for(const preset of ['follow-close','follow-medium','lip-follow','line-follow'] as const)for(const h of [-1,1])for(const ahead of [25,40]){
   const b=gameInput(surfInput(1,h,ahead)),cued=new GameCameraRig();cued.update(preset,b,0);
   for(const p of [b.rider,b.sectionAt!])assert.ok(framed(project(cued.position,cued.target,cued.fov,b.aspect,p,h)),`${preset} ${ahead} m: rider and section in frame (${h})`);
  }

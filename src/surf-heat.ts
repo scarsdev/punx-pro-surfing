@@ -19,7 +19,7 @@ export interface HeatState {version:2;priority?:HeatPriority;breakId:BreakId;see
  /** Interferences (drop-ins without priority) by entrant (heatInterferenceTotal). */interference?:Record<string,number>}
 export interface HeatStanding extends Entrant {best:HeatWave[];total:number;rank:number}
 export interface HeatSnapshot {judges:JudgeCountry[];remaining:number;complete:boolean;standings:HeatStanding[];bestMove:HeatHighlight|null;bestCombo:HeatHighlight|null}
-export function newSurfHeat(breakId:BreakId,opponents:OpponentCount=1,seed=1,playerSurferId:SurferId='kelly-slater',difficulty:ContestDifficulty='tour'):HeatState{
+export function newSurfHeat(breakId:BreakId,opponents:OpponentCount=1,seed=1,playerSurferId:SurferId='cletus-rawlins',difficulty:ContestDifficulty='tour'):HeatState{
  const player=surferProfile(playerSurferId);
  return {version:2,breakId,seed,opponents,elapsed:0,finished:false,bestMove:null,bestCombo:null,difficulty,entrants:[{id:'player',surferId:player.id,name:player.name,computer:false,waves:[]},...heatRivals(player.id,opponents).map((surfer,i)=>({id:`cpu-${i}`,surferId:surfer.id,name:surfer.name,computer:true,waves:[]}))]};
 }

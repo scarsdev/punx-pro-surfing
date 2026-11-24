@@ -62,11 +62,19 @@ export function stepSurf(m:SurfMotion,rail:number,dt:number,time:number,s:WaveSe
 export function carvingTestRail(age:number){return age<.7?0:age<3.3?.45:age<4.1?0:age<5.8?-.62:age<6.5?0:age<8?.40:0;}
 export function startCarvingTest(time:number,s:WaveSettings){const m=startSurf(time,s);m.heading=m.course=-.3;return m;}
 
-/** Frame-rate-independent advancement. Pausing is implemented by not advancing. */
+/** Frame-rate-independent advancement. Pausing is implemented by not advancing. Each step is SURF_STEP of ride time,
+ * or `size` (no longer) while the play is slowed: see slowedSurfStep. */
 export function createSurfClock(){
  let remainder=0;
- return {reset(){remainder=0;},advance(dt:number,step:()=>void){
+ return {reset(){remainder=0;},advance(dt:number,step:(h:number)=>void,size=SURF_STEP){
+  const h=Math.min(SURF_STEP,Math.max(SURF_STEP/32,size));
   remainder+=Math.max(0,dt);
-  while(remainder+1e-10>=SURF_STEP){step();remainder-=SURF_STEP;}
+  while(remainder+1e-10>=h){step(h);remainder-=h;}
  }};
 }
+/** The step for play slowed to `scale` of real time (a snap's slow motion, its hit-stop, bullet time): SURF_STEP
+ * shortened with it, so the ride still steps about 120 times a real second. At whole steps a half-speed snap got one
+ * step a frame on average at 60 Hz, none on some frames and two on the next, and the rider and the wave (whose clock
+ * follows the ride's) stuttered through every slowed move (user, Oct 2026: "the motion setting is playing up when i do
+ * snaps": the game's MOTION setting is what turns on the snaps' slow motion and hit-stop). */
+export const slowedSurfStep=(scale:number)=>Number.isFinite(scale)&&scale<.999?SURF_STEP*Math.max(1/32,scale):SURF_STEP;

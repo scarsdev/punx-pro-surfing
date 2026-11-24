@@ -5,7 +5,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createHumanoidPopup} from './humanoid-popup';
 import {createV4Animation} from './surf-v4-animation';
-import {createV4FootContact} from './surf-v4-contact';
+import {FRONT_FOOT,createV4FootContact} from './surf-v4-contact';
 import {createV4DrivePose} from './surf-v4-drive-pose';
 import {boardDeck,boardRidingSurface,RIDER_STANCE} from './surf-board';
 import {placeV4Stance} from './surf-v4-stance';
@@ -291,6 +291,33 @@ test('tail flair advances only the front foot six inches and restores the ordina
     assert.ok(Math.abs(ankle.x-expected)<1e-5,`${stanceSign} ${side} stance weight ${weight}: ${ankle.x} vs ${expected}`);
    }
   }
+ }
+ animation.dispose();rig.dispose();
+});
+
+test('he rides with the front foot square across the board, turned in place, and the back foot left alone',async()=>{
+ // (User, Nov 9 2026: "the front foot should be perpendicular to the rail at 90 degrees to the direction of travel",
+ // takeoff and riding both; the clips turn it some 26° to the nose.)
+ const {rig,model,animation}=await fixture(),board=new T.Group();board.rotation.set(.3,.8,-.2);board.add(rig.root);const contact=createV4FootContact(model,board);
+ const at=(n:string)=>board.worldToLocal(model.getObjectByName(n)!.getWorldPosition(new T.Vector3()));
+ const yaw=(s:string)=>{const toe=at('ball_'+s).sub(at('foot_'+s));return Math.atan2(toe.x,Math.abs(toe.z))*180/Math.PI;};
+ for(const stanceSign of [1,-1] as const){
+  rig.root.scale.z=stanceSign;animation.reset();animation.update({dt:.05,age:1,lean:0,compression:.5,power:0,grab:0,u:.2,yawRate:0,stanceSign});
+  placeV4Stance(rig.root,model,animation.clipName,animation.poseTime);
+  contact.update(animation.clipName,0,animation.poseTime,0,0);board.updateMatrixWorld(true);
+  const was={front:yaw('l'),back:yaw('r'),ankle:at('foot_l'),rear:at('foot_r')};
+  assert.ok(was.front>10,`${stanceSign}: the riding front foot is turned to the nose (${was.front.toFixed(1)}°)`);
+  for(const share of [.5,1]){
+   animation.update({dt:.05,age:1.05,lean:0,compression:.5,power:0,grab:0,u:.2,yawRate:0,stanceSign});placeV4Stance(rig.root,model,animation.clipName,animation.poseTime);
+   contact.update(animation.clipName,0,animation.poseTime,0,share);board.updateMatrixWorld(true);
+   assert.ok(Math.abs(yaw('l')-was.front*(1-share))<1.5,`${stanceSign} share ${share}: front foot at ${yaw('l').toFixed(1)}°, not ${(was.front*(1-share)).toFixed(1)}°`);
+   assert.ok(Math.abs(yaw('r')-was.back)<.01&&at('foot_r').distanceTo(was.rear)<1e-4,`${stanceSign}: back foot moved`);
+   assert.ok(Math.abs(at('foot_l').x-was.ankle.x)<1e-4,`${stanceSign}: front ankle left its spot along the board`);
+  }
+  // As he rides (surfer-lab): square, on its spot 2 in nose-ward of the old one ("too far back").
+  contact.update(animation.clipName,0,animation.poseTime,0,FRONT_FOOT.square,FRONT_FOOT.forward);board.updateMatrixWorld(true);
+  assert.ok(Math.abs(yaw('l'))<1.5,`${stanceSign}: riding front foot at ${yaw('l').toFixed(1)}°`);
+  assert.ok(Math.abs(at('foot_l').x-RIDER_STANCE.frontX-FRONT_FOOT.forward)<1e-4&&FRONT_FOOT.forward>.04,`${stanceSign}: front foot not forward`);
  }
  animation.dispose();rig.dispose();
 });

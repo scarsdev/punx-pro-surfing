@@ -12,6 +12,7 @@ export interface PropSpec {
  /** Its length (m) along its nose once turned. */length:number;
  /** Which way its nose points in its own file (glTF's front, +z, unless said). */forward?:Forward;
  /** A further turn (degrees, toward +z) for a model built at an angle. */yaw?:number;
+ /** Its height (m) instead of its length: people, whose longest side is not their nose (a learner on a short board). */height?:number;
  /** Swimming: a beat up and down (dolphins, whales), side to side (sharks), or none (boats, people). */bend?:'vertical'|'lateral'|'none';
 }
 export interface PropModel {parts:readonly {geometry:T.BufferGeometry;material:T.Material}[];
@@ -38,7 +39,7 @@ function bendMaterial(source:T.Material,length:number,vertical:boolean){
 const loader=new GLTFLoader().setPriority('low'),cache=new Map<string,Promise<PropModel|undefined>>();
 /** A model, loaded once per file and spec; undefined if it can't be (the caller keeps its stand-in). */
 export function loadPropModel(url:string,spec:PropSpec):Promise<PropModel|undefined>{
- const key=`${url}|${spec.length}|${spec.forward??'+z'}|${spec.yaw??0}|${spec.bend??'none'}`;
+ const key=`${url}|${spec.length}|${spec.height??''}|${spec.forward??'+z'}|${spec.yaw??0}|${spec.bend??'none'}`;
  let hit=cache.get(key);
  if(!hit){
   hit=loader.loadAsync(url).then(gltf=>{
@@ -49,7 +50,7 @@ export function loadPropModel(url:string,spec:PropSpec):Promise<PropModel|undefi
    root.traverse(o=>{const mesh=o as T.Mesh;if(!mesh.isMesh)return;const g=mesh.geometry.clone();g.applyMatrix4(new T.Matrix4().multiplyMatrices(turn,mesh.matrixWorld));parts.push({geometry:g,material:Array.isArray(mesh.material)?mesh.material[0]:mesh.material});});
    if(!parts.length)return undefined;
    const box=new T.Box3();parts.forEach(p=>{p.geometry.computeBoundingBox();box.union(p.geometry.boundingBox!);});
-   const raw=box.getSize(new T.Vector3()),centre=box.getCenter(new T.Vector3()),scale=spec.length/Math.max(1e-6,raw.x);
+   const raw=box.getSize(new T.Vector3()),centre=box.getCenter(new T.Vector3()),scale=spec.height!==undefined?spec.height/Math.max(1e-6,raw.y):spec.length/Math.max(1e-6,raw.x);
    for(const p of parts){p.geometry.translate(-centre.x,-centre.y,-centre.z);p.geometry.scale(scale,scale,scale);p.geometry.computeBoundingSphere();}
    const size=raw.multiplyScalar(scale),bend=spec.bend??'none';
    return {parts:bend==='none'?parts:parts.map(p=>({geometry:p.geometry,material:bendMaterial(p.material,spec.length,bend==='vertical')})),size,bottom:-size.y/2,top:size.y/2};

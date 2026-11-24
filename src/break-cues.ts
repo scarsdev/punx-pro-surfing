@@ -1,5 +1,5 @@
 import {INITIAL_BREAKS,isInitialBreak} from './initial-breaks';
-import {BREAK_CONFIG,breakPosition,breakRecipe,breakPacingLayout,breakVariant,newBreakSections,clamp,TEAHUPOO_FINISH,type BreakProfile} from './break-profile';
+import {BREAK_CONFIG,breakPosition,breakRecipe,breakPacingLayout,breakVariant,breakWaveQuality,newBreakSections,clamp,TEAHUPOO_FINISH,type BreakProfile} from './break-profile';
 import {pacingOpportunities} from './break-pacing';
 
 export interface BreakOpportunity {readonly kind:'barrel'|'air';readonly progress:number;readonly radius:number;readonly strength:number}
@@ -13,9 +13,16 @@ const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);retur
  * (break variant) has its own. */
 export function breakOpportunities(p:BreakProfile):readonly BreakOpportunity[]{
  const variant=breakVariant(p),hit=opportunities.get(p);if(hit&&hit.variant===variant)return hit.list;
+ // A wave that isn't a good one (wave-quality.ts): one that won't barrel opens no tube; a mushy one's barrels are weak.
+ const quality=breakWaveQuality(p),list=rawOpportunities(p).flatMap(e=>e.kind!=='barrel'||quality==='clean'||quality==='closeout'?[e]:quality==='noBarrel'?[]:[Object.freeze({...e,strength:e.strength*MUSHY_CUE})]);
+ const result=Object.freeze(list);opportunities.set(p,{variant,list:result});return result;
+}
+/** How strongly a mushy wave's barrel cues still draw the fold up (wave.ts cueFormation). */
+export const MUSHY_CUE=.5;
+function rawOpportunities(p:BreakProfile):readonly BreakOpportunity[]{
  const r=breakRecipe(p),shift=Math.sin(r.phase)*.012,pacing=breakPacingLayout(p);
  // Authored pacing (break-pacing.ts): its own cued stretches and scattered barrels.
- if(pacing){const list=Object.freeze(pacingOpportunities(pacing,BREAK_CONFIG[p.id].length).map(e=>Object.freeze(e)));opportunities.set(p,{variant,list});return list;}
+ if(pacing)return pacingOpportunities(pacing,BREAK_CONFIG[p.id].length).map(e=>Object.freeze(e));
  const entries:BreakOpportunity[]=p.id==='cloudbreak'?[
   {kind:'air',progress:.43+shift,radius:8,strength:.8},
   {kind:'barrel',progress:.55+shift,radius:15,strength:1},
@@ -50,7 +57,7 @@ export function breakOpportunities(p:BreakProfile):readonly BreakOpportunity[]{
  }
  if(p.id==='cloudbreak'&&r.takeoffTube)entries.unshift({kind:'barrel',progress:.045,radius:12,strength:.75});
  entries.sort((a,b)=>a.progress-b.progress);
- const result=Object.freeze(entries.map(e=>Object.freeze(e)));opportunities.set(p,{variant,list:result});return result;
+ return entries.map(e=>Object.freeze(e));
 }
 
 export function breakCueAt(p:BreakProfile,x:number):BreakCue|undefined{

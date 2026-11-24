@@ -59,7 +59,9 @@ export function createContestScene(lighting:ReturnType<typeof createLightingUnif
   const map=a.label.material.map!,canvas=map.image as HTMLCanvasElement,ctx=canvas.getContext('2d')!;
   ctx.clearRect(0,0,512,96);ctx.fillStyle='#082e40dd';ctx.fillRect(0,0,512,96);ctx.fillStyle='#65c7ff';ctx.fillRect(0,0,10,96);ctx.font='bold 34px system-ui';ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(name.toUpperCase(),256,59,470);map.needsUpdate=true;
  }
- return {root,focusPoint,get clearance(){return clearance;},get diagnostics(){return actors.map(a=>({ready:a.lab.animationReady,palmError:a.lab.airGrabContactError}));},update(heat:HeatState,active:boolean,worldTime:number,s:WaveSettings,player:{x:number;age:number}|undefined,hand=1,style=3){
+ return {root,focusPoint,get clearance(){return clearance;},
+  /** Where the rivals riding now are (world). */
+  riders(out:T.Vector3[]){for(const a of actors)if(a.carrier.visible&&a.lab.root.visible&&root.visible)out.push(a.lab.root.getWorldPosition(new T.Vector3()));return out;},get diagnostics(){return actors.map(a=>({ready:a.lab.animationReady,palmError:a.lab.airGrabContactError}));},update(heat:HeatState,active:boolean,worldTime:number,s:WaveSettings,player:{x:number;age:number}|undefined,hand=1,style=3){
   root.visible=active&&!!s.profile&&!s.secret;hud.hidden=!root.visible;if(!root.visible)return;dock();
   root.scale.x=hand;
   const key=`${heat.seed}:${heat.breakId}:${s.profile?.length}:${s.profile?.start}:${style}:${s.height}:${s.speed}:${s.steepness}:${s.throw}:${s.hollow}:${s.waveSpeed}:${s.thickness}:${s.incomingSteepness}`;

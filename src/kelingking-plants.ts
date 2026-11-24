@@ -11,7 +11,7 @@ import type {FoliageLook} from './coast-light';
  * Kelingking's plant material does: light through the crown, through the leaf,
  * the sky seen from inside the crown and the sheen of waxy leaves.
  */
-export type GrownSpecies='scaevola'|'palm'|'tree'|'pandanus'|'grass'|'faceScrub';
+export type GrownSpecies='scaevola'|'palm'|'tree'|'pandanus'|'oldPandanus'|'grass'|'faceScrub';
 export interface GrownModel {geometry:THREE.BufferGeometry;height:number;radius:number;foliage:FoliageLook}
 
 /** Grow one variant, normalised to unit height (instances scale it to metres). */

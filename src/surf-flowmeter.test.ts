@@ -37,11 +37,11 @@ test('zones run COLD → WARM → HOT → ON FIRE: each hotter zone pays more po
  f.fillForPractice();assert.equal(f.zone.id,'fire');assert.ok(f.tubeStallUnlocked);assert.ok(f.ready);
 });
 
-test('a perfect major heats it more than a clean one, sloppy airs cool it, and a bottom turn barely moves it',()=>{
+test('a perfect major heats it more than a clean one, sloppy airs cool it, and a bottom turn (a join, not a move) leaves it be',()=>{
  const perfect=createFlowmeter('medium'),clean=createFlowmeter('medium'),join=createFlowmeter('medium');
  const p=gain(perfect,()=>perfect.move(move(1,'re-entry','perfect'))),c=gain(clean,()=>clean.move(move(1,'re-entry','clean')));
  const b=gain(join,()=>join.move(move(1,'bottom-turn','perfect')));
- assert.ok(p>c&&c>0,`perfect ${p} > clean ${c} > 0`);assert.ok(b>0&&b<p/3,`bottom turn ${b}`);
+ assert.ok(p>c&&c>0,`perfect ${p} > clean ${c} > 0`);assert.equal(b,0,`bottom turn ${b}`);
  const f=createFlowmeter('medium');f.fillForPractice();
  const events=f.move(move(2,'air-360','sloppy'));
  assert.ok(events.some(e=>e.kind==='sloppy'&&e.demerit));assert.ok(f.ratio<1);

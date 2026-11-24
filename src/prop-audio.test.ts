@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {PROP_LOOPS,SKI_PITCH,createPropAudio,propLevel,type PropAudioView} from './prop-audio';
+import {PROP_LOOPS,SKI_PITCH,VOICE_HEARD,createPropAudio,propLevel,voiceLevel,type PropAudioView} from './prop-audio';
 import {AUDIO_EVENTS} from './audio-allocations';
 
 function mixer(){
@@ -54,4 +54,12 @@ test("the hurdles are heard as you near them: the kayakers' paddles up over the 
  assert.ok(m.loops.get('prop:kayak')!.gain>m.loops.get('prop:drone')!.gain,'10 m off, the paddles are louder than the drone at 5 m');
  kayak.position.x=90;kayak.updateMatrixWorld();audio.update(view({drone,kayaks:[kayak],dinghies:[dinghy]}));
  assert.equal(m.loops.has('prop:kayak'),false,'out of earshot');assert.equal(m.loops.has('prop:dinghy'),true);
+});
+
+test('a voice on the water is full beside the surfer, quieter the further off, unheard past its range',()=>{
+ assert.equal(voiceLevel(0),1);assert.equal(voiceLevel(VOICE_HEARD.near),1);
+ for(let d=VOICE_HEARD.near;d<VOICE_HEARD.far;d+=5)assert.ok(voiceLevel(d+5)<voiceLevel(d),`quieter at ${d+5} m than ${d} m`);
+ // The safety ski shadowing him (surf-crew.ts): heard, but under half, till it comes in; riding along with him, full.
+ assert.ok(voiceLevel(Math.hypot(12+15*.7,18))<.5&&voiceLevel(Math.hypot(12+15*.7,18))>.3);assert.equal(voiceLevel(Math.hypot(6,7)),1);
+ assert.equal(voiceLevel(VOICE_HEARD.far),0);
 });

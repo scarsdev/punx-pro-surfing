@@ -26,6 +26,8 @@ export const SECTION_CALLS={
  // Sections breaking down the line ahead of the curl, off the seabed's shoals (line-sections.ts).
  backdoorSection:{name:'Backdoor section',what:'a section peaking down the line ahead of the curl (drive to it and pull in under its lip from behind the peak)'},
  fastSection:{name:'Fast section',what:'a fast section throwing ahead of the curl (float it or boost an air to link it)'},
+ // A beach park's kicker (beach-park.ts): the backwash off the wall kicking up the face.
+ ramp:{name:'Backwash ramp',what:'a backwash ramp (the backwash kicks up the face ahead: hit it at speed and launch)'},
 } as const;
 export type SectionCall=keyof typeof SECTION_CALLS;
 export const SECTION_CALL_CATEGORY='Commentator · wave sections';

@@ -7,7 +7,7 @@ import {finishSummary} from './ride-finish';
 import {newSurfHeat,advanceSurfHeat,recordHeatWave,HEAT_SECONDS,sealSurfHeat} from './surf-heat';
 
 function bankTurn(scoring:ReturnType<typeof createSurfScoring>,m:ReturnType<typeof startDynamicRide>){
- m.u=.18;m.bank=.5;m.pressure=.8;m.speed=12;m.heading=m.course=0;m.power=0;
+ m.u=.2;m.bank=.5;m.pressure=.8;m.speed=12;m.heading=m.course=0;m.power=0;
  for(let i=0;i<120;i++){m.age+=1/120;m.heading=m.course+=.012;scoring.step(m,1/120);}
  scoring.endSection();assert(scoring.total>0);assert.equal(scoring.completed.length,1);
 }

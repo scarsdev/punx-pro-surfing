@@ -17,7 +17,7 @@ export function buildTavaruaEvent(kit:FinishVenueKit){
  for(let i=0;i<18;i++){const x=-4.4+i*.49;rod([x,floor+3.45,-3.2],[x+.49,floor+3.7,-3.2],.016,0x81999d);}
  const roof=new T.BufferGeometry();roof.setAttribute('position',new T.Float32BufferAttribute([-4.6,3.70,-7.2,4.6,3.70,-7.2,-4.6,3.75,-3,4.6,3.75,-3,-4.6,4.10,-5.1,4.6,4.10,-5.1],3));roof.setIndex([0,4,1,1,4,5,4,2,5,5,2,3]);roof.computeVertexNormals();part(roof,0xf2e4b4,[0,floor,0]);
  sign('FIJI  INVITATIONAL',8.7,.52,[0,floor+3.44,-3.12],'#073c52','#fff2c8');
- sign('STAB  WORLD TOUR',5.8,.27,[0,floor+2.99,-3.13],'#13a69b','#fff9df');
+ sign('PUNX  PRO TOUR',5.8,.27,[0,floor+2.99,-3.13],'#13a69b','#fff9df');
  // Two flanking media towers leave the breaking line visible between them.
  for(const side of [-1,1]){
   const x=side*9.3,z=-2.5,y=ground(x,z);
@@ -38,7 +38,7 @@ export function buildTavaruaEvent(kit:FinishVenueKit){
   const x=side*(7.7+i*.20),z=1.6+i*2.0,y=ground(x,z);
   for(const dz of [-.80,.80])rod([x,y,z+dz],[x,y+.95,z+dz],.025,0xc6d8d1);
   rod([x,y+.95,z-.82],[x,y+.95,z+.82],.025,0xc6d8d1);
-  const board=sign(i===1?'WORLD TOUR':'STAB',1.7,.52,[x,y+.60,z],'#047c88','#fff1be');board.rotation.y=side*Math.PI/2;
+  const board=sign(i===1?'PRO TOUR':'PUNX',1.7,.52,[x,y+.60,z],'#047c88','#fff1be');board.rotation.y=side*Math.PI/2;
  }
  // Broadcast camera crane, counterweight and suspended camera head.
  const cx=10.5,cz=-1,cy=ground(cx,cz);
@@ -48,7 +48,7 @@ export function buildTavaruaEvent(kit:FinishVenueKit){
  rod(back,tip,.045,0x35505a);rod([back[0],back[1]+.22,back[2]], [tip[0],tip[1]+.22,tip[2]],.045,0x71898d);
  for(let i=0;i<9;i++){const t=i/9,u=(i+1)/9;rod(back.map((v,j)=>v+(tip[j]-v)*t),back.map((v,j)=>v+(tip[j]-v)*u+(j===1?.22:0)),.022,0x84979a);}
  box([.66,.38,.65],back,0x152e39);rod(tip,[tip[0],tip[1]-.50,tip[2]],.039,0x435861);box([.42,.26,.54],[tip[0],tip[1]-.54,tip[2]],0x182d36);
- sign('STAB  LIVE',.34,.15,[tip[0],tip[1]-.52,tip[2]+.28],'#e75c4b','#fff8df');
+ sign('PUNX  LIVE',.34,.15,[tip[0],tip[1]-.52,tip[2]+.28],'#e75c4b','#fff8df');
  // Printed cable mats, equipment cases and a staffed press canopy to the right.
  box([1.0,.035,4.3],[8.9,ground(8.9,3.8)+.02,3.8],0x315458);
  for(let i=0;i<3;i++){const x=10.3+i*.85,z=3.9,y=ground(x,z);box([.75,.58,.54],[x,y+.29,z],0x2f464d);box([.70,.04,.56],[x,y+.49,z],0x9daeb0);box([.19,.07,.03],[x,y+.29,z+.29],0xc4d5d0);}

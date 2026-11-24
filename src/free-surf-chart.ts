@@ -36,5 +36,5 @@ export function spreadChartPoints(points:readonly (readonly [number,number])[],g
 export const DESTINATION_KANA:Record<string,string>={
  cloudbreak:'クラウドブレイク',jbay:'ジェフリーズベイ',snapper:'スナッパーロックス',hts:'エイチティーズ','desert-point':'デザートポイント',teahupoo:'チョープー',
  'skeleton-bay':'スケルトンベイ','g-land':'Gランド',nias:'ニアス',temae:'テマエ',sunset:'サンセットビーチ',pipeline:'パイプライン',waimea:'ワイメアベイ',
- duranbah:'ドゥランバ',lowers:'ロウワーズ',macaronis:'マカロニーズ',beran:'ベラン','wave-pool':'ウェーブプール',
+ duranbah:'ドゥランバ',lowers:'ロウワーズ',macaronis:'マカロニーズ',beran:'ベラン',angourie:'アンゴーリー','wave-pool':'ウェーブプール',
 };

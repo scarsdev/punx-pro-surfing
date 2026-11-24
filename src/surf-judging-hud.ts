@@ -15,11 +15,11 @@ export function createSurfJudgingHud(){
  const write=(el:HTMLElement,value:string)=>{if(el.textContent!==value)el.textContent=value;};
  const pct=(n:number|undefined)=>`${Math.round((n??0)*100)} / 100`;
  let mode:boolean|undefined,elapsed=1;
- return {update(score:SurfScoring,dt:number,options:{visible:boolean;heat:boolean;practice?:boolean;used?:number;limit?:number;best:SessionRecords}){
+ return {update(score:SurfScoring,dt:number,options:{visible:boolean;heat:boolean;practice?:boolean;used?:number;limit?:number;best:SessionRecords;stack?:number}){
   root.hidden=!options.visible;if(!options.visible)return;
   if(mode!==options.heat){mode=options.heat;root.open=mode&&window.innerHeight>900;elapsed=1;}
   elapsed+=Math.max(0,dt);if(elapsed<.15)return;elapsed=0;
-  const judging=judgeSurfWave(score.judged),m=score.active??score.last,c=judging.criteria;
+  const judging=judgeSurfWave(score.judged,options.stack),m=score.active??score.last,c=judging.criteria;
   const graded=m&&!m.lame&&m.status!=='bailed'?gradeManeuver(m):undefined;
   const repeats=graded?judging.moves?.filter(x=>x.maneuver===graded.maneuver).length??0:0;
   write(live,`${judging.score.toFixed(2)} / 10`);
@@ -31,7 +31,7 @@ export function createSurfJudgingHud(){
     repeats>1?`repeat ×${repeats} · adds little`:pct(c?.variety),pct(c?.combination),pct(c?.speedPowerFlow)];
    values.forEach((el,i)=>write(el,text[i]));
   }
-  if(c){const counted=judging.moves?.filter(x=>x.counted).length??0;write(equation,`Best move counts in full · ${counted} move${counted===1?'':'s'} counted · execution ${pct(c.execution)}${judging.errors?` · ${judging.errors} error${judging.errors>1?'s':''}`:''}`);}
+  if(c){const counted=judging.moves?.filter(x=>x.counted).length??0;write(equation,`Best move counts in full · ${counted} move${counted===1?'':'s'} counted · execution ${pct(c.execution)}${judging.errors?` · ${judging.errors} error${judging.errors>1?'s':''}`:''}${judging.stack?` · stacks +${judging.stack.toFixed(2)}`:''}`);}
   write(coach,m?.status==='bailed'?`${m.lame?'Lame: held too long.':'Move lost.'} Errors take marks off and stop a wave reaching 9+.`
    :repeats>1?'Same move again: it adds next to nothing. Show range with a different kind of move.'
    :graded&&graded.execution!=='perfect'?'Not perfect: hit the gauge dead centre, land square and commit at the lip.'

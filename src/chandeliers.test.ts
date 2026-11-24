@@ -11,6 +11,13 @@ const ride=(id:BreakId)=>{
  let t=0;while(waveLifecycle(t,s).breaking<.999)t+=.1;t+=3;
  return {s,t,p:peelPosition(waveLifecycle(t,s).peelTime,s)};
 };
+test('chandeliers are off: no clump hangs in Beran\'s tube and none knocks a rider off (user: "the stalegmites need to go")',()=>{
+ assert.equal(CHANDELIER.enabled,false);
+ const b=ride('beran');
+ for(let dt=0;dt<8;dt+=.25){assert.deepEqual(chandeliersAt(b.t+dt,b.s),[]);assert.equal(chandelierHit(b.t+dt,b.s,sampleTravellingWave(b.p-4,.1,b.t+dt,b.s)),undefined);}
+});
+// The clumps' behaviour stays tested in case they come back; switched on from here on in this file.
+test('(switch chandeliers on for the behaviour tests below)',()=>{CHANDELIER.enabled=true;});
 /** Mean bend between neighbouring samples: a smoothly falling lip has almost none, a torn one a lot. */
 const roughness=(v:number[])=>{let r=0;for(let i=1;i<v.length-1;i++)r+=Math.abs(v[i+1]-2*v[i]+v[i-1]);return r/(v.length-2);};
 

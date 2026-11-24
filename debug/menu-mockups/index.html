@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wave Warriors — Submerged menus</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Michroma&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--cream:#f4eee6}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#03101f;color:var(--cream);font:500 13px "Zen Kaku Gothic New",system-ui,sans-serif}
+#stage{position:fixed;inset:0;overflow:hidden}
+#bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:none}
+body.gl #gl{display:block}
+.grain{position:absolute;inset:-64px;opacity:.12;mix-blend-mode:overlay;background-size:192px 192px;animation:grain .42s steps(1) infinite;pointer-events:none}
+@keyframes grain{0%{transform:translate(0,0)}17%{transform:translate(-37px,21px)}33%{transform:translate(23px,-41px)}50%{transform:translate(-11px,-17px)}67%{transform:translate(41px,33px)}83%{transform:translate(-29px,45px)}}
+
+/* Everything is type. The DOM lays it out (and takes clicks); the WebGL pass draws it into the scene. */
+[data-gl]{display:inline-block;line-height:1;white-space:nowrap;color:var(--c,var(--cream))}
+[data-gl-rect]{display:block;background:var(--c,var(--cream))}
+body.gl [data-gl]{color:transparent}
+body.gl [data-gl-rect]{background:transparent}
+.ui{position:absolute;inset:0}
+.screen{position:absolute;inset:0;opacity:0;transition:opacity .8s ease;pointer-events:none}
+.screen.on{opacity:1;pointer-events:auto}
+
+.logo{font:400 30px Michroma;letter-spacing:.46em;margin-right:-.46em}
+.kana{font:500 11px "Zen Kaku Gothic New";letter-spacing:.7em;margin-right:-.7em;--c:rgba(244,238,230,.8)}
+.meta{font:500 11px "Zen Kaku Gothic New";letter-spacing:.28em;--c:rgba(244,238,230,.72)}
+.num{font:400 10px Michroma;letter-spacing:.2em}
+
+/* corners */
+.tr{position:absolute;right:40px;top:34px;display:flex;gap:34px}
+.bl{position:absolute;left:40px;bottom:32px;display:flex;gap:30px}
+.br{position:absolute;right:40px;bottom:32px}
+
+/* PRESS START */
+.press .stack{position:absolute;left:0;right:0;top:50%;transform:translateY(-58%);display:flex;flex-direction:column;align-items:center}
+.press .logo{font-size:36px}
+.press .kana{margin-top:18px}
+.press .start{margin-top:76px;font:500 12px "Zen Kaku Gothic New";letter-spacing:.62em;margin-right:-.62em;animation:breathe 3.2s ease-in-out infinite}
+.press .startjp{margin-top:14px;font:400 10px "Zen Kaku Gothic New";letter-spacing:.5em;margin-right:-.5em;--c:rgba(244,238,230,.55);animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.35}50%{opacity:1}}
+.press .legal{position:absolute;left:0;right:0;bottom:32px;text-align:center}
+
+/* HOME */
+.home .brand{position:absolute;display:flex;flex-direction:column}
+.home .brand .kana{margin-top:12px}
+.home .list{position:absolute;display:flex;flex-direction:column;gap:30px}
+.item{opacity:.58;transition:opacity .5s ease;cursor:pointer}
+.item.sel{opacity:1}
+.item .row{display:flex;align-items:center;gap:16px}
+.item .row2{display:flex;align-items:center;gap:22px;margin-top:11px}
+.item .t{font:500 14px "Zen Kaku Gothic New";letter-spacing:.5em;margin-right:-.5em}
+.item .jp{font:400 10px "Zen Kaku Gothic New";letter-spacing:.46em;--c:rgba(244,238,230,.78)}
+.item .d{font:400 10px "Zen Kaku Gothic New";letter-spacing:.3em;--c:rgba(244,238,230,.85);opacity:0;transition:opacity .5s ease}
+.item.sel .d{opacity:1}
+.mark{width:0;height:1px;transition:width .5s cubic-bezier(.2,.7,.2,1)}
+.item.sel .mark{width:34px}
+/* left layout */
+#stage[data-layout=left] .home .brand{left:7vw;top:13vh;align-items:flex-start}
+#stage[data-layout=left] .home .brand .logo{font-size:22px}
+#stage[data-layout=left] .home .list{left:7vw;bottom:19vh}
+#stage[data-layout=left] .home .item .row2{padding-left:calc(50px + 16px)}
+#stage[data-layout=left] .home .mark.r{display:none}
+/* centred layout */
+#stage[data-layout=centre] .home .brand{left:0;right:0;top:30vh;align-items:center}
+#stage[data-layout=centre] .home .brand .logo{font-size:30px}
+#stage[data-layout=centre] .home .list{left:0;right:0;top:52vh;align-items:center}
+#stage[data-layout=centre] .home .item .row,#stage[data-layout=centre] .home .item .row2{justify-content:center}
+#stage[data-layout=centre] .home .item .num{display:none}
+
+/* STANDINGS */
+.standings .table{position:absolute;left:50%;top:15vh;transform:translateX(-50%);width:min(660px,80vw)}
+.standings .thead{display:flex;align-items:baseline;gap:18px;margin-bottom:22px}
+.standings .h{font:500 13px "Zen Kaku Gothic New";letter-spacing:.5em}
+.standings .hj{font:400 10px "Zen Kaku Gothic New";letter-spacing:.4em;--c:rgba(244,238,230,.6)}
+.standings .ev{margin-left:auto}
+.standings .rule{height:1px;--c:rgba(244,238,230,.2)}
+.standings .rule.top{--c:rgba(244,238,230,.5)}
+.standings .row{display:grid;grid-template-columns:30px 48px 1fr 60px 90px;align-items:center;height:46px;opacity:.82}
+.standings .row.me{opacity:1}
+.standings .row .mark{width:0}
+.standings .row.me .mark{width:18px}
+.standings .nm{font:500 13px "Zen Kaku Gothic New";letter-spacing:.32em}
+.standings .cc{font:400 10px "Zen Kaku Gothic New";letter-spacing:.3em;--c:rgba(244,238,230,.78)}
+.standings .pt{font:400 12px Michroma;letter-spacing:.08em;justify-self:end}
+.standings .r{font:400 12px Michroma;letter-spacing:.1em}
+.standings .foot{margin-top:26px;display:flex;justify-content:space-between}
+
+/* ---- review toolbar (not part of the design) ---- */
+#tools{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:20;display:flex;gap:6px;align-items:center;padding:7px;background:rgba(8,10,16,.84);border:1px solid rgba(255,255,255,.18);border-radius:10px;font:600 12px system-ui;color:#dfe6ff;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#tools button,#tools select{font:inherit;color:inherit;background:#1b2130;border:1px solid #39425a;border-radius:6px;padding:6px 10px;cursor:pointer}
+#tools button[aria-pressed=true]{background:#e8eefc;color:#0b1020;border-color:#e8eefc}
+#tools .sep{width:1px;height:22px;background:#39425a;margin:0 4px}
+#tools .hint{opacity:.6;font-weight:500;padding:0 4px}
+body.hide-tools #tools{display:none}
+</style>
+</head>
+<body class="gl">
+<div id="stage" data-layout="left">
+ <video id="bg" muted loop playsinline autoplay crossorigin="anonymous"></video>
+ <canvas id="gl"></canvas>
+ <div class="ui">
+  <section class="screen press on" data-name="press">
+   <div class="stack">
+    <span class="logo" data-gl="deep">WAVE WARRIORS</span>
+    <span class="kana" data-gl="deep">ウェーブ・ウォリアーズ</span>
+    <span class="start" data-gl>PRESS START BUTTON</span>
+    <span class="startjp" data-gl>スタートボタンを押してください</span>
+   </div>
+   <div class="legal"><span class="meta" data-gl>© 2026 BREAKWATER</span></div>
+  </section>
+
+  <section class="screen home" data-name="home">
+   <div class="brand">
+    <span class="logo" data-gl="deep">WAVE WARRIORS</span>
+    <span class="kana" data-gl="deep">ウェーブ・ウォリアーズ</span>
+   </div>
+   <nav class="list">
+    <div class="item sel"><div class="row"><i class="mark l" data-gl-rect></i><span class="num" data-gl>01</span><span class="t" data-gl>WORLD TOUR</span><i class="mark r" data-gl-rect></i></div><div class="row2"><span class="jp" data-gl>ワールドツアー</span><span class="d" data-gl>EIGHT SURFERS · THREE LIVES</span></div></div>
+    <div class="item"><div class="row"><i class="mark l" data-gl-rect></i><span class="num" data-gl>02</span><span class="t" data-gl>FREE SURF</span><i class="mark r" data-gl-rect></i></div><div class="row2"><span class="jp" data-gl>フリーサーフ</span><span class="d" data-gl>PICK A BREAK · DRAW YOUR LINE</span></div></div>
+    <div class="item"><div class="row"><i class="mark l" data-gl-rect></i><span class="num" data-gl>03</span><span class="t" data-gl>SETTINGS</span><i class="mark r" data-gl-rect></i></div><div class="row2"><span class="jp" data-gl>設定</span><span class="d" data-gl>SOUND · PICTURE · CONTROLS</span></div></div>
+   </nav>
+  </section>
+
+  <section class="screen standings" data-name="standings">
+   <div class="table">
+    <div class="thead"><span class="h" data-gl>TOUR STANDINGS</span><span class="hj" data-gl>総合順位</span><span class="meta ev" data-gl>EVENT 02 / 06 · JEFFREYS BAY</span></div>
+    <i class="rule top" data-gl-rect></i>
+    <div id="rows"></div>
+    <div class="foot"><span class="meta" data-gl>POINTS AFTER TWO EVENTS</span><span class="meta" data-gl>NEXT · SNAPPER ROCKS</span></div>
+   </div>
+  </section>
+
+  <div class="tr"><span class="meta" data-gl>♪ KANZUKI BEACH STAGE</span><span class="meta" data-gl>SOUND ON</span></div>
+  <div class="bl"><span class="meta" data-gl>×  SELECT</span><span class="meta" data-gl>○  BACK</span></div>
+  <div class="br"><span class="meta" data-gl>ARCADE SURFING · VER 1.00</span></div>
+ </div>
+ <div class="grain"></div>
+</div>
+
+<div id="tools">
+ <button data-screen="press" aria-pressed="true">Press start</button>
+ <button data-screen="home" aria-pressed="false">Home</button>
+ <button data-screen="standings" aria-pressed="false">Standings</button>
+ <span class="sep"></span>
+ <button data-layout="left" aria-pressed="true">Left</button>
+ <button data-layout="centre" aria-pressed="false">Centre</button>
+ <span class="sep"></span>
+ <select id="loop" aria-label="Background loop"></select>
+ <span class="hint">H hides · ↑↓ · Enter · Esc</span>
+</div>
+
+<script type="module">
+const stage=document.getElementById('stage'),video=document.getElementById('bg'),canvas=document.getElementById('gl');
+const params=new URLSearchParams(location.search);
+// Film grain over everything, type included.
+{const c=document.createElement('canvas');c.width=c.height=192;const g=c.getContext('2d'),img=g.createImageData(192,192);let s=0x2f6b1d3;for(let i=0;i<img.data.length;i+=4){s^=s<<13;s^=s>>>17;s^=s<<5;const v=(s>>>0)%256;img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=255;}g.putImageData(img,0,0);document.querySelector('.grain').style.backgroundImage=`url(${c.toDataURL()})`;}
+
+// Standings fixture.
+const rows=[['Gaz Feral','AUS',1000],['Cletus Rawlins','USA',800],['Dazza Muldoon','AUS',640],['Makoa Grimes','HAW',520],['Tico Navalha','BRA',480],['Bluey Finnegan','AUS',360],['Earl Tibbs','USA',240],['Spike Dooley','USA',120]];
+document.getElementById('rows').innerHTML=rows.map(([n,c,p],i)=>`<div class="row${n==='Cletus Rawlins'?' me':''}"><i class="mark" data-gl-rect></i><span class="r" data-gl>${String(i+1).padStart(2,'0')}</span><span class="nm" data-gl>${n.toUpperCase()}</span><span class="cc" data-gl>${c}</span><span class="pt" data-gl data-align="right">${p.toLocaleString()}</span></div><i class="rule" data-gl-rect></i>`).join('');
+
+// Loops: the top-down water ones take the type under their surface.
+const SUBMERGED=new Set(['pool-surface','deep-surface','sand-caustics','teahupoo-reef-top']);
+const loops=['deep-surface','pool-surface','teahupoo-reef-top','sand-caustics','teahupoo-reef','lazy-river','lagoon-falls','grotto-falls','arch-steps','sunset-pool','colonnade','ruins-path','moon-pool','rainbow-river'];
+const DEFAULT_LOOP={press:'deep-surface',home:'teahupoo-reef',standings:'pool-surface'};
+const sel=document.getElementById('loop');
+for(const id of loops){const o=document.createElement('option');o.value=id;o.textContent=id;sel.append(o);}
+let current='';
+const setLoop=id=>{if(id===current)return;current=id;sel.value=id;video.src=`/assets/menu-loops/${id}.mp4`;video.play().catch(()=>{});};
+sel.onchange=()=>setLoop(sel.value);
+const press=(attr,val)=>{for(const b of document.querySelectorAll(`#tools [data-${attr}]`))b.setAttribute('aria-pressed',String(b.dataset[attr]===val));};
+let screen='press';
+const show=(name,loop)=>{screen=name;for(const s of document.querySelectorAll('.screen'))s.classList.toggle('on',s.dataset.name===name);press('screen',name);setLoop(loop??DEFAULT_LOOP[name]);};
+const layout=v=>{stage.dataset.layout=v;press('layout',v);};
+for(const b of document.querySelectorAll('#tools [data-screen]'))b.onclick=()=>show(b.dataset.screen);
+for(const b of document.querySelectorAll('#tools [data-layout]'))b.onclick=()=>layout(b.dataset.layout);
+layout(params.get('layout')==='centre'?'centre':'left');
+show(['press','home','standings'].includes(params.get('screen'))?params.get('screen'):'press',loops.includes(params.get('loop'))?params.get('loop'):undefined);
+if(params.get('tools')==='0')document.body.classList.add('hide-tools');
+let idx=0;const items=[...document.querySelectorAll('.item')];
+const pick=i=>{idx=(i+items.length)%items.length;items.forEach((b,k)=>b.classList.toggle('sel',k===idx));};
+items.forEach((b,i)=>b.onmouseenter=()=>pick(i));
+addEventListener('keydown',e=>{
+ if(e.key==='ArrowDown')pick(idx+1);else if(e.key==='ArrowUp')pick(idx-1);
+ else if(e.key==='Enter'&&screen==='press')show('home');
+ else if(e.key==='Escape')show(screen==='standings'?'home':'press');
+ else if(e.key==='h'||e.key==='H')document.body.classList.toggle('hide-tools');
+});
+
+// ---- The type, drawn into the scene ----
+const gl=canvas.getContext('webgl2',{antialias:false,premultipliedAlpha:false});
+if(!gl){document.body.classList.remove('gl');}
+else{
+ const layers={deep:document.createElement('canvas'),ui:document.createElement('canvas')};
+ const ctx={deep:layers.deep.getContext('2d'),ui:layers.ui.getContext('2d')};
+ const VS=`#version 300 es
+ out vec2 vUv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUv=p;gl_Position=vec4(p*2.-1.,0.,1.);}`;
+ const FS=`#version 300 es
+ precision highp float;
+ uniform sampler2D uVideo,uDeep,uUi;uniform vec2 uRes,uCover;uniform float uTime,uSub,uDpr;
+ in vec2 vUv;out vec4 o;
+ vec2 cv(vec2 uv){return .5+(uv-.5)*uCover;}
+ float L(vec3 c){return dot(c,vec3(.299,.587,.114));}
+ void main(){
+  vec2 px=1./uRes;
+  vec3 bg=texture(uVideo,cv(vUv)).rgb;
+  // The water's own moving light, blurred, as a height field: its slope bends the type with the real ripples.
+  vec2 e=px*8.*uDpr;
+  float gx=L(textureLod(uVideo,cv(vUv+vec2(e.x,0.)),3.).rgb)-L(textureLod(uVideo,cv(vUv-vec2(e.x,0.)),3.).rgb);
+  float gy=L(textureLod(uVideo,cv(vUv+vec2(0.,e.y)),3.).rgb)-L(textureLod(uVideo,cv(vUv-vec2(0.,e.y)),3.).rgb);
+  vec2 q=vUv*uRes/uDpr;
+  vec2 wob=vec2(sin(q.y*.045+uTime*1.3)+.6*sin(q.x*.023-uTime*.8),cos(q.x*.037-uTime*1.1)+.6*cos(q.y*.019+uTime*.6));
+  vec2 nd=vec2(gx,gy)*10.;nd*=min(1.,1.6/max(length(nd),1e-4));nd+=wob*.35;
+  // (Gently: the references' marks stay crisp, just disturbed by the surface.)
+  vec2 dD=nd*px*uDpr*1.1*uSub, dU=nd*px*uDpr*.3*uSub;
+  float here=L(textureLod(uVideo,cv(vUv),1.).rgb);
+  vec3 col=bg;
+  // Legibility without panels: a soft shade under the type; in water, its shadow on the floor below.
+  float shade=textureLod(uUi,vUv,4.5).a*.9+textureLod(uUi,vUv,3.).a*.5+textureLod(uDeep,vUv,5.).a*.45;
+  // (Deeper over bright ground, where the cream type needs it most.)
+  col*=1.-(.22+.22*smoothstep(.45,.85,here))*clamp(shade,0.,1.);
+  col*=1.-.30*uSub*textureLod(uDeep,vUv+dD*.6+vec2(-4.,7.)*px*uDpr,3.6).a;
+  // Submerged type: refracted, caught by the caustic light, a hair of chromatic fringe.
+  float ca=.9*px.x*uDpr*(.4+.6*uSub);
+  vec4 d=texture(uDeep,vUv+dD);float dr=texture(uDeep,vUv+dD+vec2(ca,0.)).a,db=texture(uDeep,vUv+dD-vec2(ca,0.)).a;
+  vec3 dc=d.rgb/max(d.a,1e-4);
+  float litD=mix(.94+.2*here,.86+.42*here,uSub);
+  vec3 tint=mix(vec3(1.),clamp(bg*1.3+.62,0.,1.25),.14*uSub);
+  dc*=litD*tint;
+  col=vec3(mix(col.r,dc.r,dr),mix(col.g,dc.g,d.a),mix(col.b,dc.b,db));
+  vec4 u=texture(uUi,vUv+dU);vec3 uc=u.rgb/max(u.a,1e-4)*mix(.96+.12*here,.9+.25*here,uSub);
+  col=mix(col,uc,u.a);
+  // The scene's halation on the type.
+  col+=vec3(1.,.8,.66)*(textureLod(uDeep,vUv+dD,3.).a*.2+textureLod(uUi,vUv,3.).a*.08)*(.6+.8*here);
+  float v=length((vUv-.5)*vec2(uRes.x/uRes.y,1.));col*=mix(1.,smoothstep(1.25,.35,v),.22);
+  o=vec4(col,1.);
+ }`;
+ const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(x));return x;};
+ const prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.useProgram(prog);
+ const U=n=>gl.getUniformLocation(prog,n);
+ const tex=unit=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;};
+ const tVideo=tex(0),tDeep=tex(1),tUi=tex(2);
+ gl.uniform1i(U('uVideo'),0);gl.uniform1i(U('uDeep'),1);gl.uniform1i(U('uUi'),2);
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+ const CREAM='#f4eee6';
+ function alphaOf(el){let a=1;for(let n=el;n&&n!==stage;n=n.parentElement){a*=parseFloat(getComputedStyle(n).opacity);if(a<.003)return 0;}return a;}
+ function drawLayers(W,H,dpr){
+  for(const k of ['deep','ui']){const c=layers[k];if(c.width!==W||c.height!==H){c.width=W;c.height=H;}const g=ctx[k];g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);g.textBaseline='middle';}
+  for(const el of stage.querySelectorAll('[data-gl]')){
+   const r=el.getBoundingClientRect();if(!r.width)continue;const a=alphaOf(el);if(!a)continue;
+   const g=ctx[el.dataset.gl==='deep'?'deep':'ui'],cs=getComputedStyle(el);
+   g.font=`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;g.letterSpacing=cs.letterSpacing==='normal'?'0px':cs.letterSpacing;
+   g.fillStyle=cs.getPropertyValue('--c').trim()||CREAM;g.globalAlpha=a;
+   const text=el.textContent.trim(),y=r.top+r.height/2;
+   if(el.dataset.align==='right'){g.textAlign='right';g.fillText(text,r.right-(parseFloat(cs.letterSpacing)||0),y);}else{g.textAlign='left';g.fillText(text,r.left,y);}
+  }
+  for(const el of stage.querySelectorAll('[data-gl-rect]')){
+   const r=el.getBoundingClientRect();if(!r.width||!r.height)continue;const a=alphaOf(el);if(!a)continue;
+   const g=ctx[el.dataset.glRect==='deep'?'deep':'ui'],cs=getComputedStyle(el);
+   g.globalAlpha=a;g.fillStyle=cs.getPropertyValue('--c').trim()||CREAM;g.fillRect(r.left,r.top,r.width,r.height);
+  }
+ }
+ let sub=0;
+ function frame(now){
+  requestAnimationFrame(frame);
+  const dpr=Math.min(2,devicePixelRatio||1),W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);
+  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;}
+  gl.viewport(0,0,W,H);
+  drawLayers(W,H,dpr);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  if(video.readyState>=2){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tVideo);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,video);gl.generateMipmap(gl.TEXTURE_2D);}
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+  for(const [unit,t,k] of [[1,tDeep,'deep'],[2,tUi,'ui']]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,layers[k]);gl.generateMipmap(gl.TEXTURE_2D);}
+  const va=(video.videoWidth||16)/(video.videoHeight||9),sa=W/H;
+  gl.uniform2f(U('uCover'),sa>va?1:sa/va,sa>va?va/sa:1);
+  gl.uniform2f(U('uRes'),W,H);gl.uniform1f(U('uDpr'),dpr);gl.uniform1f(U('uTime'),now/1000);
+  sub+=((SUBMERGED.has(current)?1:0)-sub)*.08;gl.uniform1f(U('uSub'),sub);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+ }
+ document.fonts.ready.then(()=>requestAnimationFrame(frame));
+}
+</script>
+</body>
+</html>

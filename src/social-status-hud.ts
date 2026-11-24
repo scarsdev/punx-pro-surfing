@@ -23,9 +23,10 @@ export function createSocialStatusHud(parent:HTMLElement=document.body){
   },
   update(dt:number){
    if(!(gainAge<=GAIN_SECONDS))return;
-   // Just under the scoreboard when it shows (placed four times a second: reading the layout every frame costs frame time).
+   // Just under the scoreboard when it shows (placed four times a second: reading the layout every frame costs frame time);
+   // else where the stylesheets put it (under the corner logo and location tag, play-corner-logo.css).
    if((placeIn-=dt)<=0){placeIn=.25;const board=document.getElementById('heat-clock'),rect=board&&!board.hidden?board.getBoundingClientRect():undefined;
-    gain.style.top=`${rect&&rect.height?Math.round(rect.bottom+10):28}px`;}
+    gain.style.top=rect&&rect.height?`${Math.round(rect.bottom+10)}px`:'';}
    gainAge+=dt;if(gainAge>GAIN_SECONDS){if(queue.length)float(queue.shift()!);else gain.hidden=true;}
   },
   dispose(){gain.remove();},

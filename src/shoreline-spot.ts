@@ -74,7 +74,14 @@ export function nearestShoreSpot(ground:(x:number,z:number)=>number|undefined,x:
  * or the land is in the way; with none in sight it keeps to a spot and looks again `retry` s on. (User, Oct 2026: at the
  * end of a Duranbah ride the filmer, still where the ride began, filmed 300 m down the shore through the training wall
  * and Point Danger's rocks: "couldn't see myself". A short ride keeps the one stand, as before.) */
-export const FILMER_STAND={ahead:90,step:22,nearest:24,past:250,retry:1};
+export const FILMER_STAND={ahead:90,step:22,nearest:24,past:250,retry:1,
+ /** Nor once the wave has come in to within this many metres of the stand (Pipeline, Oct 26 2026: its beach runs in to
+  * meet the line, so the wave reaches the sand along it as the ride goes on; a filmer it had passed filmed its back,
+  * the rider through the water): it moves on down the beach, to a stand the wave hasn't reached. */
+ reached:25};
+/** Whether the wave's crest, `crestZ` at the stand's x, has come in to within FILMER_STAND.reached m of the stand at
+ * `standZ`, the swell travelling `landward` (+1 or -1 in z). */
+export const waveReachedStand=(standZ:number,crestZ:number,landward:number)=>(crestZ-standZ)*landward>-FILMER_STAND.reached;
 export function landClear(ground:(x:number,z:number)=>number|undefined,from:readonly number[],to:readonly number[],samples=24){
  for(let i=1;i<samples;i++){
   const t=i/samples,g=ground(from[0]+(to[0]-from[0])*t,from[2]+(to[2]-from[2])*t);

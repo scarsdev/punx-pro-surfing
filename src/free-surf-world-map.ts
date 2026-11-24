@@ -42,6 +42,24 @@ export function spreadScreen(points:{x:number;y:number}[],gap:number){
   if(!moved)break;}
  return points;
 }
+export interface Box{l:number;t:number;r:number;b:number}
+/** Where a name goes beside its dot: right, left, then above or below to the right or left. */
+export const LABEL_SIDES=['r','l','ru','rd','lu','ld'] as const;
+export type LabelSide=typeof LABEL_SIDES[number];
+/** The box (px) a name `w` wide takes on `side` of a dot at `p` (front-menus.css places .sm-atlas-name to match). */
+export function labelBox(side:LabelSide,p:{x:number;y:number},w:number):Box{
+ const right=side[0]==='r',inline=side.length===1,dy=side[1]==='u'?-16:side[1]==='d'?16:0,gap=inline?16:10;
+ const l=right?p.x+gap:p.x-gap-w;return {l,r:l+w,t:p.y+dy-10,b:p.y+dy+10};
+}
+/** The first side whose box overlaps none of `taken` and stays on the map (`bounds`), or undefined. */
+export function labelSpot(p:{x:number;y:number},w:number,taken:readonly Box[],bounds:{w:number;h:number}){
+ for(const side of LABEL_SIDES){
+  const box=labelBox(side,p,w);
+  if(box.l<0||box.r>bounds.w||box.t<0||box.b>bounds.h)continue;
+  if(!taken.some(q=>box.l<q.r&&box.r>q.l&&box.t<q.b&&box.b>q.t))return {side,box};
+ }
+ return undefined;
+}
 /**
  * Where each point sits on the map centred on `center` (px from the centre, `k` px per degree), the short
  * way round and nudged `gap` apart. The markers are placed, and the stick and arrows move, by this, so Left
@@ -166,18 +184,23 @@ export function createFreeSurfWorldMap(stage:HTMLElement,o:FreeSurfWorldMapOptio
  }
  function placeMarkers(){
   const pts=mapLayout(camera,markers.map(m=>m.d.lonLat),k);
-  // Names: the chosen one always; others where they fit, nearest the centre first.
+  // Names: the chosen one always; others where they fit, nearest the centre first. Each tries the right of its dot,
+  // then the left, then above and below (labelSpot), clear of the other names and dots: Snapper, Duranbah and
+  // Angourie sit a few pixels apart, and with names only on the right, Duranbah's never showed (the user, Oct 2026).
   const order=markers.map((m,i)=>i).sort((a,b)=>Math.hypot(pts[a].x,pts[a].y)-Math.hypot(pts[b].x,pts[b].y));
   const sel=markers.findIndex(m=>m.d.id===selected);if(sel>=0){order.splice(order.indexOf(sel),1);order.unshift(sel);}
-  const placed:{l:number;t:number;r:number;b:number}[]=[];
+  const at=markers.map((_,i)=>({x:W/2+pts[i].x,y:cy+pts[i].y}));
+  const placed:Box[]=[];
   for(const i of order){
-   const m=markers[i],x=W/2+pts[i].x,y=cy+pts[i].y,inside=x>-20&&x<W+20&&y>-20&&y<H+20;
+   const m=markers[i],{x,y}=at[i],inside=x>-20&&x<W+20&&y>-20&&y<H+20;
    m.b.style.transform=`translate(${x}px,${y}px)`;m.b.hidden=!inside;
    const on=m.d.id===selected;m.b.classList.toggle('selected',on);m.b.setAttribute('aria-pressed',String(on));
    if(!inside)continue;
-   const w=m.d.name.length*(on?11:10)+44,box={l:x+14,t:y-10,r:x+14+w,b:y+10};
-   const fits=on||!placed.some(q=>box.l<q.r&&box.r>q.l&&box.t<q.b&&box.b>q.t);
-   m.name.hidden=!fits;if(fits)placed.push(box);
+   // (Each dot as drawn, ~10 px: a looser box pushed a name off its own row, beside a neighbour's dot, where it read as that one's.)
+   const dots=at.filter((_,j)=>j!==i&&!markers[j].b.hidden).map(p=>({l:p.x-5,t:p.y-5,r:p.x+5,b:p.y+5}));
+   const spot=labelSpot({x,y},m.d.name.length*(on?11:10)+12,[...placed,...dots],{w:W,h:H});
+   const side=spot?.side??(on?'r':undefined);
+   m.name.hidden=!side;if(side){m.name.dataset.side=side;placed.push(spot?.box??labelBox(side,{x,y},m.d.name.length*11+12));}
   }
  }
  let restTimer=0;

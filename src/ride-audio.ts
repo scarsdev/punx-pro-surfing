@@ -1,4 +1,5 @@
 import {startAllocatedSource,connectAllocatedSource,allocatedBuffer} from './audio-allocations';
+import {gameAudioOut} from './game-audio-tape';
 export const AIR_LANDING_CROSSFADE_SECONDS=.45;
 type AerialAudioFiles={launchUrl:string;windUrl:string};
 type AirVoice={source:AudioBufferSourceNode;gain:GainNode;wind:boolean;stopAt:number};
@@ -70,7 +71,7 @@ export function createRideAudio(startUrl:string,loopUrl:string,aerial?:AerialAud
   if(disposed)return;
   try{
    ctx??=new AudioContext();
-   if(!master){master=ctx.createGain();master.gain.value=muted?0:.8;master.connect(ctx.destination);bed=ctx.createGain();bed.gain.value=.6;bed.connect(master);}
+   if(!master){master=ctx.createGain();master.gain.value=muted?0:.8;master.connect(gameAudioOut(ctx));bed=ctx.createGain();bed.gain.value=.6;bed.connect(master);}
    await ctx.resume();
    if(disposed)return;
    if(buffers.length!==urls.length&&!loading)loading=Promise.all(urls.map(async url=>{

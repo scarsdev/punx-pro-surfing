@@ -93,3 +93,15 @@ test('scaled boosts save every option, migrate legacy on/off and reject unsuppor
  for(const boost of [-10,5,40,100,'20',null])await assert.rejects(s.save({assignments:{},baseAssignments:{},musicMix:{boost,airLevel:.1},baseMusicMix:base}),/Invalid music mix/);
  assert.equal((await s.read()).musicMix?.boost,50);
 }));
+test('a sound saved under a renamed id can be replaced or cleared under its new id',()=>fixture(async(s)=>{
+ const renamed=(id:string)=>id==='ui:surfer-old-name'?'ui:surfer-new-name':undefined,old={clip,volume:1};
+ await s.save({baseAssignments:{},assignments:{'ui:surfer-old-name':old,'ui:a':{clip,volume:1}}});
+ // (The editor reads the old id as the new one, so that is its baseline.)
+ const base={'ui:surfer-new-name':old,'ui:a':{clip,volume:1}};
+ await assert.rejects(s.save({baseAssignments:base,assignments:{...base,'ui:surfer-new-name':{clip,volume:.5}}}),/changed in another tab/,'without the rename it is a conflict');
+ await s.save({baseAssignments:base,assignments:{...base,'ui:surfer-new-name':{clip,volume:.5}}},defaultListLimit,renamed);
+ assert.equal((await s.read()).assignments['ui:surfer-new-name'].volume,.5);
+ const next={...base,'ui:surfer-new-name':{clip,volume:.5}};
+ await s.save({baseAssignments:next,assignments:{'ui:a':{clip,volume:1}}},defaultListLimit,renamed);
+ assert.deepEqual(Object.keys((await s.read()).assignments),['ui:a'],'cleared: the old one does not come back');
+}));

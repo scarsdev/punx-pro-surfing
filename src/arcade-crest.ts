@@ -160,20 +160,22 @@ export function createArcadeCrest(){
  mistGeometry.setAttribute('uv',new THREE.BufferAttribute(corners,2));
  mistGeometry.setAttribute('mistData',new THREE.BufferAttribute(data,4).setUsage(THREE.DynamicDrawUsage));mistGeometry.setIndex(mistIndices);
  // View-space billboards keep their winding when the parent wave is mirrored.
- const mistMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{tubeAerosol:{value:0}},
+ const mistMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{tubeAerosol:{value:0},night:{value:0}},
   vertexShader:`attribute vec4 mistData;uniform float tubeAerosol;varying vec2 mistUv;varying float mistAlpha,mistSeed;
    void main(){mistUv=uv;mistAlpha=mistData.z;mistSeed=mistData.w;
     vec4 p=modelViewMatrix*vec4(position,1.);mistAlpha*=mix(1.,smoothstep(3.,12.,-p.z),tubeAerosol);vec2 q=uv*mistData.xy;
     float a=(mistSeed-.5)*.65;p.xy+=mat2(cos(a),-sin(a),sin(a),cos(a))*q;
     gl_Position=projectionMatrix*p;}`,
-  fragmentShader:`varying vec2 mistUv;varying float mistAlpha,mistSeed;
+  fragmentShader:`varying vec2 mistUv;varying float mistAlpha,mistSeed;uniform float night;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
    void main(){vec2 p=mistUv;float n=noise(p*3.+mistSeed*91.);
     float ragged=1.-smoothstep(.2,.95,abs(p.y+(n-.5)*.35));
     float edge=(1.-smoothstep(.25,1.,abs(p.x)))*ragged;
-    gl_FragColor=vec4(vec3(.91,.98,1.),mistAlpha*edge*(.35+.65*n));
+    // (By moonlight it all but goes: lit, the mist blown off the crest down the line read as a beam over the glowing sea,
+    // even at a fifth of its day alpha, so many veils overlap.)
+    gl_FragColor=vec4(vec3(.91,.98,1.),mistAlpha*edge*(.35+.65*n)*(1.-.96*night));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});followLight(mistMaterial);
@@ -198,19 +200,22 @@ export function createArcadeCrest(){
   return lipRoot;
  }
  /** `onLip`: the ribbons ride the lip (LIP_FEATHER: Beran's crumbling lip). */
- function update(time:number,s:WaveSettings,wind:WindVector=CALM,enhanced=false,fierce=1,onLip=false){
+ /** `amount` (0-1): how much of the enhanced feathering there is: that share of the ribbons, fainter, and the mist and
+  * fine spray thinned with them (V6 · Reef in light air: crest-spray.ts reefFeatherWind). */
+ function update(time:number,s:WaveSettings,wind:WindVector=CALM,enhanced=false,fierce=1,onLip=false,amount=1){
+  const strands=enhanced?Math.round(count*Math.max(0,Math.min(1,amount))):360,faint=enhanced?.45+.55*amount:1;
   const pocket=peelPosition(waveLifecycle(time,s).peelTime,s);
   const contact=barrelDimensions(s).contact;
   const settingsKey=JSON.stringify(s);
   if(settingsKey!==cachedSettings){launchCache.fill(undefined);cachedSettings=settingsKey;}
   mist.visible=enhanced;mistMaterial.uniforms.tubeAerosol.value=s.secret?1:0;
-  geometry.setDrawRange(0,(enhanced?count:360)*segments*6);
+  geometry.setDrawRange(0,strands*segments*6);
   const riding=enhanced&&onLip&&time>=0;
   if(riding){
    lipStart=Math.floor(pocket)-LIP_FEATHER.behind;
    for(let k=0;k<lipRows;k++){const a=lipSprayAnchor(lipStart+k*LIP_FEATHER.step,time,s);lipTable[k*2]=a[1];lipTable[k*2+1]=a[2];}
   }
-  for(let i=0;i<(enhanced?count:360);i++){
+  for(let i=0;i<strands;i++){
    // One wave/contact query per strand, not one per ribbon vertex.
    const event=enhanced?pooledEmission(i,i,time,s):undefined;
    const root=riding?lipRootAt(event!.base[0]):undefined;
@@ -218,14 +223,14 @@ export function createArcadeCrest(){
     const p=event?livingFeather(event,j/segments,s,wind,fierce,root):featherSample(i,j/segments,time,s,wind);
     for(let side=0;side<2;side++){
      const k=(i*(segments+1)+j)*2+side;
-     positions[k*3]=p.x+(side-.5)*p.width;positions[k*3+1]=p.y;positions[k*3+2]=p.z;opacity[k]=p.alpha*(enhanced?curtainAerosolScale(pocket-p.x,contact,event!.birthDistance):1);
+     positions[k*3]=p.x+(side-.5)*p.width;positions[k*3+1]=p.y;positions[k*3+2]=p.z;opacity[k]=p.alpha*faint*(enhanced?curtainAerosolScale(pocket-p.x,contact,event!.birthDistance):1);
     }
    }
   }
   if(enhanced)for(let i=0;i<airCount;i++){
    const p=i<mistCount?livingMist(pooledEmission(count+i,i,time,s,true),s,wind):
     livingFineSpray(pooledEmission(count+i,i-mistCount,time,s,false,240,1700),s,wind);
-   const veil=curtainAerosolScale(pocket-p.x,contact,p.birthDistance);
+   const veil=curtainAerosolScale(pocket-p.x,contact,p.birthDistance)*amount;
    for(let j=0;j<4;j++){centres.set([p.x,p.y,p.z],i*12+j*3);data.set([p.width,p.height,p.alpha*veil,p.seed],i*16+j*4);}
   }
   mistGeometry.attributes.position.needsUpdate=true;mistGeometry.attributes.mistData.needsUpdate=true;

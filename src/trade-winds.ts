@@ -52,6 +52,10 @@ export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onsho
  // wave too (user, Oct 2026: "strong trade winds which seem ever-present there"): chop all over the face and the
  // sea, the crest torn white and its spray blown off.
  beran:{knots:24,along:.9,onshore:.35,atWave:true},
+ // The New South Wales north coast's south-east trades, as at Snapper: over the point from screen right to left,
+ // down the line of Angourie's right and side-offshore in the lee of the headland (the user, Oct 25 2026: "Its working
+ // everywhere except angourie").
+ angourie:{knots:24,along:.9,onshore:-.4},
 };
 /** Seabed depth (m) where a trade sea takes over from the surf zone's water, over 4 m. */
 export const TRADE_DEEP=7;

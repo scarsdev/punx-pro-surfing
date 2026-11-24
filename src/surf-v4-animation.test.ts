@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { authoredBoardTilt, createV4Animation, createV4ClipController, type V4AnimationInput } from './surf-v4-animation';
+import { authoredBoardTilt, BOARD_SPIN_TRACK, createV4Animation, createV4ClipController, type V4AnimationInput } from './surf-v4-animation';
 
 const base: V4AnimationInput = { dt: 1 / 60, age: 0, lean: 0, compression: .25, power: 0, grab: 0, u: .2, yawRate: 0, stanceSign: 1 };
 function clock(controller: ReturnType<typeof createV4ClipController>) {
@@ -333,6 +333,43 @@ test('a backside reo plays its key-pose clip on the move clock, the hung pose bl
  assert.ok(slide&&Math.abs(slide.weight-.6)<.01,`hung pose at the push weight (${slide?.weight.toFixed(2)})`);
  assert.ok(Math.abs(hung.layers.reduce((a,l)=>a+l.weight,0)-1)<1e-6,'weights still sum to one');
  assert.equal(clock(createV4ClipController())(.3,reo(.2,0)).clipName,'TopCarve','authored set unchanged');
+});
+test('a move the rider is handed over to (his whole pose blended into it) comes in at once; other shaped moves snap in over REO_FADE',()=>{
+ const durations={Trim:2.4,TopCarve:2,FrontsideReo:1};
+ const move=(handoff?:number):Partial<V4AnimationInput>=>({tailFlair:{phase:'pivot',time:.2,balance:0,move:{clip:'FrontsideReo',hold:'FrontsideSnapReleaseSlide',time:.2,slide:0,handoff}}});
+ for(const [handoff,low,high] of [[.12,1,1],[undefined,.55,.7]] as const){
+  const c=createV4ClipController(durations);clock(c)(.5);
+  const w=c.update({...base,age:.6,...move(handoff)}).layers.find(l=>l.name==='FrontsideReo')?.weight??0;
+  assert.ok(w>=low-1e-9&&w<=high+1e-9,`${handoff?'handed over':'snapped in'}: the clip at ${w.toFixed(2)} on its first frame`);
+ }
+});
+test('a trick or grab with its own body clip plays it in flight: spins by the point of the turn, holds by time held',()=>{
+  const durations={Trim:2.4,AirLaunch:.28,AirFlight:1,AirLand:.75,AirTrick_backflip:1,AirTrick_judo:1,AirGrab_indy:1};
+  const flight=(aerial:Partial<NonNullable<V4AnimationInput['aerial']>>):V4AnimationInput=>({dt:1/60,age:1,lean:0,compression:0,power:0,grab:0,u:.3,yawRate:0,stanceSign:1,
+    aerial:{phase:'flight',time:.4,progress:.4,impact:0,spin:0,...aerial}});
+  const c=createV4ClipController(durations);
+  let f=c.update(flight({trick:{id:'backflip',turn:.25,held:.1}}));
+  assert.equal(f.clipName,'AirTrick_backflip');assert.ok(Math.abs(f.clipTime-.25)<1e-9,'the tuck follows the spin');
+  f=c.update(flight({trick:{id:'judo',held:.3}}));assert.equal(f.clipName,'AirTrick_judo');assert.ok(Math.abs(f.clipTime-.3)<1e-9);
+  f=c.update(flight({grab:{id:'indy',held:2}}));assert.equal(f.clipName,'AirGrab_indy');assert.equal(f.clipTime,1,'held past its end, the grab holds its last pose');
+  f=c.update(flight({trick:{id:'backflip',turn:.5,held:0},grab:{id:'indy',held:0}}));assert.equal(f.clipName,'AirTrick_backflip','a trick outranks a grab');
+  // Without those clips (the default game), tricks and grabs keep the plain flight clip and their procedural poses.
+  const plain=createV4ClipController({Trim:2.4,AirLaunch:.28,AirFlight:1,AirLand:.75});
+  assert.equal(plain.update(flight({trick:{id:'backflip',turn:.25,held:.1},grab:{id:'indy',held:.2}})).clipName,'AirFlight');
+});
+test('a board-flip clip turns the board on its own channel (board flips): weighted, mirrored for the other stance, kept off the body',()=>{
+  const { model, pelvis, clips } = rig();
+  const flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.2);
+  clips.push(new THREE.AnimationClip('AirTrick_kickflip-indy', 1, [
+    new THREE.QuaternionKeyframeTrack('pelvis.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+    new THREE.QuaternionKeyframeTrack(BOARD_SPIN_TRACK, [0, 1], [...flip.toArray(), ...flip.toArray()]),
+  ]));
+  const a = createV4Animation(model, clips);
+  a.sample('Trim', 0); assert.equal(a.boardSpinWeight, 0); assert.ok(a.boardSpin.angleTo(new THREE.Quaternion()) < 1e-6, 'no flip without the track');
+  a.sample('AirTrick_kickflip-indy', .5); assert.equal(a.boardSpinWeight, 1); assert.ok(a.boardSpin.angleTo(flip) < 1e-5);
+  a.sample('AirTrick_kickflip-indy', .5, -1);
+  assert.ok(a.boardSpin.angleTo(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.2)) < 1e-5, 'goofy flips the other way');
+  assert.ok(pelvis.quaternion.angleTo(new THREE.Quaternion()) < 1e-6, 'the board track never reaches a bone');
 });
 
 // (user, Oct 2026: "some times when the user bottom turns the game doesnt recognise it as a bottom turn and the surfer

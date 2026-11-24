@@ -1,6 +1,5 @@
 import {projectAudio} from './audio-project';
-import {stabLogoMarkup} from './stab-logo';
-import {musicMixOrDefault,validateMusicMix,MUSIC_BOOST_LEVELS} from './music-mix';
+import {musicMixOrDefault,validateMusicMix,DEFAULT_MUSIC_MIX,MUSIC_BOOST_LEVELS} from './music-mix';
 import {hasAudioTiming,AUDIO_EVENTS,AUDIO_STORAGE_KEY,readAudioAssignments,prepareAudioProjectEditor,saveProjectAudioAssignments,validateAssignments,audioLibraryReady,uploadedClips,storeUploadedClip,clipUrl,type AudioAssignments,type AudioEvent} from './audio-allocations';
 import {createScoreAnnouncer,missingScoreVoices,scoreVoiceName,SCORE_VOICE_CATEGORY} from './score-announcer';
 import {createSfxMixer} from './sfx-mixer';
@@ -8,6 +7,9 @@ import {mountPvmVideoSettings} from './pvm-video-settings';
 import {BUILTIN_CLIPS} from './audio-library';
 import {audioTiming,playTimedMedia,AUDIO_OFFSET_LIMIT} from './audio-timing';
 import {FLOW_ABSORB_AT} from './surf-flowmeter-timing';
+import {autoPad,createBrushMenu,ringVisual,type BmRow} from './brush-menu';
+import {mountMenuLoopBackdrop,pickMenuLoop} from './menu-loop-backdrop';
+import './menu-loop-backdrop.css';
 import './audio-settings.css';
 const host=document.querySelector<HTMLElement>('#app')!;
 host.innerHTML='<p role="status">Loading game audio and recovering saved browser imports…</p>';
@@ -38,10 +40,14 @@ function mark(){dirty=JSON.stringify(saved)!==JSON.stringify(draft)||JSON.string
 function assign(clip:string|null){
  if(clip&&selected.variations&&!playlistIds().includes(clip)&&playlistIds().length>=selected.variations){message(`Up to ${selected.variations} variations: remove one before adding another.`,true);return;}
  const previous=draft[selected.id],ids=clip&&listed(selected)?[...new Set([...playlistIds(),clip])]:undefined;draft[selected.id]={clip:ids?.[0]??clip,volume:previous?.volume??1,...(previous?.offsetSeconds!==undefined?{offsetSeconds:previous.offsetSeconds}:{}),...(ids?{clips:ids,shuffle:selected.variations?true:previous?.shuffle??true}:{})};mark();renderDetail();message('Assignment changed. Save changes to use it in the game.');}
-function renderEvents(){const filtered=AUDIO_EVENTS.filter(e=>(category==='All events'||e.category===category)&&`${e.name} ${e.category} ${current(e)}`.toLowerCase().includes(query.toLowerCase()));
- host.querySelector('#event-count')!.textContent=String(filtered.length);
- host.querySelector('#events')!.innerHTML=filtered.length?filtered.map(e=>`<button class="event ${e.id===selected.id?'selected':''}" data-event="${escape(e.id)}" aria-pressed="${e.id===selected.id}"><span class="event-name">${escape(e.name)}</span><span class="event-clip">${escape(current(e))}</span>${draft[e.id]?'<span class="assigned-dot" aria-label="Custom assignment"></span>':''}</button>`).join(''):'<p class="empty">No events match. Try a different search.</p>';
- host.querySelectorAll<HTMLButtonElement>('[data-event]').forEach(b=>b.onclick=()=>{stop();selected=AUDIO_EVENTS.find(e=>e.id===b.dataset.event)!;renderEvents();renderDetail();});
+/** The EVENTS tab's plates: every event the search and category leave, the selected one marked. */
+const eventRows=new Map<string,BmRow>();
+const eventRow=(e:AudioEvent)=>{let row=eventRows.get(e.id);if(!row){row={kind:'action',id:'event-'+e.id,label:e.name,sub:()=>current(e),value:()=>draft[e.id]?'Custom':'',mark:'›',
+ run:()=>{stop();selected=e;renderEvents();renderDetail();menu.enterSide('#preview-assigned:not(:disabled),#gain');}};eventRows.set(e.id,row);}return row;};
+const filteredEvents=()=>AUDIO_EVENTS.filter(e=>(category==='All events'||e.category===category)&&`${e.name} ${e.category} ${current(e)}`.toLowerCase().includes(query.toLowerCase()));
+function renderEvents(){
+ menu.rebuild('audio','events');
+ host.querySelectorAll('.bm-row[aria-current]').forEach(n=>n.removeAttribute('aria-current'));document.getElementById('event-'+selected.id)?.setAttribute('aria-current','true');
 }
 function renderLibrary(){const list=clips().filter(c=>c.name.toLowerCase().includes(libraryQuery.toLowerCase()));const active=draft[selected.id]?.clip===null?null:draft[selected.id]?.clip??selected.defaultClip;
  host.querySelector('#library-count')!.textContent=String(list.length);
@@ -80,26 +86,22 @@ function renderDetail(){const a=draft[selected.id],chosen=a?.clip===null?null:a?
  }
  renderLibrary();
 }
-function renderMusicMix(){
- const panel=host.querySelector<HTMLElement>('#music-mix')!;
- panel.innerHTML=`<div><p class="eyebrow">BACKGROUND MUSIC</p><h2>Music balance</h2><p>Bring screen playlists forward and choose how much music stays during air tricks.</p></div><div class="music-boost-options" role="group" aria-label="Music boost">${MUSIC_BOOST_LEVELS.map(level=>`<button type="button" data-music-boost="${level}" aria-pressed="${draftMix.boost===level}">${level?'+'+level+'%':'Off'}</button>`).join('')}</div><p>Choose how much to raise all screen music, up to full volume. Your playlist trims still apply.</p><label for="air-music-level">Air trick music level <output id="air-music-value">${Math.round(draftMix.airLevel*100)}%</output></label><input id="air-music-level" type="range" min="0" max="100" step="1" value="${Math.round(draftMix.airLevel*100)}"><p>Percentage of normal music volume during launch and flight. 0% = silent · 100% = no dip. Music returns smoothly after landing.</p><small>Use Save to game to keep these settings, then reload open game pages. Clip previews audition the individual recording.</small>`;
- panel.querySelectorAll<HTMLButtonElement>('[data-music-boost]').forEach(button=>button.onclick=()=>{draftMix.boost=Number(button.dataset.musicBoost);renderMusicMix();mark();});
- panel.querySelector<HTMLInputElement>('#air-music-level')!.oninput=e=>{draftMix.airLevel=Number((e.target as HTMLInputElement).value)/100;panel.querySelector('#air-music-value')!.textContent=Math.round(draftMix.airLevel*100)+'%';mark();};
- panel.inert=saving||startupError;
-}
-function render(){host.innerHTML=`<header class="mast"><a href="/?screen=home" class="brand">${stabLogoMarkup()}<span>ARCADE SURFING</span></a><a href="/?screen=home" class="back">↗ Back to game</a></header><section class="intro"><div><p class="eyebrow">YOUR GAME. YOUR SOUNDS.</p><h1>Audio <em>settings.</em></h1><p>Pick an event. Find its sound. Make it yours.</p></div><div class="stats"><b id="custom-count">${Object.keys(draft).length}</b><span>CUSTOM<br>ASSIGNMENTS</span></div></section><section id="pvm-video-settings-host"></section><section id="music-mix" class="music-mix"></section><div class="toolbar"><div><span class="save-dot"></span><span id="save-state">Saved to game project</span><small>Shared across browsers and ports. Reload open game pages after saving.</small></div><div class="toolbar-actions"><button id="open-sfx-mixer" class="sfx-mixer-launch">SFX mixer · all volumes</button><button id="export">Export backup</button><button id="import-trigger">Import backup</button><input hidden id="import" type="file" accept="application/json,.json"><button class="primary" id="save" disabled>Save to game ↗</button></div></div><div class="studio"><aside class="event-panel"><div class="panel-heading"><h2>Game events <span id="event-count"></span></h2><label class="sr-only" for="event-search">Search game events</label><input id="event-search" type="search" placeholder="Search tricks, menus, effects…"><label class="sr-only" for="category">Event category</label><select id="category">${['All events',...new Set(AUDIO_EVENTS.map(e=>e.category))].map(c=>`<option>${escape(c)}</option>`).join('')}</select></div><div id="events"></div></aside><section class="workspace"><div id="detail"></div><section class="library"><div class="library-heading"><div><p class="eyebrow">FIND THE RIGHT SOUND</p><h2>Clip library <span id="library-count"></span></h2></div><button id="upload-trigger">＋ Upload audio</button><input id="upload" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" multiple hidden></div><label class="sr-only" for="clip-search">Search audio clips</label><input id="clip-search" type="search" placeholder="Search the library…"><div id="library-list"></div></section></section></div><footer><p id="status" role="status" aria-live="polite">Ready. Your existing game sounds stay in place until you save a change.</p><button id="stop">■ Stop preview</button></footer><p class="storage-note">Imported audio and saved assignments live in the game project, under public/audio/user-library. Each save also keeps a previous-settings backup. Export backup makes a portable copy. Continue and game-over slots are marked where their screens are still pending.</p>`;
- renderEvents();renderDetail();renderMusicMix();
- host.querySelector<HTMLButtonElement>('#open-sfx-mixer')!.onclick=()=>{if(dirty||saving||uploading){message('Save your assignment changes before opening the mixer.',true);return;}stop();void sfxMixer.open();};
+/** Music balance lives on the MUSIC tab's rows; they read draftMix, so a repaint shows it. */
+function renderMusicMix(){menu.refresh();}
+function studioInert(on:boolean){host.querySelectorAll<HTMLElement>('[data-tab="1"].bm-list,.as-editor').forEach(n=>n.inert=on);}
+function render(){
+ host.classList.add('audio-settings');host.querySelector(':scope>p[role=status]')?.remove();
+ menu.show('audio','events');menu.show('audio','music');
+ const page=menu.el('audio'),sub=page.querySelector<HTMLElement>('.bm-subtitle')!;
+ sub.innerHTML=`<span id="save-state">Saved to game project</span> · <span id="custom-count">${Object.keys(draft).length}</span> custom`;
+ page.querySelector('.bm-status')!.id='status';page.querySelector('[data-foot="save"]')!.id='save';
+ page.insertAdjacentHTML('beforeend','<input hidden id="import" type="file" accept="application/json,.json">');
  host.querySelector<HTMLButtonElement>('#upload-trigger')!.onclick=()=>host.querySelector<HTMLInputElement>('#upload')!.click();
- host.querySelector<HTMLButtonElement>('#import-trigger')!.onclick=()=>host.querySelector<HTMLInputElement>('#import')!.click();
- host.querySelector<HTMLInputElement>('#event-search')!.oninput=e=>{query=(e.target as HTMLInputElement).value;renderEvents();};
- host.querySelector<HTMLSelectElement>('#category')!.onchange=e=>{category=(e.target as HTMLSelectElement).value;renderEvents();};
  host.querySelector<HTMLInputElement>('#clip-search')!.oninput=e=>{libraryQuery=(e.target as HTMLInputElement).value;renderLibrary();};
  host.querySelector<HTMLButtonElement>('#stop')!.onclick=()=>{stop();message('Preview stopped.');};
- host.querySelector<HTMLButtonElement>('#save')!.onclick=async()=>{if(saving||uploading)return;saving=true;renderMusicMix();host.querySelector<HTMLElement>('.studio')!.inert=true;host.querySelector<HTMLButtonElement>('#import-trigger')!.disabled=true;mark();try{saved=await saveProjectAudioAssignments(draft,saved,{musicMix:draftMix,baseMusicMix:savedMix});savedMix=musicMixOrDefault(projectAudio()?.musicMix);draftMix={...savedMix};draft=structuredClone(saved);renderDetail();message('Saved to game project. Reload open game pages to hear the new assignments.');}catch(error){message(String(error instanceof Error?error.message:error)+' Your edits are still here.',true);}finally{saving=false;renderMusicMix();host.querySelector<HTMLElement>('.studio')!.inert=false;host.querySelector<HTMLButtonElement>('#import-trigger')!.disabled=false;mark();}};
+ renderEvents();renderDetail();renderMusicMix();
  host.querySelector<HTMLInputElement>('#upload')!.onchange=async e=>{const input=e.target as HTMLInputElement,files=Array.from(input.files??[]);uploading=true;try{for(const file of files){if(!/^audio\//.test(file.type)&&! /\.(mp3|wav|ogg|m4a)$/i.test(file.name))throw new Error('Choose MP3, WAV, OGG or M4A audio.');await storeUploadedClip({id:'upload:'+crypto.randomUUID(),name:file.name,blob:new Blob([file],{type:file.type.startsWith('audio/')?file.type:({wav:'audio/wav',ogg:'audio/ogg',m4a:'audio/mp4'}[file.name.split('.').pop()!.toLowerCase()]??'audio/mpeg')})});}renderLibrary();message(`${files.length} clip${files.length===1?'':'s'} saved to game project. Choose Use clip to assign one.`);}catch(error){renderLibrary();message(String(error),true);}uploading=false;input.value='';};
- host.querySelector<HTMLButtonElement>('#export')!.onclick=()=>void exportBackup();
- host.querySelector<HTMLInputElement>('#import')!.onchange=async e=>{const input=e.target as HTMLInputElement,file=input.files?.[0];if(!file)return;uploading=true;try{if(file.size>150*1024*1024)throw new Error('Backup exceeds 150 MB.');const bundle=JSON.parse(await file.text());if(bundle.format!=='breakwater-audio'||bundle.version!==1)throw new Error('This is not a STAB World Tour audio backup.');const next=validateAssignments(bundle.assignments),nextMix=bundle.musicMix===undefined?{...draftMix}:validateMusicMix(bundle.musicMix);if(!Array.isArray(bundle.uploads))throw new Error('Invalid upload list.');
+ host.querySelector<HTMLInputElement>('#import')!.onchange=async e=>{const input=e.target as HTMLInputElement,file=input.files?.[0];if(!file)return;uploading=true;try{if(file.size>150*1024*1024)throw new Error('Backup exceeds 150 MB.');const bundle=JSON.parse(await file.text());if(bundle.format!=='breakwater-audio'||bundle.version!==1)throw new Error('This is not a PUNX Pro Tour audio backup.');const next=validateAssignments(bundle.assignments),nextMix=bundle.musicMix===undefined?{...draftMix}:validateMusicMix(bundle.musicMix);if(!Array.isArray(bundle.uploads))throw new Error('Invalid upload list.');
  const incoming=await Promise.all(bundle.uploads.map(async(c:{id:string;name:string;data:string})=>{if(typeof c.name!=='string'||typeof c.data!=='string'||!/^data:audio\/[\w.+-]+;base64,/.test(c.data))throw new Error('Invalid audio file in backup.');return {id:c.id,name:c.name,blob:await (await fetch(c.data)).blob()};}));
  const available=new Set([...BUILTIN_CLIPS.map(c=>c.id),...uploadedClips().map(c=>c.id),...incoming.map(c=>c.id)]);if(Object.values(next).some(a=>(a.clips??(a.clip?[a.clip]:[])).some(id=>!available.has(id))))throw new Error('Backup is missing an assigned clip.');
  for(const c of incoming){const replacement='upload:'+crypto.randomUUID();await storeUploadedClip({...c,id:replacement});for(const a of Object.values(next)){if(a.clip===c.id)a.clip=replacement;if(a.clips)a.clips=a.clips.map(id=>id===c.id?replacement:id);}}draft=next;draftMix=nextMix;mark();renderDetail();renderMusicMix();message('Backup loaded for review. Save changes to apply these assignments.');
@@ -110,5 +112,46 @@ window.addEventListener('beforeunload',event=>{if(dirty||saving||uploading){even
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 window.addEventListener('pagehide',stop);
 window.addEventListener('storage',e=>{if(e.key===AUDIO_STORAGE_KEY)message('Assignments changed in another tab. Export any unsaved edits, then reload before saving.',true);});
+/* The page in the settings screens' brush look (brush-menu.ts): AUDIO with MUSIC · EVENTS · PVM · BACKUP over a menu loop.
+ * EVENTS keeps the whole editor: the events as plates on the left; the chosen one's sound, trims, timing, playlist and the
+ * clip library on the right (✕ / Enter on an event takes the pad or keyboard there; ○ / Esc comes back). */
+const editor=document.createElement('div');editor.className='as-editor';
+editor.innerHTML=`<div id="detail"></div><section class="library"><div class="library-heading"><div><p class="eyebrow">FIND THE RIGHT SOUND</p><h2>Clip library <span id="library-count"></span></h2></div><button id="upload-trigger">＋ Upload audio</button><input id="upload" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" multiple hidden></div><label class="sr-only" for="clip-search">Search audio clips</label><input id="clip-search" type="search" placeholder="Search the library…"><div id="library-list"></div><button id="stop">■ Stop preview</button></section>`;
+const pvmHost=document.createElement('section');pvmHost.id='pvm-video-settings-host';
+const categories=['All events',...new Set(AUDIO_EVENTS.map(e=>e.category))];
+const pvmName=(n:number)=>pvmHost.querySelector(`[data-channel="${n}"] .pvm-slot-name`)?.textContent??'';
+const busy=()=>saving||startupError;
+const menu=createBrushMenu(host,{
+ pages:[{id:'audio',title:'Audio',tabs:[
+  {id:'music',label:'Music',helpAt:'bottom',rows:[
+   {kind:'section',label:'Background Music'},
+   {kind:'choice',id:'music-boost',label:'Music Boost',options:MUSIC_BOOST_LEVELS.map(level=>({value:level,label:level?'+'+level+'%':'Off'})),get:()=>draftMix.boost,set:v=>{draftMix.boost=Number(v);mark();},def:DEFAULT_MUSIC_MIX.boost,disabled:busy,
+    help:'Bring screen playlists forward: raises all screen music, up to full volume. Your playlist trims still apply.'},
+   {kind:'range',id:'air-music-level',label:'Air Trick Music',min:0,max:100,step:5,get:()=>Math.round(draftMix.airLevel*100),set:v=>{draftMix.airLevel=v/100;mark();},def:Math.round(DEFAULT_MUSIC_MIX.airLevel*100),format:v=>v+'%',disabled:busy,
+    help:'How much music stays during launch and flight, as a share of its normal volume. 0% = silent · 100% = no dip. Music returns smoothly after landing.'},
+   {kind:'section',label:'Sound Effects'},
+   {kind:'action',id:'open-sfx-mixer',label:'SFX Mixer',value:'All Volumes',mark:'›',help:'Balance every sound effect: preview each one and set its level.',run:()=>{if(dirty||saving||uploading){message('Save your assignment changes before opening the mixer.',true);return;}stop();void sfxMixer.open();}},
+   {kind:'note',text:'Use Save To Game to keep these settings, then reload open game pages. Clip previews audition the individual recording.'},
+  ],visual:ringVisual(row=>row?.kind==='range'?{level:row.get()/100,label:String(row.get())}:row?.kind==='choice'?{level:.3+Number(row.get())/72,label:row.get()?'+'+row.get():'0'}:{level:.55,label:'♪'})},
+  {id:'events',label:'Events',helpAt:'top',rows:()=>[
+   {kind:'input',id:'event-search',label:'Find An Event',placeholder:'Tricks, menus, effects…',get:()=>query,set:v=>{query=v;renderEvents();}},
+   {kind:'choice',id:'category',label:'Category',options:categories.map(c=>({value:c,label:c})),get:()=>category,set:v=>{category=String(v);renderEvents();}},
+   eventsHeading,eventsEmpty,...filteredEvents().map(eventRow)],visual:slot=>{slot.append(editor);return {update(){}};}},
+  {id:'pvm',label:'PVM',helpAt:'bottom',rows:[1,2,3].map(n=>({kind:'action',id:`pvm-channel-${n}`,label:`Channel ${n}`,value:()=>pvmName(n),mark:'↗',help:`Choose the movie for button ${n} on the pause menu’s PVM. It saves into the game project and is shared across browsers and ports.`,
+   run:()=>pvmHost.querySelector<HTMLButtonElement>(`[data-video-upload="${n}"]`)?.click()}) satisfies BmRow),visual:slot=>{slot.append(pvmHost);return {update(){menu&&pvmHost.querySelector('details')?.setAttribute('open','');}};}},
+  {id:'backup',label:'Backup',helpAt:'top',rows:[
+   {kind:'action',id:'export',label:'Export Backup',mark:'↗',help:'A portable copy of your assignments, music mix and uploaded clips (movies are not included).',run:()=>void exportBackup()},
+   {kind:'action',id:'import-trigger',label:'Import Backup',mark:'↗',disabled:()=>saving||uploading,help:'Load an audio backup for review. Save To Game applies it.',run:()=>host.querySelector<HTMLInputElement>('#import')!.click()},
+   {kind:'note',text:'Imported audio and saved assignments live in the game project, under public/audio/user-library. Each save also keeps a previous-settings backup. Export Backup makes a portable copy. Continue and game-over slots are marked where their screens are still pending.'},
+  ]},
+ ],foot:[{id:'save',label:()=>saving?'Saving…':'Save To Game',key:'KeyS',keyLabel:'S',pad:'options',disabled:()=>!dirty||saving||startupError,run:()=>void saveToGame()}],back:'Main Menu'}],
+ back:()=>location.assign('/?screen=home'),
+});
+const eventsHeading:BmRow={kind:'section',label:()=>`Game Events · ${filteredEvents().length}`};
+const eventsEmpty:BmRow={kind:'note',text:'No events match. Try a different search.',hidden:()=>filteredEvents().length>0};
+const pad=autoPad(menu,()=>!sfxMixer.active);
+window.addEventListener('keydown',e=>{if(sfxMixer.active)return;if(menu.key(e))e.preventDefault();});
+const loop=mountMenuLoopBackdrop(document.body,{loop:pickMenuLoop('home'),scrim:'soft'});
+async function saveToGame(){if(saving||uploading||!dirty||startupError)return;saving=true;renderMusicMix();studioInert(true);mark();try{saved=await saveProjectAudioAssignments(draft,saved,{musicMix:draftMix,baseMusicMix:savedMix});savedMix=musicMixOrDefault(projectAudio()?.musicMix);draftMix={...savedMix};draft=structuredClone(saved);renderDetail();message('Saved to game project. Reload open game pages to hear the new assignments.');}catch(error){message(String(error instanceof Error?error.message:error)+' Your edits are still here.',true);}finally{saving=false;renderMusicMix();studioInert(false);mark();}}
 const sfxMixer=createSfxMixer(()=>{saved=readAudioAssignments();draft=structuredClone(saved);mark();renderDetail();});if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();stop();scorePreview.dispose();void scorePreviewContext?.close();});
-render();mark();message(startupMessage,startupError);host.querySelector<HTMLButtonElement>('#upload-trigger')!.disabled=startupError;const disposePvmSettings=mountPvmVideoSettings(host.querySelector('#pvm-video-settings-host')!);if(import.meta.hot)import.meta.hot.dispose(disposePvmSettings);void audioLibraryReady.then(()=>{renderEvents();renderDetail();});
+render();mark();message(startupMessage,startupError);host.querySelector<HTMLButtonElement>('#upload-trigger')!.disabled=startupError;const disposePvmSettings=mountPvmVideoSettings(pvmHost);pad.start();if(import.meta.hot)import.meta.hot.dispose(()=>{pad.stop();loop.dispose();});if(import.meta.hot)import.meta.hot.dispose(disposePvmSettings);void audioLibraryReady.then(()=>{renderEvents();renderDetail();});

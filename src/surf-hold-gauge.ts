@@ -16,17 +16,25 @@ export type GaugeBar=readonly [sloppy:number,good:number,perfect:number,goodLate
 /** Lame: points taken off the ride (never below nothing) and the combo run ended. */
 export const LAME={penalty:400} as const;
 
-/** The three gauged moves. */
+/** The gauged moves. */
 export const HOLD_GAUGES={
  /** Square power carve: the course arc (deg) when Square is let go (surf-arc-meter.ts). Past 200 deg, beyond even a
   * roundhouse's swing, it is over-cooked: Lame. */
  carve:{good:58,perfect:[78,105],late:125,lame:200,max:230},
- /** Cutback: Circle held, % of the carve's own arc time (surf-cutback.ts CUTBACK_HOLD); from 125 the tail spins out
-  * (the late sloppy), from 145 still held it is Lame, and held on through the whole spin-out he wipes out. */
+ /** Cutback: Circle held, % of the carve's own arc time (surf-cutback.ts CUTBACK_HOLD); from 125 it is held too long
+  * (the late sloppy; it swings down on its own, no spin-out since Nov 6), from 145 still held it is Lame, and held on
+  * CUTBACK.spinTime past 125 he wipes out. */
  cutback:{good:60,perfect:[88,110],late:125,lame:145,max:170},
- /** Frontside re-entry: Square held from the hit, seconds (surf-frontside-snap.ts): through the swing to the nose
-  * down is perfect, into the drop sloppy, and on down the face Lame. */
+ /** Re-entry: Square held, seconds (surf-frontside-snap.ts). Frontside from the press: through the swing to the nose
+  * down is perfect, into the drop sloppy, and on down the face Lame. Backside from the hit, the hold takes the drop
+  * on round (SNAP_RELEASE.reo.hold): perfect brings it down past straight down, the late sloppy right round to the
+  * curl, slowing him. */
  reentry:{good:.16,perfect:[.28,.42],late:.52,lame:.66,max:.8},
+ /** Backside tailslide (the Triangle fin blast, surf-backside-reo.ts): Triangle held from the hit, seconds. The tail
+  * slides in the lip while it is held (the hit itself takes REO.pivot); let go and he drops. Let go a beat into the
+  * slide is perfect; hung on, the board stalls in the lip (the late sloppy, losing drive), past that Lame; at `max`
+  * he lets it go himself. */
+ tailslide:{good:.36,perfect:[.55,.75],late:.9,lame:1.1,max:1.25},
  /** Frontside snap: Triangle held from the hit, seconds (surf-frontside-snap.ts): a tap snaps it round to straight down,
   * held to perfect it pivots on to 4-5 o'clock with the tail driven into the lip, held on the tail is thrown further out
   * (the late sloppy), and on past that Lame; at `max` he lets it go himself. */

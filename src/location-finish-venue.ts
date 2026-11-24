@@ -114,7 +114,7 @@ export function createLocationFinishVenue(id:NewFinishId,target:T.Vector3,length
   for(const x of [-5.4,5.4])for(const z of [-5.4,-1.7])rod([x,groundAt(x,z),z],[x,3.8,z],.045,0xd1d7d2);
   box([11.4,.1,4.6],[0,3.8,-3.5],0xe7dfbf);sign(id==='snapper'?'SNAPPER ROCKS / GOLD COAST':FINISH_VENUES[id].title,10.8,.55,[0,3.48,-1.12]);
   for(let i=0;i<28;i++){const x=(i%2?1:-1)*(4.1+i%4*.9),z=-3.2+Math.floor(i/4)*1.15;guest(x,z,i%4===0?'bikini':i%4===1?'pro':'fan',i+5,groundAt(x,z),i%5===0?'selfie':i%5===1?'filming':undefined,i%4===1?'mullet-tattoos':undefined);}
-  for(const side of [-1,1]){const x=side*9,z=2,y=groundAt(x,z);rod([x,y,z],[x,y+5,z],.04,0xd3d8d1);const f=sign(id==='snapper'?'GOLD COAST':'STAB',1.3,3.7,[x+.62,y+3,z],side<0?'#db6545':'#138ea0');flags.push(f);}
+  for(const side of [-1,1]){const x=side*9,z=2,y=groundAt(x,z);rod([x,y,z],[x,y+5,z],.04,0xd3d8d1);const f=sign(id==='snapper'?'GOLD COAST':'PUNX',1.3,3.7,[x+.62,y+3,z],side<0?'#db6545':'#138ea0');flags.push(f);}
   camera(-8,1);camera(8,3);pennants([-8,4.1,6],[8,4.1,6],16);
  }
  const judgeSpots=Array.from({length:5},(_,i)=>[(i-2)*judgeWidth/5,judgeZ] as [number,number]);

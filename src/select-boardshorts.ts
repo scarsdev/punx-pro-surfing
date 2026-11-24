@@ -1,7 +1,7 @@
 import * as T from 'three';
 
 /** Loose boardshorts for any standing skinned body (the roster's and
- * Kelly's): the waistband and seat ride the hips; each leg is cloth, hanging
+ * the anatomy pilot's): the waistband and seat ride the hips; each leg is cloth, hanging
  * from the crotch to just below the knee, falling onto the thigh and knee
  * under gravity and swinging with the body. Measured in the rig's rest pose as
  * fractions of the thigh (hip joint to knee). It replaced a garment
@@ -62,7 +62,7 @@ type Limb={from:number;to:number;radii:number[]};
  * material's colour (a lighter side panel cut off hard under the waistband
  * and made the leg read as a separate lump). Call `update` after every pose
  * (bones in their unmirrored world frame) and `settle` when a pose is first
- * shown. `under` are garments the body was cut away beneath (Kelly's own
+ * shown. `under` are garments the body was cut away beneath (the anatomy pilot's own
  * tight shorts): they stand in for the missing skin, and the waistband rises
  * to cover the cut. */
 export function fitBoardshorts(body:T.SkinnedMesh,material:T.Material,under:T.SkinnedMesh[]=[]){
@@ -72,7 +72,7 @@ export function fitBoardshorts(body:T.SkinnedMesh,material:T.Material,under:T.Sk
  const thighs=[boneIndex('thigh_l'),boneIndex('thigh_r')],calves=[boneIndex('calf_l'),boneIndex('calf_r')],feet=[boneIndex('foot_l'),boneIndex('foot_r')];
  const hips=thighs.map(at),knees=calves.map(at),mid=at(boneIndex('pelvis')).x;
  const hipY=(hips[0].y+hips[1].y)/2,kneeY=(knees[0].y+knees[1].y)/2,thigh=hipY-kneeY;
- // The skin at rest, world space, without the arms (Kelly rests in an A pose).
+ // The skin at rest, world space, without the arms (the anatomy pilot rests in an A pose).
  const surface:Skin[]=[],v=new T.Vector3();let coverTop=-Infinity;
  for(const mesh of [body,...under]){
   const geometry=mesh.geometry,joints=geometry.getAttribute('skinIndex'),weights=geometry.getAttribute('skinWeight'),count=geometry.getAttribute('position').count;
@@ -364,17 +364,22 @@ export function fitBoardshorts(body:T.SkinnedMesh,material:T.Material,under:T.Sk
  * hem, centred a little forward of the outside line (as on the real thing;
  * on the line, the select camera only saw them edge-on). */
 export const PANEL_FORWARD=.05;
-export const PANEL_STYLES=['solid','twin','pinstripes','chevron','check','diagonal','dots','zigzag'] as const;
-export type BoardshortPanel={style:typeof PANEL_STYLES[number];/** Across the leg (m). */width:number;color:T.ColorRepresentation;color2:T.ColorRepresentation};
+export const PANEL_STYLES=['solid','twin','pinstripes','chevron','check','diagonal','dots','zigzag','tartan','leopard','camo','hazard','patches'] as const;
+export type BoardshortPanel={style:typeof PANEL_STYLES[number];/** Across the leg (m). */width:number;color:T.ColorRepresentation;color2:T.ColorRepresentation;/** The shorts' own cloth in place of black: jean shorts. */cloth?:number};
+/** The black the shorts are cut in (a `cloth` is this much lighter, whatever the material's own shade). */
+const BLACK_CLOTH=new T.Color(0x141518),RIDE_BLACK_CLOTH=new T.Color(0x2b2e32);
 /** Print the side panel on a boardshorts material (the geometry's `panel`
  * attribute from fitBoardshorts); `set` changes the design, not the shader. */
 export function printBoardshortPanel(material:T.MeshStandardMaterial){
- const uniforms={panelColor:{value:new T.Color()},panelColor2:{value:new T.Color()},panelWidth:{value:.12},panelStyle:{value:0}};
+ const uniforms={panelColor:{value:new T.Color()},panelColor2:{value:new T.Color()},panelWidth:{value:.12},panelStyle:{value:0},panelDenim:{value:0}},black=material.color.clone();
+ // (The ride's shorts carry their black in their vertices, under a white material.)
+ const reference=black.r>.9?RIDE_BLACK_CLOTH:black.r>0?black:BLACK_CLOTH;
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 panel;varying vec2 vPanel;').replace('#include <begin_vertex>','#include <begin_vertex>\nvPanel=panel;');
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
-uniform vec3 panelColor,panelColor2;uniform float panelWidth,panelStyle;varying vec2 vPanel;
+uniform vec3 panelColor,panelColor2;uniform float panelWidth,panelStyle,panelDenim;varying vec2 vPanel;
+float panelHash(vec2 p){return fract(sin(dot(floor(p),vec2(127.1,311.7)))*43758.5453);}
 float panelBar(float x,float centre,float half_,float aa){return 1.-smoothstep(half_-aa,half_+aa,abs(x-centre));}`).replace('#include <color_fragment>',`#include <color_fragment>
 {
  // x: -1..1 across the panel; d: metres down from the waistband.
@@ -387,10 +392,27 @@ float panelBar(float x,float centre,float half_,float aa){return 1.-smoothstep(h
  else if(style==4){float cell=panelWidth/3.;vec2 g=floor(vec2((x+1.)*1.5,d/cell));m=band;col=mod(g.x+g.y,2.)<1.?panelColor:panelColor2;}
  else if(style==5){float c=fract((d+x*panelWidth*.5)/.045);m=band*(1.-smoothstep(.5-da*20.,.5+da*20.,c));}
  else if(style==6){float cell=panelWidth*.42;vec2 q=vec2(x*panelWidth*.5,d)/cell;q.x+=mod(floor(q.y),2.)*.5;vec2 f=fract(q)-.5;m=band*(1.-smoothstep(.3-aa,.3+aa,length(f)));}
- else{float z=abs(fract(d/.07)-.5)*4.-1.;m=band*max(panelBar(x,z*.5,.22,aa),max(panelBar(x,-.93,.05,aa),panelBar(x,.93,.05,aa)));col=abs(x)>.85?panelColor2:panelColor;}
+ else if(style==7){float z=abs(fract(d/.07)-.5)*4.-1.;m=band*max(panelBar(x,z*.5,.22,aa),max(panelBar(x,-.93,.05,aa),panelBar(x,.93,.05,aa)));col=abs(x)>.85?panelColor2:panelColor;}
+ // Tartan: two crossing setts and a fine over-check.
+ else if(style==8){vec2 g=vec2(x*panelWidth*.5,d)/.05;float sx=step(.5,fract(g.x)),sy=step(.5,fract(g.y));m=band;col=mix(panelColor*.45,panelColor,(sx+sy)*.5);
+  col=mix(col,panelColor2,max(panelBar(fract(g.x+.25),.5,.06,.02),panelBar(fract(g.y+.25),.5,.06,.02)));}
+ // Leopard: dark broken rings on the colour.
+ else if(style==9){vec2 g=vec2(x*panelWidth*.5,d)/.034;vec2 c=floor(g),f=fract(g)-.5-(vec2(panelHash(c),panelHash(c+7.))-.5)*.4;float r=length(f*vec2(1.,.8+.5*panelHash(c+3.)));
+  m=band;col=mix(panelColor,panelColor2,(1.-smoothstep(.3,.36,r))*smoothstep(.13,.19,r)*step(.25,panelHash(c+11.))*step(.12,abs(fract(atan(f.y,f.x)*.48+panelHash(c))-.5)));}
+ // Camo: three shades in soft blots.
+ else if(style==10){vec2 g=vec2(x*panelWidth*.5,d)*26.;float n=sin(g.x*1.3+sin(g.y*1.7))*sin(g.y*1.1+sin(g.x*2.3))+.4*sin(g.x*3.1+g.y*2.7);m=band;col=n>.35?panelColor2:n<-.3?panelColor*.55:panelColor;}
+ // Hazard: fat slanting stripes.
+ else if(style==11){float c=fract((d+x*panelWidth*.5)/.09);m=band;col=c<.5?panelColor:panelColor2;}
+ // Patches: stitched-on squares of other cloth, askew, down the leg.
+ else if(style==12){vec2 g=vec2(x*.5+.5,d/panelWidth/.95);float row=floor(g.y),odd=mod(row,2.);vec2 f=vec2(g.x,fract(g.y))-.5;f.x+=(odd-.5)*.16;float a=(panelHash(vec2(row,3.))-.5)*.5;f=vec2(cos(a)*f.x-sin(a)*f.y,sin(a)*f.x+cos(a)*f.y);
+  float box=max(abs(f.x),abs(f.y)),inside=1.-smoothstep(.33,.34,box);m=band*inside*step(.5,d/panelWidth);col=odd>.5?panelColor2:panelColor;
+  col=mix(col,vec3(.93,.9,.8),(1.-smoothstep(.02,.03,abs(box-.28)))*step(.5,fract((abs(f.x)>abs(f.y)?f.y:f.x)*9.)));}
+ // Denim: a twill's slant and worn, paler thighs.
+ if(panelDenim>.5&&d>-.5){float twill=fract((vPanel.x+d)*260.);diffuseColor.rgb*=.86+.22*step(.5,twill);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.5+.02,.5*(1.-smoothstep(.04,.11,abs(vPanel.x-${PANEL_FORWARD.toFixed(3)}+.07)))*smoothstep(.1,.2,d)*(1.-smoothstep(.3,.45,d)));}
  diffuseColor.rgb=mix(diffuseColor.rgb,col,m);
 }`);
  };
  material.customProgramCacheKey=()=>'boardshorts-panel';
- return {set(panel:BoardshortPanel){uniforms.panelColor.value.set(panel.color);uniforms.panelColor2.value.set(panel.color2);uniforms.panelWidth.value=panel.width;uniforms.panelStyle.value=PANEL_STYLES.indexOf(panel.style);}};
+ return {set(panel:BoardshortPanel){uniforms.panelColor.value.set(panel.color);uniforms.panelColor2.value.set(panel.color2);uniforms.panelWidth.value=panel.width;uniforms.panelStyle.value=PANEL_STYLES.indexOf(panel.style);
+  uniforms.panelDenim.value=panel.cloth===undefined?0:1;material.color.copy(black);if(panel.cloth!==undefined)material.color.multiply(new T.Color(panel.cloth)).multiply(new T.Color(1/reference.r,1/reference.g,1/reference.b));}};
 }

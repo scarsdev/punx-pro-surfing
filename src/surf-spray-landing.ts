@@ -32,8 +32,10 @@ export function createFaceProfile(){
    top=Math.max(2,top);ready=true;
   },
   /** Where on the face (u) a point has come down onto it, or -1 while it is
-   * still above the water. Behind the crest is never left hanging: it lands on
-   * the crest. */
+   * still above the water. Thrown over the crest it never lands: it falls away
+   * behind the wave. (It used to land on the crest at once, even still high in
+   * the air, and lie along the lip for the whole fade: a straight white line of
+   * "foam" on the lip after a cutback's spray, then gone; the user, Oct 2026.) */
   landing(px:number,py:number,pz:number){
    if(!ready)return -1;
    const w=(pz-zs[0])*dir;
@@ -43,7 +45,7 @@ export function createFaceProfile(){
     const w0=(zs[i]-zs[0])*dir,t=w1>w0?(w-w0)/(w1-w0):0;
     return py<=ys[i]+(ys[i+1]-ys[i])*t?uAt(i)+(uAt(i+1)-uAt(i))*t:-1;
    }
-   return uAt(top-1);
+   return -1;
   },
   /** The point on the face at u, x along the wave, lying just off the water. */
   at(u:number,x:number,out:T.Vector3){

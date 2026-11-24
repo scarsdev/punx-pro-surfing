@@ -23,3 +23,13 @@ test('a blowout warns first (no push, alert SFX), then blasts',()=>{
  assert.equal(blowoutWarning(b),false);assert.ok(blowoutEnvelope(b)>.3,'then the blast');
  assert.ok(AUDIO_EVENTS.some(e=>e.id==='sfx:barrel-blowout'&&/warning/i.test(e.name)),'assignable on the audio page');
 });
+import {blowoutPush} from './surf-blowout';
+test('the blast pushes forward toward the exit: a hard stall digs in against half of it, none once out on the shoulder',()=>{
+ const full=blowoutPush(1,10,12,5);
+ assert.equal(full,BLOWOUT.along);
+ assert.ok(Math.abs(blowoutPush(1,10,12,5,.8)-full*(1-BLOWOUT.hardStall))<1e-9,'a hard stall digs in against its share');
+ assert.ok(blowoutPush(1,10,12,5,.4)>blowoutPush(1,10,12,5,.8),'a half stall less');
+ assert.equal(blowoutPush(1,12*BLOWOUT.exit,12,5),0,'nothing past the exit speed');
+ assert.equal(blowoutPush(1,10,12,-BLOWOUT.shoulder),0,'gone once spat out onto the shoulder');
+ assert.equal(blowoutPush(0,10,12,5),0,'only while it blows');
+});

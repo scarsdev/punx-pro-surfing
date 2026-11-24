@@ -99,7 +99,8 @@ test('V4 faster peel profile still launches, releases all eight grabs and lands 
    const a=m.aerial;if(a.grab.weight>.99)acquired=true;
    if((a.phase==='launch'||a.phase==='flight')&&a.lipU!==null){const z=sampleTravellingWave(a.position[0],a.lipU,start+m.age,settings)[2]+a.lipOffsetZ;maxLipZError=Math.max(maxLipZError,Math.abs(a.position[2]-z));}
    if(a.phase==='flight'&&a.progress>=.98&&extendedAt===null)extendedAt=a.flightTime;
-   if(a.phase==='flight'&&a.velocity[1]<0&&a.height<.3){assert.equal(a.grab.weight,0,grab.id);openBeforeContact=true;}
+   // (Within .3 m of the face, or the last step before it: the slam covers more than that in one step.)
+   if(a.phase==='flight'&&a.velocity[1]<0&&a.height<Math.max(.3,-a.velocity[1]*DT*1.5)){assert.equal(a.grab.weight,0,grab.id);openBeforeContact=true;}
   }
   assert.equal(m.aerial.phase,'landing',`${grab.id}: ${m.reason||m.aerial.failure}`);
   assert.ok(acquired&&openBeforeContact,`${grab.id}: readable grab and precontact release`);

@@ -10,9 +10,10 @@ import type {BreakId} from './break-profile';
 // range starts at 18 s so the spacing looks right (~120-180 m).
 export const SWELL_PERIOD_RANGE=[18,27] as const;
 /** Breaks whose set stacks closer than the open sea's lines: Snapper's Superbank, where photographs show the
- * lines 60-80 m apart down the point (9.5-12.5 s at the game's wave speed). The next wave of the set comes
- * that much sooner too. */
-export const SET_PERIOD_RANGE:Partial<Record<BreakId,readonly [number,number]>>={snapper:[9.5,12.5]};
+ * lines 60-80 m apart down the point (9.5-12.5 s at the game's wave speed); Angourie at half the open sea's period,
+ * twice the waves (the user, Oct 23: "wave period looks really unrealistic for angourie double it so theres twice as
+ * many waves in the same period"). The next wave of the set comes that much sooner too. */
+export const SET_PERIOD_RANGE:Partial<Record<BreakId,readonly [number,number]>>={snapper:[9.5,12.5],angourie:[9,13.5]};
 export const setPeriodRange=(id:BreakId|undefined):readonly [number,number]=>(id&&SET_PERIOD_RANGE[id])||SWELL_PERIOD_RANGE;
 /** Bigger swell has a longer period (and so wider spacing): about 18 s for
  * 1.5 m surf rising to 27 s at 6 m, with a little variety per session. */
@@ -24,7 +25,9 @@ export function swellPeriod(s:WaveSettings){
 }
 /** Crest-to-trough height of the open-sea lines: smaller than the breaking
  * wave (they have not shoaled yet), but clearly more than a lake. */
-export const swellHeight=(s:WaveSettings)=>Math.min(2,Math.max(.35,s.height*.3));
+// (A third more than before, Nov 24 2026: from the air the sea out the back read flat, the ridden wave the only one that
+// ever came; the user, "add some swell lines ... looks silly and fake".)
+export const swellHeight=(s:WaveSettings)=>Math.min(2.4,Math.max(.45,s.height*.4));
 
 export interface SwellTrainFrame {crestZ:number;spacing:number;height:number;edge:number;riderX:number;riderZ:number;
  /** Where a line is drawn as a breaking wave instead (lineup-waves.ts): centre z, half-width, weight (0..1)

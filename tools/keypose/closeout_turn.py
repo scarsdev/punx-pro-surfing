@@ -6,7 +6,9 @@ all the way down: the back leg straight to the tail, driving his hips out past t
 front leg with its knee forward under his chest at the front shoulder, not back at the tail, folded at the hips so his
 head and shoulders come down over that knee, the head about level with the back knee, chest open, back arm straight up
 at the sky with a slight bend at the elbow, front arm straight down at the bottom of the wave, both palms open to the
-camera down the line, eyes down on where he lands; he lands standing over the middle of the board, absorbs it deep,
+camera down the line, eyes down on where he lands; he lands standing over the middle of the board, absorbs it (not too
+deep: user, 4 Nov 2026, the hips at 0.28 m and the chest over the knees was "a little too compressed ... too squatty",
+then 0.42 m "less squatty please": a light knee bend, chest up),
 and rises ready to carry the speed on past the section.
 Timed to the game's contract (surf-closeout-turn.ts CLOSEOUT_CLIP): the hit 0-0.4 s, off the lip 0.4-1.1 s, the landing
 absorbed 1.1-1.45 s, rising to ride on 1.45-1.7 s. Authored in the feet frame (x nose, y deck, z toes); the game mirrors
@@ -30,7 +32,7 @@ once he is back over the board.
   0.66-  held all the way down (user, 2 Nov: "hold that styling ... until he hits the bottom of the wave"): legs and
   0.98   fold held on the board, back arm kept up at the sky, front arm down at the water, as it levels over it
   1.20   touched down (1.10) coming back over the middle of the board
-  1.30   absorbed deep, chest over his knees, hands forward and low
+  1.30   absorbed, a light bend at the knees, chest up, hands forward and low
   1.70   rising, front arm out down the line, back arm low: ready for the bottom turn
 
   python closeout_turn.py out.json
@@ -73,10 +75,10 @@ KEYS=[
  (0.84,direct({'pelvis':[0.28,0.42,-0.50],'thigh_l':[0.38,0.42,-0.50],'thigh_r':[0.18,0.42,-0.50],'foot_l':[0.18,0.10,-0.05],'foot_r':[-0.58,0.15,-0.10],'spine_01':[0.26,0.49,-0.40],'spine_03':[0.22,0.65,-0.20],'neck_01':[0.20,0.73,-0.09],'Head':[0.24,0.77,-0.01],'upperarm_l':[0.37,0.68,-0.06],'upperarm_r':[0.04,0.75,-0.17],'calf_l':[0.46,0.44,-0.06],'calf_r':[-0.17,0.28,-0.27],'hand_l':[0.75,0.27,-0.08],'lowerarm_l':[0.55,0.46,-0.08],'hand_r':[-0.21,1.13,0.14],'lowerarm_r':[-0.11,0.94,-0.02]},[1.0,1.0])),
  (0.98,direct({'pelvis':[0.28,0.42,-0.50],'thigh_l':[0.38,0.42,-0.50],'thigh_r':[0.18,0.42,-0.50],'foot_l':[0.18,0.10,-0.05],'foot_r':[-0.58,0.15,-0.10],'spine_01':[0.26,0.49,-0.40],'spine_03':[0.22,0.65,-0.20],'neck_01':[0.20,0.73,-0.09],'Head':[0.23,0.77,-0.00],'upperarm_l':[0.37,0.68,-0.06],'upperarm_r':[0.04,0.75,-0.17],'calf_l':[0.46,0.44,-0.06],'calf_r':[-0.17,0.28,-0.27],'hand_l':[0.67,0.22,-0.08],'lowerarm_l':[0.51,0.43,-0.08],'hand_r':[-0.14,1.17,0.14],'lowerarm_r':[-0.07,0.97,-0.02]},[1.0,1.0])),
  # Touchdown, standing over the middle of the board, absorbed deep, rising to ride on.
- (1.20,[ .00,1.00, .00],1.0,[ .00,.40,.00,.00],[ 22,  4],  0,[ .32,-.15, .15],[-.35,-.10, .30],.35,under,side,[.3,.3],0.),
- (1.30,[ .00,1.00, .00],1.0,[ .00,.28,.00,.00],[ 38,  6],  0,[ .30,-.28, .18],[-.32,-.25, .32],.50,under,side,[.3,.3],0.),
- (1.45,[ .00,1.00, .00],1.0,[ .00,.29,.00,.00],[ 36,  6],  2,[ .30,-.28, .15],[-.32,-.22, .32],.50,under,side,[.3,.3],0.),
- (1.70,[ .00,1.00, .00],1.0,[ .00,.40,.00,.00],[ 18,  4],  5,[ .35,-.20,-.05],[-.40, .02, .25],.35,under,side,[.3,.3],0.),
+ (1.20,[ .00,1.00, .00],1.0,[ .00,.53,.00,.00],[ 12,  4],  0,[ .32,-.15, .15],[-.35,-.10, .30],.35,under,side,[.3,.3],0.),
+ (1.30,[ .00,1.00, .00],1.0,[ .00,.50,.00,.00],[ 16,  4],  0,[ .30,-.22, .18],[-.32,-.19, .32],.40,under,side,[.3,.3],0.),
+ (1.45,[ .00,1.00, .00],1.0,[ .00,.54,.00,.00],[ 14,  4],  2,[ .30,-.22, .15],[-.32,-.16, .32],.40,under,side,[.3,.3],0.),
+ (1.70,[ .00,1.00, .00],1.0,[ .00,.62,.00,.00],[ 10,  3],  5,[ .35,-.16,-.05],[-.40, .06, .25],.35,under,side,[.3,.3],0.),
 ]
 # Eyes down past the front hand at the water he lands on, laid out off the lip all the way down (bake "look", SMPL left
 # wrist).

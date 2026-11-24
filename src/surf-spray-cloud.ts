@@ -38,6 +38,8 @@ export interface SprayCloudEmit {
  out:T.Vector3;
  /** 0-1.5 how hard it is thrown (count and speed). */
  strength:number;
+ /** Emission rate multiplier (default 1): a burst throws more than full strength's count. */
+ density?:number;
 }
 export function createSprayCloud(){
  const C=SPRAY_CLOUD,N=C.capacity;
@@ -120,7 +122,7 @@ export function createSprayCloud(){
    if(!e||e.strength<=.03){carry=0;return;}
    const speed=Math.min(C.maxSpeed,Math.max(C.minSpeed,e.sweep.length()*C.speed));
    dir.copy(e.sweep).addScaledVector(e.out,-e.sweep.dot(e.out));if(dir.lengthSq()<1e-6)dir.set(0,1,0);dir.normalize();
-   carry+=C.rate*Math.min(1.5,e.strength)*dt;
+   carry+=C.rate*Math.min(1.5,e.strength)*(e.density??1)*dt;
    let count=0;while(carry>=1&&count<N){carry-=1;emitOne(e,speed*(.8+.2*Math.min(1.5,e.strength)));count++;}
    if(count>0)for(const a of attributes)a.needsUpdate=true;
   },

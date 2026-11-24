@@ -13,6 +13,9 @@ export const KEYPOSE_CLIPS_URL='/assets/surfer-keypose/clips.json';
  * always loaded: BacksideReo/BacksideReoSlide (backside_reo.py) and
  * FrontsideSnapRelease/FrontsideSnapReleaseSlide (frontside_snap_release.py). */
 export const MOVE_CLIPS_URL='/assets/surfer-moves/clips.json';
+/** The chord tricks' animations (airs, exits, face and tube tricks: STAB's own key poses, tools/stab-tricks), always
+ * loaded: AirTrick_<id> and FaceTrick_<id>. */
+export const TRICK_CLIPS_URL='/assets/surfer-tricks/clips.json';
 export function captureMotionRequested(search:string=typeof location!=='undefined'?location.search:''){
  const m=new URLSearchParams(search).get('motion');return m==='capture'||m==='kimodo'||m==='keypose';
 }

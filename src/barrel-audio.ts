@@ -1,4 +1,5 @@
 import {startAllocatedSource,connectAllocatedSource,allocatedBuffer} from './audio-allocations';
+import {gameAudioOut} from './game-audio-tape';
 /** User-supplied entry cue (or an explicitly looping heartbeat). Sources never stack. Web Audio is
  * unlocked by a real page gesture; gamepad-only users have an enable button. */
 export function createBarrelAudio(url:string,options:{loop?:boolean;volume?:number}={}){
@@ -22,7 +23,7 @@ export function createBarrelAudio(url:string,options:{loop?:boolean;volume?:numb
   if(disposed)return;
   try{
    ctx??=new AudioContext();gain??=ctx.createGain();gain.gain.value=muted?0:volume;
-   gain.disconnect();gain.connect(ctx.destination);
+   gain.disconnect();gain.connect(gameAudioOut(ctx));
    await ctx.resume();
    if(disposed)return;
    if(!buffer&&!loading)loading=(async()=>{

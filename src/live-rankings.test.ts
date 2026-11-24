@@ -12,7 +12,7 @@ function surf(c:Career,event:TourEvent,win:boolean){
 }
 
 test('between events the live rankings are the season standings, with movement since the event before',()=>{
- const c=newCareer('gabriel-medina',2026);
+ const c=newCareer('tico-navalha',2026);
  assert.ok(liveRankings(c).every(r=>r.points===0&&r.rank===0&&r.move===0&&r.alive===undefined),'nothing surfed: no ranks, no movement');
  const first=startTourEvent(c,'cloudbreak',71)!;surf(c,first,true);surf(c,first,true);surf(c,first,true);
  const one=liveRankings(c),season=seasonStandings(c);
@@ -26,7 +26,7 @@ test('between events the live rankings are the season standings, with movement s
 });
 
 test('during an event: eliminated surfers are counted at their place, surfers still in at the lowest place they can finish',()=>{
- const c=newCareer('gabriel-medina',2026),event=startTourEvent(c,'cloudbreak',71)!;
+ const c=newCareer('tico-navalha',2026),event=startTourEvent(c,'cloudbreak',71)!;
  // Before anyone surfs: all eight are in, each guaranteed 8th.
  let live=provisionalPlacings(event);
  assert.equal(live.alive.length,8);assert.ok(Object.values(live.places).every(p=>p===8));

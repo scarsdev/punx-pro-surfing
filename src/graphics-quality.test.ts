@@ -7,10 +7,10 @@ test('lower settings never draw more, or run more passes, than higher ones',()=>
  for(const [lo,hi] of [[low,medium],[medium,high]]){
   assert.ok(lo.pixelRatio<=hi.pixelRatio&&lo.transmission<=hi.transmission);
   assert.ok(lo.screenRefraction||!hi.screenRefraction,'never a second scene draw below a setting that skips it');
-  assert.ok(!lo.softParticles||hi.softParticles);assert.ok(!lo.liveReflections||hi.liveReflections);assert.ok(!lo.roughDiffuse||hi.roughDiffuse);
-  assert.ok(lo.backFaces<=hi.backFaces);
+  assert.ok(!lo.softParticles||hi.softParticles);assert.ok(!lo.liveReflections||hi.liveReflections);assert.ok(!lo.roughDiffuse||hi.roughDiffuse);assert.ok(!lo.coastGi||hi.coastGi);assert.ok(!lo.deepSets||hi.deepSets);
+  assert.ok(lo.backFaces<=hi.backFaces);assert.ok(lo.underwaterLife<=hi.underwaterLife);
  }
- assert.deepEqual(high,{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true,backFaces:1},'HIGH: full density, every effect');
+ assert.deepEqual(high,{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true,coastGi:true,deepSets:true,backFaces:1,underwaterLife:1},'HIGH: full density, every effect');
  assert.ok(high.screenRefraction&&medium.screenRefraction&&low.screenRefraction,'every setting draws the scene once (the owner compared HIGH both ways)');
 });
 

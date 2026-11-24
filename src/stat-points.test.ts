@@ -33,25 +33,25 @@ test('taking one: in the tube, a big air, or the lip at the end',()=>{
 
 test('each surfer finds his own; points are spent once each, never past the cap or what was found',()=>{
  const storage=memory();
- assert.equal(findPickup(storage,'kelly-slater','snapper:1'),true);assert.equal(findPickup(storage,'kelly-slater','snapper:1'),false,'once');
- assert.equal(findPickup(storage,'tom-curren','snapper:1'),true,'his own');assert.equal(findPickup(storage,'kelly-slater','nowhere:9'),false);
- assert.equal(unspent(readStatPoints(storage,'kelly-slater')),1);
- assert.ok(spendPoint(storage,'kelly-slater','air'));assert.ok(!spendPoint(storage,'kelly-slater','air'),'none left');
- assert.equal(readStatPoints(storage,'kelly-slater').spent.air,1);assert.equal(readStatPoints(storage,'tom-curren').spent.air,0);
- for(const v of STAT_VENUES)for(const slot of [1,2] as const)findPickup(storage,'gabriel-medina',pickupId(v,slot));
- for(let i=0;i<STAT_UPGRADES.cap;i++)assert.ok(spendPoint(storage,'gabriel-medina','barrel'));
- assert.ok(!spendPoint(storage,'gabriel-medina','barrel'),'maxed');
- for(const k of STAT_KEYS)while(spendPoint(storage,'gabriel-medina',k));
- const maxed=readStatPoints(storage,'gabriel-medina');
+ assert.equal(findPickup(storage,'cletus-rawlins','snapper:1'),true);assert.equal(findPickup(storage,'cletus-rawlins','snapper:1'),false,'once');
+ assert.equal(findPickup(storage,'spike-dooley','snapper:1'),true,'his own');assert.equal(findPickup(storage,'cletus-rawlins','nowhere:9'),false);
+ assert.equal(unspent(readStatPoints(storage,'cletus-rawlins')),1);
+ assert.ok(spendPoint(storage,'cletus-rawlins','air'));assert.ok(!spendPoint(storage,'cletus-rawlins','air'),'none left');
+ assert.equal(readStatPoints(storage,'cletus-rawlins').spent.air,1);assert.equal(readStatPoints(storage,'spike-dooley').spent.air,0);
+ for(const v of STAT_VENUES)for(const slot of [1,2] as const)findPickup(storage,'tico-navalha',pickupId(v,slot));
+ for(let i=0;i<STAT_UPGRADES.cap;i++)assert.ok(spendPoint(storage,'tico-navalha','barrel'));
+ assert.ok(!spendPoint(storage,'tico-navalha','barrel'),'maxed');
+ for(const k of STAT_KEYS)while(spendPoint(storage,'tico-navalha',k));
+ const maxed=readStatPoints(storage,'tico-navalha');
  assert.ok(STAT_KEYS.every(k=>maxed.spent[k]===STAT_UPGRADES.cap));assert.equal(unspent(maxed),0,'every pickup spent: a maxed surfer');
 });
 
 test('a damaged or edited save can\'t buy pips',()=>{
  const storage=memory();
- storage.setItem(STAT_POINTS_KEY,JSON.stringify({'kelly-slater':{found:['snapper:1','snapper:1','fake:1',7],spent:{air:9,speed:4}},nobody:{found:['jbay:1']}}));
- const p=readStatPoints(storage,'kelly-slater');
+ storage.setItem(STAT_POINTS_KEY,JSON.stringify({'cletus-rawlins':{found:['snapper:1','snapper:1','fake:1',7],spent:{air:9,speed:4}},nobody:{found:['jbay:1']}}));
+ const p=readStatPoints(storage,'cletus-rawlins');
  assert.deepEqual(p.found,['snapper:1']);assert.equal(p.spent.speed+p.spent.air,1,'no more spent than found');
- findPickup(storage,'tom-curren','jbay:2');assert.ok(!('nobody' in JSON.parse(storage.getItem(STAT_POINTS_KEY)!)),'unknown surfers dropped on save');
- const broken=memory();broken.setItem(STAT_POINTS_KEY,'{nope');assert.deepEqual(readStatPoints(broken,'kelly-slater').found,[]);
- assert.equal(unspent(readStatPoints(undefined,'kelly-slater')),0);
+ findPickup(storage,'spike-dooley','jbay:2');assert.ok(!('nobody' in JSON.parse(storage.getItem(STAT_POINTS_KEY)!)),'unknown surfers dropped on save');
+ const broken=memory();broken.setItem(STAT_POINTS_KEY,'{nope');assert.deepEqual(readStatPoints(broken,'cletus-rawlins').found,[]);
+ assert.equal(unspent(readStatPoints(undefined,'cletus-rawlins')),0);
 });

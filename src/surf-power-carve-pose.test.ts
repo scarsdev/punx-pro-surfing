@@ -48,7 +48,7 @@ test('power carve extends the front leg, loads rear knee and keeps both ankles p
   t.diagnostic(`knee flex front ${front}, rear ${rear}; pelvis ${f.p('pelvis').toArray()}; ankle error ${f.overlay.metrics.maxFootError}`);
   assert.ok(front<rear-15,'front leg drives long while rear knee remains loaded');
   assert.ok(front>=11&&rear<136,'no locked or collapsed knees');
-  // Kelly Slater's Pro Surfer drive (1 Oct reference): back arm up, front arm out and down (was the reverse).
+  // the classic console surf game drive (1 Oct reference): back arm up, front arm out and down (was the reverse).
   assert.ok(f.p('hand_r').y>f.p('hand_l').y+.25,'arms open independently: back hand high, front hand low');
   for(const [i,s]of ['l','r'].entries())assert.ok(f.p(`foot_${s}`).distanceTo(ankles[i])<1e-5);
   f.lengths().forEach(([n,v],i)=>assert.ok(Math.abs(v-lengths[i][1])<2e-6,`${n} stretched`));

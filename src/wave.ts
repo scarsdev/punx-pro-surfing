@@ -3,22 +3,33 @@
  * The same evaluator drives geometry and any future surface queries.
  */
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
-import {performanceWave} from './initial-breaks';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
-import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
+import {CREST_BEND,crestBendArcExcess,crestBendFor,crestBendOffset,crestBendSlope} from './crest-bend';
+import {CLOSEOUTS,SECTION_HEIGHT_CAP,TEAHUPOO_PASS,teahupooPass,teahupooRunOut,crestAt,hardShoreClip,wrapSwellDistance,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakVariant,sampleBreak,type BreakId,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ,breakWaveQuality,wavePerformance} from './break-profile';
+import {WAVE_QUALITY} from './wave-quality';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
-import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
+import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionBreaker,sectionLeadAt,shoalExtent,lineSectionKind,wedgeStackAt,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
-import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
+import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,reefThrowLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawBasin,reefDrawSeabedCap,reefDrawEnvelope,reefDrawLead,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
+import {poolCrossDisplaceAll,poolCrossFrames} from './wave-pool-wedge';
+const poolCross={y:0,lx:0,lz:0};
+import {ROUND_TUBE,roundTubeLook,roundTubeShape} from './round-tube';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
  tubeWidth?:number }
 export interface SecretWave {origin:number;epoch:number;offset:number;seed:number;sectionScale?:number;boardSpeedScale?:number}
-export interface WaveSettings extends WaveShapeSettings {profile?:BreakProfile;secret?:SecretWave;conditions?:Readonly<SessionConditions>;equipment?:BoardId;playstyle?:SurfPlaystyle;conditionRecipe?:WaveShapeSettings;conditionKey?:string;
+export interface WaveSettings extends WaveShapeSettings {
+ /** ROUND TUBE (round-tube.ts, ?barrel=round): the round O tube and thick lip prototype. */
+ roundTube?:boolean;
+ /** NATURAL CREST (?crest=natural): the lip breaking up as it nears the curl, untouched out on the shoulder. */
+ naturalCrest?:boolean;
+ profile?:BreakProfile;secret?:SecretWave;conditions?:Readonly<SessionConditions>;equipment?:BoardId;playstyle?:SurfPlaystyle;conditionRecipe?:WaveShapeSettings;conditionKey?:string;
  /** This ride's wave (break-profile.ts setBreakVariant), kept so a replay rebuilds it. */waveVariant?:number;
- /** The inside branch of a forking wave (wave-fork.ts): its crest bends off from the split. */fork?:WaveFork}
+ /** The inside branch of a forking wave (wave-fork.ts): its crest bends off from the split. */fork?:WaveFork
+ /** The wave pool's wave (main.ts ?venue=wave-pool, no break profile): its wedge comes in on every wave
+  * (wave-pool-wedge.ts). */pool?:boolean}
 export const defaults: WaveSettings = { height: 4.2, steepness: 0.75, incomingSteepness:.75, throw: 2.8, thickness: 0.35, speed: 1.6, hollow:.75, waveSpeed:18 };
 // Shared riding pace: give linked turns time to reconnect with the pocket,
 // while the full wave travels faster toward shore. Shape-study defaults stay available.
@@ -28,8 +39,11 @@ const shapeKeys=['height','steepness','incomingSteepness','throw','thickness','s
 export function waveBarrelRoundness(s:WaveSettings,sectionBox=1){
  if(s.secret)return 1;
  if(Number.isFinite(s.barrelRoundness))return Math.max(0,Math.min(1,s.barrelRoundness!));
- // (Beran "draws like Teahupoo": its boxy sections round into the same oval tube, the lip thrown wide.)
- return s.profile?.id==='skeleton-bay'?1:s.profile?.id==='teahupoo'?smooth(.6,.85,sectionBox):s.profile?.id==='beran'?smooth(.3,.75,sectionBox):0;
+ // (Beran "draws like Teahupoo": its boxy sections round into the same oval tube, the lip thrown wide. Pipeline's
+ // barrels too (user, Oct 2026, of its 15 m throw on an 8 m face: "yes make more rounded"): one oval about as wide as
+ // it is tall, with no corner where the face turns over into the lip.)
+ const id=s.profile?.id;
+ return id==='skeleton-bay'?1:id==='teahupoo'||id==='pipeline'?smooth(.6,.85,sectionBox):id==='beran'?smooth(.3,.75,sectionBox):0;
 }
 /** 25% retains the original small surface variations; higher values add broad lumps. */
 export function waveWallVariance(s:WaveShapeSettings){
@@ -91,7 +105,14 @@ export const WHITEWATER_FOAM={ahead:60,face:[.16,.24] as const};
 export const PEEL_THROW={throw:.5,throwSlow:1.2,thickness:.5,throwRange:[.72,1.28] as const,thicknessRange:[.75,1.15] as const};
 export const peelThrowScale=(change:number)=>Math.max(PEEL_THROW.throwRange[0],Math.min(PEEL_THROW.throwRange[1],1+(change>1?PEEL_THROW.throw:PEEL_THROW.throwSlow)*(change-1)));
 export const peelThicknessScale=(change:number)=>Math.max(PEEL_THROW.thicknessRange[0],Math.min(PEEL_THROW.thicknessRange[1],1-PEEL_THROW.thickness*(change-1)));
-const localCache=new WeakMap<WaveSettings,{profile:BreakProfile;variant:number;version:number;base:WaveShapeSettings;values:Map<number,{shape:WaveShapeSettings;section:BreakSection;cue:BreakCue|undefined}>}>();
+const localCache=new WeakMap<WaveSettings,{profile:BreakProfile;variant:number;version:number;base:WaveShapeSettings;values:Map<number,{shape:WaveShapeSettings;section:BreakSection;cue:BreakCue|undefined;stack?:{share:number;lumps:number}}>}>();
+/** A section's height under its break's cap (SECTION_HEIGHT_CAP): a smooth minimum over the last metre, never below
+ * the session's own swell. */
+function cappedSectionHeight(height:number,session:number,id:BreakId){
+ const limit=SECTION_HEIGHT_CAP[id];if(limit===undefined)return height;
+ const cap=Math.max(limit,session),k=1,gap=Math.max(k-Math.abs(height-cap),0);
+ return Math.min(height,cap)-gap*gap/(4*k);
+}
 function localSection(s:WaveSettings,x:number){
  const profile=s.profile!;let c=localCache.get(s);
  const variant=breakVariant(profile),version=breakShapeVersion(profile);
@@ -109,9 +130,11 @@ function localSection(s:WaveSettings,x:number){
  // performance wave's (initial-breaks.ts: Lowers) further, under the tube. The
  // secret giant wave keeps only the strengthening, and never peels slower
  // than SECRET_PACE_FLOOR: it is a bonus barrel ride.
- const paced=hasBreakPacing(profile.id),perf=performanceWave(profile.id),soft=(paced||perf)&&!s.secret?1:0,pace=paced&&s.secret?Math.max(SECRET_PACE_FLOOR,section.pace):section.pace;
+ // (A wave that isn't a good one, wave-quality.ts, softens as a paced break's does; one that won't barrel surfs as a
+ // performance wave.)
+ const quality=s.secret?'clean':breakWaveQuality(profile),paced=hasBreakPacing(profile.id),perf=wavePerformance(profile),soft=(paced||perf||quality!=='clean')&&!s.secret?1:0,pace=paced&&s.secret?Math.max(SECRET_PACE_FLOOR,section.pace):section.pace;
  const hollowFloor=perf?perf.hollow:Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow);
- const value:{section:BreakSection;cue:BreakCue|undefined;shape:WaveShapeSettings}={section,cue:s.secret?undefined:breakCueAt(profile,x),shape:{height:s.height*section.height,
+ const value:{section:BreakSection;cue:BreakCue|undefined;shape:WaveShapeSettings;stack?:{share:number;lumps:number}}={section,cue:s.secret?undefined:breakCueAt(profile,x),shape:{height:cappedSectionHeight(s.height*section.height,s.height,profile.id),
   steepness:Math.min(1,Math.max(s.steepness-SECTION_SOFTEN.steepness*soft,s.steepness+section.steepness-.75)),
   incomingSteepness:Math.min(1,Math.max(s.incomingSteepness-SECTION_SOFTEN.steepness*soft,s.incomingSteepness+section.wall-.75)),
   throw:s.throw*Math.max(soft?perf?.throw??SECTION_SOFTEN.projection:1,section.projection),thickness:s.thickness*Math.max(1,.8+.4*section.pitch)*(profile.id==='skeleton-bay'&&!s.secret?2.2:1),
@@ -124,7 +147,10 @@ function localSection(s:WaveSettings,x:number){
  const branch=s.fork?forkBranchWeight(s.fork,x):0;
  if(branch>0){const v=value.shape,b=WAVE_FORK.branch;v.height*=1+(b.height-1)*branch;v.hollow=Math.min(1,v.hollow+b.hollow*branch);v.throw*=1+(b.throw-1)*branch;v.thickness*=1+(b.thickness-1)*branch;}
  const white=s.secret?0:section.whitewater??0;
- if(white>0){const v=value.shape;v.hollow*=1-white;v.throw*=1-(1-WHITEWATER_SHAPE.throw)*white;v.steepness+=(Math.min(v.steepness,WHITEWATER_SHAPE.steepness)-v.steepness)*white;v.incomingSteepness+=(Math.min(v.incomingSteepness,WHITEWATER_SHAPE.steepness)-v.incomingSteepness)*white;}
+ // (The face broadens and stands up again over the crumble's long natural edge, whitewaterFace, not the foam's.)
+ const whiteFace=s.secret?0:section.whitewaterFace??white;
+ if(white>0){const v=value.shape;v.hollow*=1-white;v.throw*=1-(1-WHITEWATER_SHAPE.throw)*white;}
+ if(whiteFace>0){const v=value.shape;v.steepness+=(Math.min(v.steepness,WHITEWATER_SHAPE.steepness)-v.steepness)*whiteFace;v.incomingSteepness+=(Math.min(v.incomingSteepness,WHITEWATER_SHAPE.steepness)-v.incomingSteepness)*whiteFace;}
  // A fat section (per-wave, break-profile.ts waveMoods) is the one place the
  // wave may soften below its authored shape: less hollow, a less vertical
  // face, and a thinner, tighter throw.
@@ -139,13 +165,22 @@ function localSection(s:WaveSettings,x:number){
  // barrel entered from behind the peak is a backdoor barrel); a bank throws thick and fast.
  const line=s.secret?undefined:lineSectionShapeAt(waveLineSections(s),x);
  if(line){
-  const k=LINE_SECTIONS.kinds[line.section.kind],w=line.weight,v=value.shape;
-  v.throw*=1+(k.throw-1)*w;v.thickness*=1+(k.thickness-1)*w;v.hollow=Math.min(1,Math.max(0,v.hollow+k.hollow*w));
+  // (A joined fast section's racing tube keeps a tube: line-sections.ts sectionBreaker.)
+  const k=LINE_SECTIONS.kinds[line.section.kind],b=sectionBreaker(line.section),w=line.weight,v=value.shape;
+  v.throw*=1+(b.throw-1)*w;v.thickness*=1+(b.thickness-1)*w;v.hollow=Math.min(1,Math.max(0,v.hollow+b.hollow*w));
   if(line.section.kind==='backdoor')v.steepness=Math.min(1,v.steepness+.15*w);
+  const steep=lineSectionKind(line.section.kind).steep;
+  if(steep){v.steepness=Math.min(1,v.steepness+steep*w);v.incomingSteepness=Math.min(1,v.incomingSteepness+steep*w);}
   const marked:BreakSection={...section,backdoor:Math.max(section.backdoor??0,line.section.kind==='backdoor'?w:0)};
   if(w>.5)marked.label=k.label;
   value.section=marked;
  }
+ // A wedge stacks the wave taller, lumpy, in a mound round its peak (as it stands once it pops up: waveColumn), its
+ // metres the swell's share, whatever the section under it (a wedge on a double-up stacks no higher than on a wall).
+ const stack=s.secret?undefined:wedgeStackAt(waveLineSections(s),x,s.height);
+ if(stack&&stack.metres>0){value.shape.height+=stack.metres;value.stack={share:stack.metres/value.shape.height,lumps:stack.lumps};}
+ // A wave that won't barrel (wave-quality.ts) stays under the tube whatever is laid on it.
+ if(quality==='noBarrel')value.shape.hollow=Math.min(value.shape.hollow,WAVE_QUALITY.noBarrel.hollow);
  if(c.values.size>=4096)c.values.clear();c.values.set(x,value);return value;
 }
 /** Shared local settings for rendering, water contact and gameplay queries. */
@@ -197,6 +232,68 @@ export function giantShoulderScale(distance:number){
  * and the lip's throw are untouched. */
 export const BAY_WALL:Readonly<Partial<Record<string,{reach:number;floor:number;steep:number;lean:number}>>>={waimea:{reach:180,floor:.25,steep:40,lean:1.8}};
 export const bayWall=(s:WaveSettings)=>s.profile&&!s.secret?BAY_WALL[s.profile.id]:undefined;
+/** The shoulder fattens away from the barrel (user, Oct 2026: "the wave shoulder height can stay high but the fullness
+ * of the shoulder should get fatter and less hollow the further away from the barrel the wave face is, that's how
+ * waves behave"). The face kept the barrel's hollow profile all the way down the line (flat off the trough, rising to
+ * a steep, almost vertical top), so a big swell's shoulder stood as a hollow wall. From `from` m ahead of the curl to
+ * `to` m it blends into a full one at the same height (wholly in a 5 m+ swell, less in smaller ones: shoulderFullSize): the trough out to `run` wave heights in front of the crest (at
+ * most `maxRun` m), the lower handle low and out in front (`lower`: share of that run, share of the height), the upper
+ * handle in front of the crest at full height (`upper`: share of the run), so the face rises gently off the trough and
+ * rounds over at the top like an unbroken swell. */
+export const SHOULDER_FULL={from:45,to:100,run:2.2,maxRun:20,lower:[.62,.04] as const,upper:.28,
+ /** A 5 m+ swell (user, Oct 2026: "start the fattening closer to the barrel in 5m+ waves ... we can't just have
+  * vertical walls near the barrel and then 50m out totally fat nothingness - we need that medium"): it starts filling
+  * out `big.from` m from the curl and keeps going to `big.to`, quickest at first and easing in (so the steep pocket
+  * gives way to a medium face within a few tens of metres), and stops at `big.most` of the full shape, so the far
+  * shoulder is a sloping wall, never a featureless hump. Blends in from `big.blend[0]` to `big.blend[1]` m of swell. */
+ big:{from:10,to:110,most:.72,blend:[4.5,5] as const,
+ /** Near the barrel only the face's curve softens; the trough (the takeoff and stall line's footing) widens out from
+  * `run[0]` to `run[1]` m ahead of the curl, so a rider stalling for the tube still has the lip land in front of them. */
+ run:[20,55] as const},
+ /** The unbroken shoulder keeps its height down the line (user, Oct 2026: "the wave swell line doesnt need to taper to
+  * tiny size it simply needs to taper to a more full shoulder - not a size reduction per se ... the outer swell line
+  * carries itself strong but its just a softened version of the area the surfers surfing"): it eases only to `floor`
+  * of its height from `from` to `to` m ahead of the curl, at every break and size. It used to drop to 30% by 130 m
+  * (35% by 180 m in a 5 m+ swell), so the line ahead shrank to a ripple; 90% held looked better with "some reduction"
+  * (user, comparing the two; then "60% might be still too much"), so it eases to 50% over the old 20-130 m. */
+ hold:{floor:.5,from:20,to:130} as const,
+ /** Far down the line every swell softens, whatever its size: the fullness rises to at least `most` from `from` to
+  * `to` m ahead of the curl (smaller swells' near shoulders stay hollow, shoulderFullSize), so the held height
+  * reads as a full, rolling swell, not a standing wall. */
+ far:{from:70,to:190,most:.68} as const} as const;
+/** A break's own big-swell shoulder in place of SHOULDER_FULL.big, and the longest full run (m) for its taller faces.
+ * Nias (user, Oct 2026, at 5 m: "we cant have 60-100m of near vertical walls. It must graduate from barrel curling to
+ * steep near the pocket to gradually fattening out on the shoulder"): it fills out from a 3-4 m swell (its sections
+ * stand the face up to 1.5x), from 6 m off the curl, nearly all the way by 85 m. */
+export const SHOULDER_BREAKS:Partial<Record<string,{from:number;to:number;most:number;blend:readonly [number,number];run:readonly [number,number];maxRun:number;gentle?:boolean}>>={
+ nias:{from:6,to:85,most:.95,blend:[3,4],run:[10,40],maxRun:26},
+ // Teahupoʻo (the user, Oct 29 2026, with drone stills: "the wall doesnt really extend like a point even 50m out its
+ // fuller"; "the only grinding hollow round barrel section and steepness is within that 20-30m of the lip region"): in
+ // every swell, from 8 m off the curl, nearly all the way by 40 m. `gentle`: it starts and ends gently, so the face has
+ // no crease by the throw where it begins to fill.
+ teahupoo:{from:8,to:40,most:.95,blend:[-2,-1],run:[10,30],maxRun:22,gentle:true},
+};
+const shoulderBig=(id?:string)=>({...SHOULDER_FULL.big,maxRun:SHOULDER_FULL.maxRun,...(id?SHOULDER_BREAKS[id]:undefined)});
+/** How much of the fullness reaches the trough's run at `distance` in a swell of `height` (1 under the big profile). */
+export const shoulderRunShare=(distance:number,height:number,id?:string)=>{
+ const big=shoulderBig(id),b=smooth(big.blend[0],big.blend[1],height);
+ return 1-b+b*smooth(-big.run[0],-big.run[1],distance);
+};
+/** How much of its height the unbroken shoulder keeps `distance` ahead of the curl (SHOULDER_FULL.hold). */
+export const shoulderTaper=(distance:number)=>{const hold=SHOULDER_FULL.hold;return hold.floor+(1-hold.floor)*smooth(-hold.to,-hold.from,distance);};
+/** The trough's longest run (m) under the full shoulder. */
+export const shoulderMaxRun=(height:number,id?:string)=>{const big=shoulderBig(id);return mix(SHOULDER_FULL.maxRun,big.maxRun,smooth(big.blend[0],big.blend[1],height));};
+/** How fully a swell of `height` m (the session's, not a section's) fills its shoulder out (user, Oct 2026: "it should
+ * only occur in 5+ meter waves ... wouldnt hurt to do it to a lesser degree in 2-3-4m waves"): a fifth at 2 m, half at
+ * 4 m, all of it from 5 m. */
+export const shoulderFullSize=(height:number)=>height>=5?1:height<=4?.2+.3*Math.max(0,Math.min(1,(height-2)/2)):.5+.5*(height-4);
+export const shoulderFullness=(distance:number,height:number,id?:string)=>{
+ const big=shoulderBig(id),b=smooth(big.blend[0],big.blend[1],height),size=Math.max(shoulderFullSize(height),b);
+ const small=smooth(-SHOULDER_FULL.from,-SHOULDER_FULL.to,distance),far=SHOULDER_FULL.far.most*smooth(-SHOULDER_FULL.far.from,-SHOULDER_FULL.far.to,distance);
+ if(b<=0)return Math.max(small*size,far);
+ const t=Math.max(0,Math.min(1,(-distance-big.from)/(big.to-big.from))),medium=(big.gentle?1-(1-t)**4*(1+4*t):1-(1-t)**3)*big.most;
+ return Math.max(mix(small,medium,b)*size,far);
+};
 /** Wind-blasted reefs whose lip tears as it throws (Beran Island, user Oct 2026: chandeliers "on almost all
  * sections ... broken/messy parts of the lip separating and falling away from the lip independently, opposite to
  * a nice smooth clean singular lip"). `teeth`: how far (wave heights) the torn lip's fingers hang below its edge.
@@ -208,11 +305,63 @@ export const bayWall=(s:WaveSettings)=>s.profile&&!s.secret?BAY_WALL[s.profile.i
  * The pieces that fall away from it are chandeliers.ts. */
 export const RAGGED_LIP:Readonly<Partial<Record<string,{teeth:number;crumble:number;lipThick:number}>>>={beran:{teeth:.07,crumble:1,lipThick:1.1}};
 export const raggedLip=(s:WaveSettings)=>s.profile&&!s.secret?RAGGED_LIP[s.profile.id]:undefined;
+/** Heavy lips without the tearing: thick (`hood`: this many times the lip's thickness, as RAGGED_LIP's lipThick) from
+ * the moment they throw, the throw only near the curl (reef-draw.ts REEF_THROW_LEAD). Teahupoʻo (the user, Oct 29 2026:
+ * "Teahupoos lip isnt looking like the old thick scary lip we designed weeks ago"; it "shouldnt throw from so far on
+ * the shoulder"; then Nov 1 2026, with six photos of Teahupoʻo's barrels: "now we need to thicken the teahupoo lip as
+ * its quite thin unlike real teahupoo": 3.4 → 4.8, a lip ~40% of the tube's height as in the photos, from 30%; then
+ * "think its too thivk now can we make it half way between": 4.1, ~35%). Its water is the crest's (HEAVY_HOOD), so the
+ * crest stands that much fuller ahead of the throw too, up to ~.25 m 5-25 m
+ * ahead of the curl; the tube inside is as it was. A wide throw's lip keeps `edge` of its thickness to its edge
+ * (LIP_ARCH thins an ordinary one to its `edge`): in the photos it lands near as thick as it threw (.9, then .7
+ * with the halfway lip). */
+export const HEAVY_LIP:Readonly<Partial<Record<string,{hood:number;edge:number}>>>={teahupoo:{hood:4.1,edge:.7}};
+export const heavyLip=(s:WaveSettings)=>s.profile&&!s.secret?HEAVY_LIP[s.profile.id]:undefined;
+/** A heavy lip's hood (HEAVY_LIP): the user, Oct 29 2026, of the lip starting dead at its full thickness, a 1.3 m step
+ * in the crest within 4 m: "this has to be blended so it passes as reasonably real from thick lip to wave shoulder".
+ * The lip is the top of the wave pitching, so its thickness grows into the crest down the shoulder, from `reach` m
+ * ahead of the curl to all of it `full` m ahead, standing the face up (the wave jacking on the reef as the curl
+ * nears) and handed over to the thrown lip as it starts to pitch (`pitch`: the throw's progress, 0-1, over which it
+ * does). The crest's back runs on in one curve from the barrel's hood down the shoulder, as in the user's stills.
+ * Handed over at once (the user, Nov 1 2026, with a slow-motion clip of Teahupoʻo standing up and pitching, "below sea
+ * level": "the lip is starting out way too thin the lip at the impact is mega thick ... but it all starts at the lip";
+ * handed over through the throw's first 70% the lip set out as a few centimetres' sheet off the top, full only ~7 m
+ * ahead of the curl): in the clip the whole top third of the face turns translucent as the wave stands up, the lip's
+ * underside already that far down, and that block leans over and pitches as one thick slab. */
+export const HEAVY_HOOD={reach:45,full:6,pitch:[0,.12] as const} as const;
+// (CREST_BEND, crestBendOffset, crestBendSlope: crest-bend.ts.)
+export {CREST_BEND,crestBendFor,crestBendOffset,crestBendSlope} from './crest-bend';
+export const crestBend=(s:WaveSettings)=>s.profile&&!s.secret&&!s.fork?crestBendFor(s.profile.id,s.profile.length):undefined;
+/** How far the wave's cross-sections are stretched across z at column x, where its crest bends round (1/cos of the
+ * turn, CREST_BEND; 1 elsewhere): wave-local metres across the crest × this = metres in z. */
+export function crestStretchAt(x:number,s:WaveSettings){
+ s=resolveSessionWaveSettings(s);const curve=crestBend(s);
+ return curve?Math.hypot(1,crestBendSlope(curve,x-breakPosition(s.profile!,1))):1;
+}
+/** The bending crest's turn at x as the wave draws it at `time` (CREST_BEND, as it breaks): metres toward land per metre
+ * along; 0 but where it bends round. */
+export function crestTurnAt(x:number,time:number,s:WaveSettings){
+ s=resolveSessionWaveSettings(s);const curve=crestBend(s);
+ return curve?crestBendSlope(curve,x-breakPosition(s.profile!,1))*waveLifecycle(time,s).breaking:0;
+}
+/** NATURAL CREST (?crest=natural; the user, Nov 15 2026, of a ruler-straight crest: the lip should vary in how
+ * broken it is, "moving out into no crumbling at all on the shoulder as on the shoulder the lip is not about to break
+ * there"). The crest's shape is the plain one (lumps along it were tried and taken out: "the lumps are too much"); what
+ * changes is how the lip breaks up as it nears the curl: crest-spray.ts NATURAL_FEATHER. Not on the wave pool's
+ * machine-made wave nor the giant secret wave. */
+export const naturalCrest=(s:WaveSettings)=>!!s.naturalCrest&&!s.secret&&!s.pool;
 /** 0-1: the torn lip's finger at x, fingers 1-3 m wide, reshaping slowly as the lip throws. */
 export function lipTooth(x:number,time:number){
  const v=.45*Math.sin(x*1.13+time*.7)+.35*Math.sin(x*2.71-time*1.1+1.7)+.2*Math.sin(x*.47+time*.3+4.1);
  const t=smooth(-.15,.75,v);return t*Math.sqrt(t);
 }
+/** Breaks whose barrel face is near glassy: this much of the water's fine ripple detail calms on the face, roof and
+ * lip (clearwater-shader.ts cwFaceCalm). Teahupoʻo (the user, Oct 29 2026, in its bending barrel: "instead of it being a
+ * smooth normal wave face that gradually bends around before your eyes, there are rigid ridges in the wave face (highly
+ * unnatural if not impossible in nature) and those need to be blended out of existence"): laid up the steep wall, the
+ * ripples lined up in ribs running up it. */
+export const FACE_GLASS:Readonly<Partial<Record<string,number>>>={teahupoo:.8};
+export const faceGlass=(s:WaveSettings)=>s.profile&&!s.secret?FACE_GLASS[s.profile.id]??0:0;
 /** Lines down the face (clearwater-shader.ts cwFaceLines): a bay's wall, and the wind-blasted reefs. */
 export const faceLines=(s:WaveSettings)=>!!bayWall(s)||!!raggedLip(s);
 /** Broad, slow shoulder undulations; no short repeating ribs on the tube.
@@ -236,12 +385,15 @@ export function waveLineSections(s:WaveSettings):readonly LineSection[]{
  * at a column should come from here. */
 export function breakDistance(x:number,time:number,s:WaveSettings){
  s=resolveSessionWaveSettings(s);const d=peelPosition(time,s)-x;
- return s.profile&&!s.secret?d+lineLeadAt(waveLineSections(s),x):d;
+ return s.profile&&!s.secret?wrapSwellDistance(s.profile,x,d+lineLeadAt(waveLineSections(s),x)):d;
 }
 /** A section down the line breaking ahead of the curl now (game time), and where its two arms' whitewater
  * lands from: its down-line arm's landing edge with the broken water back to the peak behind it, and its
- * arm thrown back toward the curl, with the broken water forward to the peak (from the curl's own landing
- * edge once the two have met). Undefined until the peak's lip lands, and once the curl has run past it. */
+ * arm thrown back toward the curl, with the broken water forward to the peak, until the two meet: from then its
+ * landing is the curl's own (reach 0, its edge the curl's landing edge), the curl's barrel running on into the
+ * section's (line-sections.ts LINE_SECTIONS.join) and its own impact whitewater landing there. (Its pool, laid on
+ * from the curl's landing edge forward, burst inside the rider's tube: a white-out the barrel never left.)
+ * Undefined until the peak's lip lands, and once the curl has run past it. */
 export function activeSectionWhitewater(time:number,s:WaveSettings){
  s=resolveSessionWaveSettings(s);const list=waveLineSections(s);if(!list.length)return undefined;
  const state=waveLifecycle(time,s),t=state.peelTime,peel=peelPosition(t,s),contact=barrelDimensions(s).contact;
@@ -253,10 +405,10 @@ export function activeSectionWhitewater(time:number,s:WaveSettings){
   let down=sec.peak;for(let x=sec.peak;x<=end+20;x+=.5){if(d(x)<contact)break;down=x;}
   const curlEdge=peel-contact;let up=sec.peak;
   for(let x=sec.peak;x>curlEdge;x-=.5){if(d(x)<contact)break;up=x;}
-  if(up<=curlEdge+.5)up=curlEdge;
+  const met=up<=curlEdge+.5;if(met)up=curlEdge;
   // Seconds since the peak's lip landed: the curl's lead there, past the contact, at its own speed.
   const since=Math.max(0,(d(sec.peak)-contact)/Math.max(1,s.speed));
-  return {section:sec,down:{edge:down,dir:1 as const,since,reach:Math.max(0,down-sec.peak)},up:{edge:up,dir:-1 as const,since,reach:Math.max(0,sec.peak-up)}};
+  return {section:sec,down:{edge:down,dir:1 as const,since,reach:Math.max(0,down-sec.peak)},up:{edge:up,dir:-1 as const,since,reach:met?0:Math.max(0,sec.peak-up)}};
  }
  return undefined;
 }
@@ -292,6 +444,44 @@ export function lipFall(progress:number){
  // Hermite joins accelerating descent with matching slope, then settles at contact.
  return (2*q*q*q-3*q*q+1)*.8464+(q*q*q-2*q*q+q)*.1472+(-2*q*q*q+3*q*q);
 }
+/** The lip thrown as one curve (user, Oct 2026, at Pipeline: "we need to fix square lip projection its too unrealistic
+ * even for arcade game it just looks fake and right angled unlike the curves of nature"; their reference is a heavy
+ * barrel whose face sweeps up and over into a thin-edged lip pitching forward and down). Where the throw is long for
+ * the wave's height, the roof left the crown level as a wide, flat ellipse (15 m out for a 2-4 m drop on a 6 m
+ * Pipeline), the face hooked 5 m back under the crown to meet it over a short, tight bend, and the lip ended in a
+ * full-thickness square cap: from down the line, a table top.
+ * There the roof is now one circular arc from the crown to the lip's tip (lipArch). It rises out of the crown, by at
+ * most `rise` (rad), so that the tip pitches down at `pitch` (rad: a fresh lip, then one fully thrown at the curl)
+ * rather than reaching out level, and the face's top carries its slope and bend (sampleWaveAt, u 2/7), so the face
+ * sweeps on over into the lip. The lip starts to fall `fallLead` m ahead of the curl (5.5 m otherwise), so it pitches
+ * down as it reaches out and still lands where it did. It thins from its root to `edge` of its thickness at the tip,
+ * round a round nose. All of it takes over as the throw grows from `wide[0]` to `wide[1]` times the wave's height
+ * (barrelDimensions' projection): Pipeline, Waimea, Beran, Teahupoʻo, Sunset, Nias and the like; ordinary walls keep
+ * their own lip, and with it every air launched off it. The crown (u 2/7) stays where it was, so the tube's room
+ * where riders ride doesn't change. */
+export const LIP_ARCH={wide:[1.15,1.5] as const,pitch:[.45,1.1] as const,rise:.3,edge:.4,fallLead:16};
+/** The roof's arc (centre cz,cy; radius rho; from angle a0, sweeping clockwise by `sweep`), the rise out of the crown
+ * (alpha) and the lip's thickness at its root and at its edge. */
+export interface LipArch {alpha:number;rho:number;cz:number;cy:number;a0:number;sweep:number;th:number;edge:number}
+/** The arc from the crown (0,h) to the tip; `lift` (0-1) scales how far it may rise out of the crown; the lip keeps
+ * `edge` of its thickness to its edge. */
+export function lipArch(h:number,reach:number,tipY:number,th:number,curl:number,lift:number,edge=LIP_ARCH.edge):LipArch{
+ const drop=Math.max(0,h-tipY),gamma=Math.atan2(drop,Math.max(1e-3,reach));
+ const alpha=Math.max(0,Math.min(LIP_ARCH.rise,mix(LIP_ARCH.pitch[0],LIP_ARCH.pitch[1],curl)-2*gamma))*lift;
+ const half=Math.max(1e-4,alpha+gamma),rho=Math.hypot(reach,drop)/(2*Math.sin(half));
+ return {alpha,rho,cz:rho*Math.sin(alpha),cy:h-rho*Math.cos(alpha),a0:Math.PI/2+alpha,sweep:2*half,th,edge:th*edge};
+}
+/** The point s (0 the crown, 1 the tip) along the arch's roof, or `out` metres outside it. */
+export function lipArchPoint(a:LipArch,s:number,out=0):P{const q=a.a0-a.sweep*s,r=a.rho+out;return [a.cz+r*Math.cos(q),a.cy+r*Math.sin(q)];}
+/** The lip's thickness at s: full at its root, easing to its edge's at the tip. */
+export const lipArchThickness=(a:LipArch,s:number)=>a.th-(a.th-a.edge)*s*s*(3-2*s);
+/** A lip's round nose, t 0 (the inner tip) to 1 (the outer side): half a turn round the edge's thickness, out in front
+ * along the lip (the outward normal turned clockwise). */
+function lipNose(tip:P,normal:P,thick:number,t:number):P{
+ const r=thick/2,c=r*(1-Math.cos(Math.PI*t)),f=r*Math.sin(Math.PI*t);
+ return [tip[0]+normal[0]*c+normal[1]*f,tip[1]+normal[1]*c-normal[0]*f];
+}
+const mixP=(a:P,b:P,t:number):P=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 export function oceanSwell(x:number,z:number,time:number){
  return .09*Math.sin(x*.18+z*.29-time*.8)+.045*Math.sin(x*.43-z*.22-time*.63);
 }
@@ -304,43 +494,69 @@ export function oceanSwell(x:number,z:number,time:number){
  * draw is a moment of the takeoff, so shape studies without a lifecycle show
  * the wave undrawn. */
 export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0){
-  s=resolveSessionWaveSettings(s);const conditions=s.conditions;
+  s=resolveSessionWaveSettings(s);const conditions=s.conditions,swell=s.height,breakId=s.secret?undefined:s.profile?.id;
   const distance=breakDistance(x,time,s);
   const giant=!!s.secret,giantSeed=s.secret?.seed??0,foldSpan=giant?GIANT_LIP_LEAD/16:1;
   const section=s.profile?localSection(s,x):undefined;
+  // A wedge (line-sections.ts) pops up out of nowhere: its stack and lumps rise as its breaking front nears the column.
+  const stack=section?.stack,pop=stack?smooth(-LINE_SECTIONS.kinds.wedge.pop[0],-LINE_SECTIONS.kinds.wedge.pop[1],distance):0;
   const ovalWeight=waveBarrelRoundness(s,section?.section.box);
-  const variance=waveWallVariance(s),fineVariance=Math.min(1,variance*4),lumps=smooth(.25,1,variance);
+  const variance=waveWallVariance(s),fineVariance=Math.min(1,variance*4),lumps=Math.max(smooth(.25,1,variance),stack?stack.lumps*pop:0);
   const varianceSeed=s.secret?.seed??s.profile?.seed??1;
   // Air opportunities guide the rider; they must not reshape the barrel.
   const cue=section?.cue?.kind==='barrel'?cueFormation(section.cue,distance,breaking):0;
   const basePitch=localWavePitch(s,x);
   const reefDraw=giant?0:reefDrawStrength(s.profile),reefProfile=s.profile,reefBack=giant?0:reefBackFullness(s.profile);
-  // How far ahead of the peel the lip builds, as a multiple of the ordinary 16 m.
-  const lipLead=giant?1:reefLipLead(s.profile)/16;
-  const bay=bayWall(s),ragged=raggedLip(s),performance=giant?undefined:performanceWave(s.profile?.id);
+  // How far ahead of the peel the face stands up and the lip throws, as multiples of the ordinary 16 m.
+  const lipLead=giant?1:reefLipLead(s.profile)/16,throwLead=giant?1:reefThrowLead(s.profile)/16;
+  const heavy=giant?undefined:heavyLip(s);
+  const bay=bayWall(s),ragged=raggedLip(s),performance=giant?undefined:wavePerformance(s.profile);
+  // ROUND TUBE (round-tube.ts): read before the local section's shape replaces the settings.
+  const round=giant?0:roundTubeShape(s.roundTube,breakId,!!performance||!!bay,distance),roundLip=!giant&&roundTubeLook(s.roundTube,!!performance||!!bay);
   s=localWaveSettings(s,x);
+  if(stack&&pop<1)s={...s,height:s.height*(1-stack.share*(1-pop))};
   const barrel=barrelDimensions(s);
   // A performance wave's crumbling crest (CRUMBLE): none in its cover-up, where it is hollow.
   const crumble=performance?smooth(CRUMBLE.hollow[0],CRUMBLE.hollow[1],s.hollow):0;
   // Stand up and project first; descend only after the lip has reached out.
   // One progress value for both motions produced a drooping inward hook.
   const pitch=Math.min(1,basePitch+cue*.12);
-  const curl=smooth(-16*foldSpan*lipLead,0,distance)*breaking*pitch;
-  const flight=lipFall(Math.max(0,Math.min(1,(distance+5.5*foldSpan)/(4+5.5*foldSpan)))*breaking)*pitch;
+  const curl=smooth(-16*foldSpan*throwLead,0,distance)*breaking*pitch;
+  // A wide throw (LIP_ARCH) starts falling further ahead of the curl, so it pitches down as it reaches out.
+  const archWeight=giant?0:smooth(LIP_ARCH.wide[0],LIP_ARCH.wide[1],barrel.projection/Math.max(.5,s.height));
+  const fallLead=mix(5.5,LIP_ARCH.fallLead,archWeight)*foldSpan;
+  const flight=lipFall(Math.max(0,Math.min(1,(distance+fallLead)/(4+fallLead)))*breaking)*pitch;
   // First lip contact begins a sustained hollow corridor. The foam ball closes
   // it several metres farther behind, not immediately across the entrance.
   const collapse=smooth(barrel.closure,barrel.closure+barrel.closureLength,distance)*smooth(.96,1,breaking);
   // No two-ended mound: the broken side continues at full height. Only the
   // unbroken shoulder eases into a lower, still continuous offshore swell.
-  const endFade=mix(1,giant?giantShoulderScale(distance):bay?1-(1-bay.floor)*smooth(-20,-bay.reach,distance):.3+.7*smooth(-130,-20,distance),breaking);
+  const endFade=mix(1,giant?giantShoulderScale(distance):bay?1-(1-bay.floor)*smooth(-20,-bay.reach,distance):shoulderTaper(distance),breaking)
+   // (Teahupoʻo's wrap running out into the channel: TEAHUPOO_PASS.runOut.)
+   *(reefProfile&&!giant?teahupooRunOut(reefProfile,x):1);
   // Breaking folds the lip down; it must not erase the height of the bore
   // behind it. Retain the crown throughout closure, with only gentle taper.
-  const h=s.height*(1+cue*.1)*endFade*(1-0.025*collapse);
   // Heavy reefs drain the water in front of the rising face: the trough sinks
   // below sea level and that water thickens the lip (reef-draw.ts).
-  const draw=reefDraw>0?reefDraw*reefDrawFormation(reef,collapse):0;
-  const drawDepth=REEF_DRAW_DEPTH*h*draw,drawFloor=.08*h*collapse,foreReach=REEF_FOREWATER_REACH*smooth(0,.05,draw);
-  const drawSlope=reefDraw>0?reefDrawSlope(reefProfile,x):0;
+  // (A stretch's suck, break-pacing.ts: under 1 the draw and its lip ease off, over 1 only the trough drains deeper.)
+  const suck=giant?1:section?.section.suck??1;
+  const draw=reefDraw>0?reefDraw*reefDrawFormation(reef,collapse)*Math.min(1,suck):0;
+  // An unbroken crest has no exposed sheet edge. Applying full thickness here
+  // created a vertical fascia all the way along the offshore swell.
+  const thOwn=s.thickness*endFade*smooth(0,.8,curl)*(1+.65*curl*Math.sqrt(s.height/4.2))*(1+REEF_DRAW_LIP*draw);
+  // A heavy lip's hood (HEAVY_HOOD): down the shoulder its thickness stands the face up; as the lip pitches it becomes
+  // the thrown sheet's (lipFloor), the crest's back staying where it was. (Its thickness on an unthrown crest would be
+  // the vertical fascia above.)
+  const hood=heavy?heavy.hood*s.thickness*endFade*Math.sqrt(s.height/4.2)*(1+REEF_DRAW_LIP*draw)*smooth(-HEAVY_HOOD.reach,-HEAVY_HOOD.full,distance)*breaking:0;
+  const hoodLip=hood*smooth(HEAVY_HOOD.pitch[0],HEAVY_HOOD.pitch[1],curl),rise=Math.max(0,hood-Math.max(thOwn,hoodLip));
+  // (Teahupoʻo's pass backs off behind the curl: TEAHUPOO_PASS.)
+  const passBack=reefProfile&&!giant?teahupooPass(reefProfile,x)*smooth(0,TEAHUPOO_PASS.fade,distance)*breaking:0;
+  const swellH=s.height*(1+cue*.1)*endFade*(1-0.025*collapse)*(1-(1-TEAHUPOO_PASS.floor)*passBack),h=swellH+rise;
+  // (The drain is the swell's: the hood is the lip's water, the drained water it already holds.)
+  const drawDepth=REEF_DRAW_DEPTH*swellH*draw*Math.max(1,suck),drawFloor=.08*swellH*collapse,foreReach=REEF_FOREWATER_REACH*smooth(0,.05,draw);
+  // (The slope as drawn: a break drawn out longer, its taper (REEF_DRAW_TAPER), shows it so. Its reef's own, drawSlope,
+  // still judges the water over the reef and pulls in the paddler, its takeoff tuned to it.)
+  const drawSlope=reefDraw>0?reefDrawSlope(reefProfile,x,false):0,drawnSlope=reefDraw>0?reefDrawSlope(reefProfile,x):0,drawBasin=reefDrawBasin(reefProfile);
   // Compress the incoming face horizontally for a steeper wall, without
   // moving its crest or changing height. Fade out as barrel controls take over.
   // A broad incoming face must narrow gradually, before the lip folds. Using
@@ -371,9 +587,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // from that angle avoids a flat outer shelf followed by one abrupt hook.
   const descent=giant?(1-Math.cos(giantLipAngle(distance)*breaking*pitch))/1.68:.4*curl+.6*flight;
   const tipY=h*(1-0.84*descent*(1-(1-CRUMBLE.fall)*crumble))*(1-0.5*collapse)-h*.025*bow;
-  // An unbroken crest has no exposed sheet edge. Applying full thickness here
-  // created a vertical fascia all the way along the offshore swell.
-  const th=s.thickness*endFade*smooth(0,.8,curl)*(1+.65*curl*Math.sqrt(s.height/4.2))*(1+REEF_DRAW_LIP*draw);
+  const th=roundLip?Math.max(thOwn,Math.min(thOwn*ROUND_TUBE.lip,ROUND_TUBE.lipMax*h)):thOwn;
   // Inner face -> roof -> rounded free lip -> outer roof -> offshore shoulder.
   const crownY=h;
   // A slowing peel's shorter throw brings the floor in with it (tubeWidth), so
@@ -383,6 +597,10 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // first 10% of narrowing, so a stretch's edge leaves no seam.
   const narrow=s.tubeWidth??1,narrowing=Math.min(1,(1-narrow)/.1);
   const trough:P=[mix(7*incomingScale,mix(Math.min(7*narrow,reach+h*.2-narrowing*(h*.2+.3)),reach+h*CRUMBLE.troughOut,crumble),curl),0], crown:P=[0,crownY], tip:P=[reach,tipY];
+  // Down the line the face fills out (SHOULDER_FULL): wider at its base, its handles moving to a full, rounded profile.
+  const full=giant||bay?0:shoulderFullness(distance,swell,breakId)*(1-curl);
+  if(full>0)trough[0]=mix(trough[0],Math.max(trough[0],Math.min(shoulderMaxRun(swell,breakId),SHOULDER_FULL.run*h)),full*shoulderRunShare(distance,swell,breakId));
+  const faceLow=mix(wall,trough[0]*SHOULDER_FULL.lower[0],full),faceLowY=full*h*SHOULDER_FULL.lower[1],faceUp=mix(upperWall,trough[0]*SHOULDER_FULL.upper,full);
   const outerTip:P=[reach+th*.45*curl,tipY+th*(1-curl)], outerCrown:P=[0,crownY+th];
   // Matched inner/outer control polygons form a thinning sheet, rather than
   // giving the outside an independent inflated dome. Carry the rising face
@@ -393,28 +611,36 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const arcEnd=Math.acos(Math.max(0,Math.min(1,1-(h-tipY)/arcDepth)));
   const arcRadius=reach/Math.max(.001,Math.sin(arcEnd));
   const arcRate=Math.min(Math.PI/2,arcEnd*1.4);
-  // The crest above the face (u > 2/7): a heavy lip (RAGGED_LIP lipThick) is thick from the moment it throws, ramping
+  // The crest above the face (u > 2/7): a torn lip (RAGGED_LIP lipThick) is thick from the moment it throws, ramping
   // in as it pitches; ahead of the throw the crest is the face's own. Only the lip and the back: the face below, where
-  // riders ride, keeps its own shape.
-  const lipFloor=ragged?ragged.lipThick*s.thickness*endFade*Math.sqrt(s.height/4.2)*(1+REEF_DRAW_LIP*draw)*smooth(.15,.55,curl):0;
+  // riders ride, keeps its own shape. A heavy lip's is its hood's (HEAVY_HOOD).
+  const lipFloor=ragged?ragged.lipThick*s.thickness*endFade*Math.sqrt(s.height/4.2)*(1+REEF_DRAW_LIP*draw)*smooth(.15,.55,curl):hoodLip;
   let crest={curl,reach,tipY,th,tip,outerTip,outerCrown:[0,crownY+th] as P,arcDepth,arcEnd,arcRadius,arcRate};
   if(lipFloor>th+1e-9)crest={...crest,th:lipFloor,outerTip:[reach+lipFloor*.45*curl,tipY+lipFloor*(1-curl)],outerCrown:[0,crownY+lipFloor]};
-  const ovalBarrel=giant||ovalWeight>0;
+  // The lip as one throw (LIP_ARCH), as the throw grows wide for the wave. It rises out of the crown only as the lip
+  // pitches, and not where a heavy reef's back holds level behind the crown (the back would crease against a rising
+  // roof); that lip still rounds and thins.
+  const lipEdge=heavy?.edge??LIP_ARCH.edge,arch=archWeight>0?lipArch(h,reach,tipY,crest.th,curl,(1-crumble)*smooth(0,.35,curl)*(1-reefBack),lipEdge):undefined;
+  if(arch)crest.outerCrown=mixP(crest.outerCrown,lipArchPoint(arch,0,arch.th),archWeight);
+  const ovalBarrel=giant||ovalWeight>0||round>0;
   // Oval cross-section terms are constant along u for this column.
-  const open=ovalBarrel?giant?smooth(-100,-30,distance):curl*ovalWeight:0;
+  const open=ovalBarrel?giant?smooth(-100,-30,distance):curl*Math.max(ovalWeight,round):0;
   // Keep the normal break's crest on its existing line. Centring the oval
   // on the shoreward trough moved its crown up to seven metres in only
   // sixteen metres along the break, making a dogleg beside the shoulder.
-  const rz=Math.min(barrel.projection*.7+h*.1,h*.72),ry=h*.5,centre=giant?trough[0]:crown[0];
+  // (ROUND TUBE: an O a touch wider than it is tall, where it has taken over from the oval or the almond.)
+  const rz=mix(Math.min(barrel.projection*.7+h*.1,h*.72),h*.5*ROUND_TUBE.width,round),ry=h*.5,centre=giant?trough[0]:crown[0];
   const end=Math.acos(Math.max(-.98,Math.min(1,(tipY-h*.5)/ry)));
   const edge:P=[centre+rz*Math.sin(end),h*.5+ry*Math.cos(end)];
-  const edgeOut:P=[edge[0]+th*Math.sin(end),edge[1]+th*Math.cos(end)];
+  // (Its outer lip as thick as the crest's own: a heavy lip's, HEAVY_LIP, the oval's too; it thins to its edge as
+  // LIP_ARCH's does, a heavy lip's hardly at all.)
+  const edgeTh=crest.th*mix(1,roundLip?ROUND_TUBE.edge:lipEdge,archWeight),edgeOut:P=[edge[0]+edgeTh*Math.sin(end),edge[1]+edgeTh*Math.cos(end)];
   const turbulence=barrelTurbulence(distance,s)*breaking;
   const roller=whitewaterEnergy(distance-barrel.contact).roller*collapse;
   const drift=giant?giantShoulderDrift(x,distance,time,giantSeed):undefined;
   // A torn lip (RAGGED_LIP): fingers hang from its edge through the throw, gone by the time it lands.
   const tear=ragged?ragged.teeth*h*lipTooth(x,time)*curl*curl*(1-smooth(barrel.contact-1.5,barrel.contact+.5,distance)):0;
-  return {x,time,s,breaking,conditions,distance,giant,crumble,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,tear,
+  return {x,time,s,breaking,conditions,distance,giant,crumble,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,full,faceLow,faceLowY,faceUp,hood,rise,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,arch,archWeight,ovalBarrel,open,rz,ry,centre,end,edge,edgeTh,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,drawnSlope,drawBasin,tear,
    // drawShare: how hard the reef is sucking here (0-1), before any seabed cap on depth.
    drawShare:draw,
    // Where u=1/7 lands after the oval and bore blends: the drained basin is measured from here.
@@ -422,7 +648,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
    // Heavy-reef back (reef-draw.ts REEF_BACK): where u=5/7 lands after the blends, how full
    // the back is (the same broken or not, so no step behind the bore; tapering off over 80 m
    // toward the unbroken shoulder) and how far behind it reaches sea level.
-   backStart:[mix(mix(0,centre,open),-3,collapse),mix(h+crest.th,.99*h,collapse)] as P,crest,
+   backStart:[mix(mix(crest.outerCrown[0],centre,open),-3,collapse),mix(mix(crest.outerCrown[1],h+crest.th,open),.99*h,collapse)] as P,crest,
    backFull:reefBack*smooth(-REEF_BACK_SHOULDER_TAPER,0,distance),backReach:mix(15,REEF_BACK_REACH,reefBack),backPlateau:REEF_BACK_PLATEAU*reefBack};
 }
 export type WaveColumn=ReturnType<typeof waveColumn>;
@@ -430,7 +656,7 @@ export type WaveColumn=ReturnType<typeof waveColumn>;
  * (cross-section metres for sampleWaveAt, world metres for the travelling wave). */
 export interface ReefDrawSample {draw:number}
 export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
-  const {x,time,breaking,crumble,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,drawTrough,backStart,backFull,backReach,backPlateau}=c;
+  const {x,time,breaking,crumble,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,arch,archWeight,ovalBarrel,open,rz,ry,centre,end,edge,edgeTh,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawnSlope,drawBasin,drawTrough,backStart,backFull,backReach,backPlateau}=c;
   let s=c.s;
   // (The crest above the face: its own lip, a heavy shoulder's, where it leans over ahead of the throw.)
   const cr=c.crest;
@@ -439,10 +665,19 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
   // Sample only the requested segment. Constructing all seven control nets
   // for every vertex/contact query generated thousands of unused arrays.
   let p:P;
-  if(i===0)p=bezier([26+foreReach,0],[18+.6*foreReach,0],[trough[0]+4,-.18*endFade],trough,t);
-  else if(i===1)p=bezier(trough,[wall,0],[upperWall,h],crown,t);
-  else if(i===3)p=bezier(cr.tip,[cr.reach,cr.tipY-cr.th*.225*cr.curl],[cr.outerTip[0],cr.outerTip[1]-cr.th*.225*cr.curl],cr.outerTip,t);
-  else if(i===5)p=bezier(cr.outerCrown,[-Math.max(5,cr.reach*1.3),h+cr.th],[-Math.max(6,cr.reach*1.6),0],[-15,0],t);
+  // (The water in front moves out with a full shoulder's wider trough, SHOULDER_FULL, so its run stays one slope: left
+  // where it was, a trough 20 m out folded it back on itself and a landing found a second surface in it.)
+  if(i===0){const out=Math.max(0,trough[0]-14);p=bezier([26+foreReach+out,0],[18+.6*foreReach+out,0],[trough[0]+4,-.18*endFade],trough,t);}
+  else if(i===1)p=bezier(trough,[c.faceLow,c.faceLowY],[c.faceUp,h],crown,t);
+  else if(i===3){
+   p=bezier(cr.tip,[cr.reach,cr.tipY-cr.th*.225*cr.curl],[cr.outerTip[0],cr.outerTip[1]-cr.th*.225*cr.curl],cr.outerTip,t);
+   if(arch){const q=arch.a0-arch.sweep;p=mixP(p,lipNose(lipArchPoint(arch,1),[Math.cos(q),Math.sin(q)],arch.edge,t),c.archWeight);}
+  }
+  else if(i===5){
+   // (The back leaves the lip's outer crown along its slope: level, or falling away behind a lip that rises.)
+   const run=Math.max(5,cr.reach*1.3),a=(arch?.alpha??0)*c.archWeight;
+   p=bezier(cr.outerCrown,[cr.outerCrown[0]-run*Math.cos(a),cr.outerCrown[1]-run*Math.sin(a)],[-Math.max(6,cr.reach*1.6),0],[-15,0],t);
+  }
   else if(i===6)p=bezier([-15,0],[-20,0],[-24,0],[-30,0],t);
   else p=[0,0]; // Inner/outer roof is evaluated analytically below.
   if(i===1){
@@ -450,7 +685,15 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
    // its position, tangent and curvature to the lower face.
    // One full-height face. The removed half-face ellipse lifted the midpoint
    // almost to the crown, creating the almond cavity and a lateral wall.
-   const k=arcRate,endHandle:P=[-arcRadius*k/5,h];
+   const k=arcRate;
+   // The face's last two handles carry the roof's speed and bend into it (C2 at the crown): the elliptical roof's,
+   // blended into the arch's (LIP_ARCH) as the throw grows wide.
+   let speed:P=[arcRadius*k,0],bend:P=[0,-arcDepth*k*k];
+   if(arch){
+    const w=c.archWeight,sp=arch.rho*arch.sweep,ca=Math.cos(arch.alpha),sa=Math.sin(arch.alpha);
+    speed=mixP(speed,[sp*ca,sp*sa],w);bend=mixP(bend,[sp*arch.sweep*sa,-sp*arch.sweep*ca],w);
+   }
+   const endHandle:P=[-speed[0]/5,h-speed[1]/5],lastBend:P=[2*endHandle[0]+bend[0]/20,2*endHandle[1]-h+bend[1]/20];
    // Degree-elevate the incoming cubic so both faces share one control net.
    // Blend the lower curvature over the full shoulder; match the last two
    // controls to the roof as it curls, preserving its tangent and curvature.
@@ -461,7 +704,7 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
    if(roofOpening>0){
     // (A crumbling crest's face keeps its slope: its lower handle stays out in front, not under the crown.)
     const baseline=quintic(trough,[mix(trough[0],wall,.6),0],
-      [mix(Math.min(0,lower),trough[0]*CRUMBLE.faceMid[0],crumble),mix(.1,CRUMBLE.faceMid[1],crumble)*h],[2*endHandle[0],h-arcDepth*k*k/20],endHandle,crown,v-i);
+      [mix(Math.min(0,lower),trough[0]*CRUMBLE.faceMid[0],crumble),mix(.1,CRUMBLE.faceMid[1],crumble)*h],lastBend,endHandle,crown,v-i);
     p[0]=mix(p[0],baseline[0],roofOpening);p[1]=mix(p[1],baseline[1],roofOpening);
    }
    // A soft, partly pitching section may reach faceBlend=1 without a full
@@ -469,20 +712,22 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
    if(softness>0&&faceBlend>0&&(faceBlend<1||roofOpening<1)){
     const face=quintic(trough,[mix(trough[0],wall,.6),0],
      [mix(.1*trough[0]+.6*wall+.3*upperWall,Math.min(0,lower),faceBlend),mix(.3*h,.1*h,faceBlend)],
-     [mix(.3*wall+.6*upperWall,2*endHandle[0],roofOpening),mix(.7*h,h-arcDepth*k*k/20,roofOpening)],
-     [mix(.6*upperWall,endHandle[0],roofOpening),h],crown,v-i);
+     [mix(.3*wall+.6*upperWall,lastBend[0],roofOpening),mix(.7*h,lastBend[1],roofOpening)],
+     [mix(.6*upperWall,endHandle[0],roofOpening),mix(h,endHandle[1],roofOpening)],crown,v-i);
     p[0]=mix(p[0],face[0],softness);p[1]=mix(p[1],face[1],softness);
    }
   }
   if(i===2){
    const t=v-i,angle=t*cr.arcRate+(cr.arcEnd-cr.arcRate)*t*t*t;
    p[0]=cr.arcRadius*Math.sin(angle);p[1]=h-cr.arcDepth*(1-Math.cos(angle));
+   if(arch)p=mixP(p,lipArchPoint(arch,t),c.archWeight);
   }
   if(i===4){
    const t=1-(v-i),angle=t*cr.arcRate+(cr.arcEnd-cr.arcRate)*t*t*t;
    const fraction=Math.sin(angle)/Math.max(.001,Math.sin(cr.arcEnd));
    p[0]=cr.arcRadius*Math.sin(angle)+cr.th*.45*cr.curl*fraction;
    p[1]=h+cr.th-cr.arcDepth*(1-Math.cos(angle))-cr.th*cr.curl*t;
+   if(arch)p=mixP(p,lipArchPoint(arch,t,lipArchThickness(arch,t)),c.archWeight);
   }
   // The shape control blends the entire almond cross-section into the
   // secret-wave oval. Face, apron, roof, curtain and back move together;
@@ -496,14 +741,16 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
    else if(i===2){const a=end*t;oval=[centre+rz*Math.sin(a),h*.5+ry*Math.cos(a)];}
    else if(i===3){
     const length=Math.hypot(rz*Math.cos(end),ry*Math.sin(end));
-    const dz=rz*Math.cos(end)/length*th*.55,dy=-ry*Math.sin(end)/length*th*.55;
+    const dz=rz*Math.cos(end)/length*edgeTh*.55,dy=-ry*Math.sin(end)/length*edgeTh*.55;
     oval=bezier(edge,[edge[0]+dz,edge[1]+dy],[edgeOut[0]+dz,edgeOut[1]+dy],edgeOut,t);
+    // (A wide throw's edge is a round nose, LIP_ARCH.)
+    if(c.archWeight>0)oval=mixP(oval,lipNose(edge,[Math.sin(end),Math.cos(end)],edgeTh,t),c.archWeight);
    }
-   else if(i===4){const a=end*(1-t);oval=[centre+(rz+th)*Math.sin(a),h*.5+(ry+th)*Math.cos(a)];}
+   else if(i===4){const a=end*(1-t),f=1-t,out=cr.th-(cr.th-edgeTh)*f*f*(3-2*f);oval=[centre+(rz+out)*Math.sin(a),h*.5+(ry+out)*Math.cos(a)];}
    // The outer shoulder must remain outside the oval inner wall at the
    // same height. A short crown handle crossed through the upper face and
    // exposed a sharply different reflection as a fake material join.
-   else if(i===5)oval=bezier([centre,h+th],[centre-Math.max(5,rz*1.5),h+th],[-12,0],[-15,0],t);
+   else if(i===5)oval=bezier([centre,h+cr.th],[centre-Math.max(5,rz*1.5),h+cr.th],[-12,0],[-15,0],t);
    else oval=p;
    p=[mix(p[0],oval[0],open),mix(p[1],oval[1],open)];
    if(giant){
@@ -575,7 +822,7 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
   let draw=0;
   // The face stretches evenly from the lowered trough to the fixed crown (an
   // affine stretch in height), so it stays one clean wall with no crease.
-  if(drawDepth>0){draw=drawDepth*(i===0?reefForewaterDraw(p[0]-drawTrough,drawSlope):Math.max(0,Math.min(1,(h-p[1])/Math.max(.5,h-drawFloor)))*(1-smooth(5/7,.775,u)));p[1]-=draw;}
+  if(drawDepth>0){draw=drawDepth*(i===0?reefForewaterDraw(p[0]-drawTrough,drawnSlope,drawBasin):Math.max(0,Math.min(1,(h-p[1])/Math.max(.5,h-drawFloor)))*(1-smooth(5/7,.775,u)));p[1]-=draw;}
   if(drawOut)drawOut.draw=draw;
   const wallBand=smooth(.08,.14,u)*(1-smooth(.78,.90,u));
   const fine=mix(1,fineVariance,wallBand);
@@ -619,7 +866,7 @@ export function barrelFoamReach(time:number,seed=0){
 /** Column-constant part of surfaceFoam (see waveColumn). */
 export function foamColumn(x:number,time:number,s:WaveSettings){
  const d=breakDistance(x,time,s),giant=!!s.secret,seed=s.secret?.seed??s.profile?.seed??0;
- const white=giant?undefined:performanceWave(s.profile?.id)?.white;
+ const white=giant?undefined:wavePerformance(s.profile)?.white;
  // Rolling whitewater (break-pacing.ts): the crest spills foam down the face
  // through the whole section, from the break on ahead of it.
  const rolling=s.profile&&!s.secret?(localSection(resolveSessionWaveSettings(s),x).section.whitewater??0)*smooth(-WHITEWATER_FOAM.ahead,-6,d):0;
@@ -691,7 +938,7 @@ export function waveLifecycle(time:number,s:WaveSettings){
  // the existing landing position and travel speed, beginning the fold earlier.
  const breaking=smooth(-22,-5,travel);
  // The ledge drains as the swell runs onto it (see reef-draw.ts).
- const reef=reefDrawEnvelope(travel,timing,reefDrawSustained(s.profile));
+ const reef=reefDrawEnvelope(travel,timing,reefDrawSustained(s.profile),reefDrawLead(s.profile));
  // Start peeling at the same build-zone position; its lateral rate remains
  // independent of the shoreward travel velocity.
  const peelTime=s.secret?time-s.secret.epoch:time-40/metresPerSecond-29/s.speed;
@@ -744,9 +991,17 @@ export const LANDFALL={before:12,after:6,lead:6,floor:.02};
 export function waveLandfall(x:number,time:number,s:WaveSettings,state?:ReturnType<typeof waveLifecycle>){
  s=resolveSessionWaveSettings(s);
  if(!s.profile||s.secret)return 0;
- const shore=breakShoreZ(s.profile,x);if(shore===Infinity)return 0;
+ if(breakShoreZ(s.profile,x)===Infinity)return 0;
  state??=waveLifecycle(time,s);
- return smooth(shore-LANDFALL.before,shore+LANDFALL.after,state.z+LANDFALL.lead);
+ // (A fork's inside branch dies where its own crest, bent shoreward, reaches the sand.)
+ return landfallAt(s.profile,x,crestAt(s.profile,x,state.z,state.travel)+(s.fork?forkOffset(s.fork,x):0));
+}
+/** How much of the wave is left in a column (travellingWaveColumn), 1 out at sea to 0 where it has died on the sand: for
+ * its broken water's billows, which otherwise rolled on up the beach (Pipeline's, into the houses, Oct 2026). */
+export const waveLeft=(column:{alive:number})=>Math.max(0,(column.alive-LANDFALL.floor)/(1-LANDFALL.floor));
+/** 0-1 how far a crest line at z (wave-local) has died on the sand at x (waveLandfall). */
+export function landfallAt(p:BreakProfile,x:number,z:number){
+ const shore=breakShoreZ(p,x);return shore===Infinity?0:smooth(shore-LANDFALL.before,shore+LANDFALL.after,z+LANDFALL.lead);
 }
 /** One crest column of the travelling wave. Pass a frame's waveLifecycle
  * state to share it across columns; results match sampleTravellingWave exactly. */
@@ -754,12 +1009,25 @@ export function travellingWaveColumn(x:number,time:number,s:WaveSettings,state?:
  s=resolveSessionWaveSettings(s);state??=waveLifecycle(time,s);
  const column=waveColumn(x,state.peelTime,s,state.breaking,state.reef);
  const alive=1-(1-LANDFALL.floor)*waveLandfall(x,time,s,state);
+ // (Past the reef's end a bending crest (CREST_BEND) wraps in toward land, metres in z.)
+ // (Only as it breaks on the reef: the set's lines out the back come in straight, or their bent ends swung in across the
+ // ridden wave.)
+ const curve=crestBend(s),along=curve?x-breakPosition(s.profile!,1):0,bend=curve?crestBendOffset(curve,along)*state.breaking:0;
+ // (Each cross-section stretched by 1/cos of the crest's turn, so across the crest it keeps its own shape.)
+ const stretch=curve?1+(crestStretchAt(x,s)-1)*state.breaking:1;
+ // (And its frame for the water's surface pattern, wave-surface-distance.ts: the sine of the crest's turn there, and how
+ // much further the crest has run along its bend than along x.)
+ const turn=curve?crestBendSlope(curve,along)*state.breaking:0,crestSin=turn/Math.hypot(1,turn),crestArc=curve?crestBendArcExcess(curve,along)*state.breaking:0;
+ // The column's crest line, bent round the point and over the seabed (break-profile.ts crestAt), once for all its points.
+ const crest=(s.secret?state.z:crestAt(s.profile,x,state.z,state.travel))+bend;
  // The drained basin may nearly dry the reef but never cuts through it.
  if(column.drawDepth>0&&s.profile){
   const zScale=mix(1.65,1,state.build),yScale=mix(.24,1,state.build);
-  column.drawDepth=Math.min(column.drawDepth,reefDrawSeabedCap(s.profile,x,state.z+column.drawTrough*zScale,zScale,column.drawSlope)/yScale);
+  column.drawDepth=Math.min(column.drawDepth,reefDrawSeabedCap(s.profile,x,crest+column.drawTrough*zScale*stretch,zScale*stretch,column.drawSlope)/yScale);
  }
- return {x,time,s,state,column,alive};
+ // (The wave pool's wedges, wave-pool-wedge.ts: each cross wave sent in at 45° adds to this wave's water where it goes.)
+ const cross=s.pool&&!s.profile&&!s.secret?poolCrossFrames(s,state.peelTime,crest):undefined;
+ return {x,time,s,state,column,alive,crest,bend,stretch,crestSin,crestArc,cross};
 }
 export type TravellingWaveColumn=ReturnType<typeof travellingWaveColumn>;
 export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
@@ -767,10 +1035,15 @@ export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:
  const p=sampleWaveAt(c.column,u,drawOut);
  if(drawOut)drawOut.draw*=mix(.24,1,state.build);
  const localRipple=oceanSwell(x,p[2],state.peelTime)*.5;
- const z=state.z+p[2]*mix(1.65,1,state.build)+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0)+(s.fork?forkOffset(s.fork,x):0);
+ const z=c.crest+p[2]*mix(1.65,1,state.build)*c.stretch+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0)+(s.fork?forkOffset(s.fork,x):0);
  // Rebound-ridge helpers remain available for a future rocky point break.
  // Do not apply them to the current open-water wave.
- return [x,(p[1]-localRipple)*mix(.24,1,state.build)*c.alive+oceanSwell(x,z,time)*.5,z];
+ // (At a hard shore, a point's rock edge, every part of it, the lip too, flattens into the rock: HARD_SHORE.)
+ const ashore=s.secret?1:1-(1-LANDFALL.floor)*hardShoreClip(s.profile,x,z);
+ const y=(p[1]-localRipple)*mix(.24,1,state.build)*c.alive*ashore+oceanSwell(x,z,time)*.5;
+ // (The wave pool's cross wave on it: its height, and its pitching top leaning forward the way it runs.)
+ if(c.cross){const d=poolCrossDisplaceAll(c.cross,x,z,poolCross);return [x+d.lx,y+d.y,z+d.lz];}
+ return [x,y,z];
 }
 /** World-space height (<=0) that the reef draw-down removes from the
  * forewater (u < 1/7) of a travelling column. The renderer feathers the sheet
@@ -783,9 +1056,22 @@ export function travellingForewaterDraw(c:TravellingWaveColumn,u:number){
 export function sampleTravellingWave(x:number,u:number,time:number,s:WaveSettings):[number,number,number]{
  return sampleTravellingWaveAt(travellingWaveColumn(x,time,s),u);
 }
+/** sampleTravellingWave at one time, for a query taking many points across a few crest columns (a contact search):
+ * each column is built once, for its last few x, instead of for every point. The same bits (sampleTravellingWave builds
+ * the same column every time). Keep one for a single query: the settings and break may change between frames. */
+export function travellingWaveSampler(time:number,s:WaveSettings){
+ const xs=[NaN,NaN,NaN,NaN],columns:(TravellingWaveColumn|undefined)[]=[undefined,undefined,undefined,undefined];let next=0;
+ return (x:number,u:number):[number,number,number]=>{
+  let c:TravellingWaveColumn|undefined;
+  for(let k=0;k<4;k++)if(xs[k]===x){c=columns[k];break;}
+  if(!c){c=travellingWaveColumn(x,time,s);xs[next]=x;columns[next]=c;next=(next+1)%4;}
+  return sampleTravellingWaveAt(c,u);
+ };
+}
 export function travellingFoamColumn(x:number,time:number,s:WaveSettings,state?:ReturnType<typeof waveLifecycle>){
  state??=waveLifecycle(time,s);
- return {scale:smooth(.96,1,state.breaking),column:foamColumn(x,state.peelTime,s)};
+ // (Its foam goes with it as it dies on the sand, waveLandfall: left white on the flattened wave it lay across the beach.)
+ return {scale:smooth(.96,1,state.breaking)*(1-waveLandfall(x,time,s,state)),column:foamColumn(x,state.peelTime,s)};
 }
 export type TravellingFoamColumn=ReturnType<typeof travellingFoamColumn>;
 export function travellingFoamAt(c:TravellingFoamColumn,u:number){return c.scale*surfaceFoamAt(c.column,u);}

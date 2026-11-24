@@ -1,8 +1,9 @@
 import type {IUniform} from 'three';
 import {createNagiPrograms} from './nagi-ocean-shader';
-import {WEB_OCEAN_DETAIL_LAYER,WEB_OCEAN_FOAM_LEVELS,type WebOceanUniforms} from './web-ocean';
+import {EO_CALM_POINTS,WEB_OCEAN_DETAIL_LAYER,WEB_OCEAN_FOAM_LEVELS,type WebOceanUniforms} from './web-ocean';
 import {WEB_OCEAN_PATCHES,WEB_OCEAN_SIZE} from './web-ocean-spectrum';
 import {reefOpticsDeclarations} from './reef-optics';
+import {seaFoamOnSheetGLSL} from './wave-body-foam';
 
 /** Water model E on the game's water materials: web-ocean (c) 2026 Maksymilian
  * Dendura, MIT (THIRD_PARTY_NOTICES/web-ocean.md). As D does with NAGI's sea:
@@ -19,8 +20,11 @@ import {reefOpticsDeclarations} from './reef-optics';
  * Texture budget: two array textures (cascades; foam clipmaps and detail),
  * where D takes one on a wave sheet and two on the sea. */
 const C=WEB_OCEAN_PATCHES.length;
+/** Round the surfer (m): the sea's swell and chop flat within the first, back to full by the second (a long, gentle
+ * ramp into E's swell; the chop's ripples still shade the calm, only its height goes). */
+export const EO_RIDER_CALM=[8,28] as const;
 const declarations=`uniform highp sampler2DArray eoCascades,eoFoam;uniform float eoEnabled,eoBoundary,eoTrade,eoInside,eoTradeDeep,eoFoamReady,eoWindSpeed,eoTime,eoUnresolved;
-uniform vec2 eoWind;uniform vec3 eoBody,eoSunE;uniform float eoSunOwn;uniform vec4 eoSss,eoFoamShade,eoFoamCenter;
+uniform vec2 eoWind;uniform vec3 eoBody,eoSunE,eoCalm[${EO_CALM_POINTS}];uniform float eoSunOwn;uniform vec4 eoSss,eoFoamShade,eoFoamCenter;
 varying vec2 eoRest;varying float eoSwell,eoHeight;
 const float EO_N=${WEB_OCEAN_SIZE}.;
 const float EO_L[${C}]=float[${C}](${WEB_OCEAN_PATCHES.map(L=>L.toFixed(4)).join(',')});
@@ -41,7 +45,18 @@ const DETAIL=`${WEB_OCEAN_DETAIL_LAYER}.`;
 // and the slope variation across the pixel widening the lobe (specular anti-aliasing). `swell` keeps the two longest
 // cascades (1.1 km, 211 m) to the open sea, where the mesh carries them.
 const surface=`
-vec2 eoSl=vec2(0.);vec3 eoCov=vec3(0.);float eoJ=1.,eoDeep=0.,eoFoamW=0.;
+vec2 eoSl=vec2(0.);vec3 eoCov=vec3(0.);float eoJ=1.,eoDeep=0.,eoFoamW=0.,eoAuditFoam=0.;
+// The short cascades without their repeat (as C's ripple patch, clearwater-optics.ts cwUntiled; the user, Oct 24, of
+// Angourie's Carpark view: "still looks mathematically repeating"): each stretch of sea a few of cascade c across reads
+// it at its own offset, a slow noise stepping between offsets, blended across each step keeping its spread.
+void eoUntiled(int c,vec2 xz,vec2 uv,out vec4 dv,out vec4 mv,out vec4 av){
+ vec2 gx=dFdx(uv),gy=dFdy(uv);
+ float k=cwNoise(xz/(EO_L[c]*7.)+float(c)*3.1)*5.,i=floor(k),t=smoothstep(.3,.7,fract(k)),n=inversesqrt((1.-t)*(1.-t)+t*t),L=float(c*3);
+ vec2 oa=sin(vec2(3.,7.)*i),ob=sin(vec2(3.,7.)*(i+1.));
+ dv=(textureGrad(eoCascades,vec3(uv+oa,L+1.),gx,gy)*(1.-t)+textureGrad(eoCascades,vec3(uv+ob,L+1.),gx,gy)*t)*n;
+ mv=textureGrad(eoCascades,vec3(uv+oa,L+2.),gx,gy)*(1.-t)+textureGrad(eoCascades,vec3(uv+ob,L+2.),gx,gy)*t;
+ av=(textureGrad(eoCascades,vec3(uv+oa,L),gx,gy)*(1.-t)+textureGrad(eoCascades,vec3(uv+ob,L),gx,gy)*t)*n;
+}
 void eoSurface(vec2 xz,float swell){
  float gustN=texture(eoFoam,vec3(xz*.011+eoWind*(eoTime*.0004),${DETAIL})).b;
  float gust=mix(.35,1.2,smoothstep(.3,.72,gustN));
@@ -49,7 +64,13 @@ void eoSurface(vec2 xz,float swell){
  for(int c=0;c<${C};c++){
   vec2 uv=xz/EO_L[c];
   float gk=mix(1.,gust,c>=3?(c>=4?1.:.5):0.)*(c<2?swell:1.);
-  vec4 dv=texture(eoCascades,vec3(uv,float(c*3+1)))*gk,mv=texture(eoCascades,vec3(uv,float(c*3+2)))*(gk*gk),av=texture(eoCascades,vec3(uv,float(c*3)))*gk;
+  vec4 dv,mv,av;
+  if(c>=3)eoUntiled(c,xz,uv,dv,mv,av);
+  else{dv=texture(eoCascades,vec3(uv,float(c*3+1)));mv=texture(eoCascades,vec3(uv,float(c*3+2)));av=texture(eoCascades,vec3(uv,float(c*3)));}
+  dv*=gk;mv*=gk*gk;av*=gk;
+  // (Far off the short ones settle into their sheen, as C's ripples (clearwater-optics.ts CW_FAR): their slopes
+  // shrink while their spread stays, so what they lose goes into the roughness.)
+  if(c>=3)dv.xy*=mix(1.,CW_FAR.z,smoothstep(CW_FAR.x,CW_FAR.y,length(cameraPosition-waterWorld)));
   s+=dv.xy;jxx+=dv.z;jzz+=dv.w;jxz+=av.w;
   cov+=vec3(max(mv.x-dv.x*dv.x,0.),max(mv.y-dv.y*dv.y,0.),mv.z-dv.x*dv.y);
  }
@@ -96,6 +117,9 @@ export function addWebOcean(shader:{vertexShader:string;fragmentShader:string;un
    // 10 m mesh spacing: each cascade at the mip that spacing resolves (web-ocean's CDLOD vertex lookup), the
    // finest ones skipped; fading before the sparse horizon rows. (A trade-wind sea runs right in behind the surf.)
    vec3 eoMv=eoMask(waterWorld.xz);eoSwell=max(eoMv.x,eoTrade*eoMv.z)*(1.-smoothstep(650.,950.,max(abs(position.x),abs(position.z))));
+   // Flat round the surfer: the trade sea runs right in to the surf, and its crests rose through the sheet over him
+   // where he rode low (user, Oct 2026: "at snapper theres sections of water where the surfer sinks under").
+   for(int k=0;k<${EO_CALM_POINTS};k++)if(eoCalm[k].z>.5)eoSwell*=smoothstep(${EO_RIDER_CALM[0].toFixed(1)},${EO_RIDER_CALM[1].toFixed(1)},distance(waterWorld.xz,eoCalm[k].xy));
    if(eoSwell>.001){
     vec3 d=vec3(0.);
     for(int c=0;c<${C};c++){float lod=log2(max(10./(EO_L[c]/EO_N),1.))+.5;if(lod<8.)d+=textureLod(eoCascades,vec3(waterWorld.xz/EO_L[c],float(c*3)),lod).xyz;}
@@ -189,7 +213,10 @@ export function addWebOcean(shader:{vertexShader:string;fragmentShader:string;un
     vec3 foamAmb=skyHemi+skyN*.3,foamAmbN=mix(foamAmb,vec3(dot(foamAmb,vec3(.2126,.7152,.0722))),.85);
     vec3 foamLit=foamAlb*(sunE*max(dot(nrm,Ld),0.)*.318*.5+foamAmbN*1.55);
     opticalWater=mix(opticalWater,body*(1.-Fr)+refl*Fr+spec,eoDeep);
-    opticalWater=mix(opticalWater,foamLit,foamMask*.95*max(eoDeep,eoFoamW));
+    // (A sheet takes the sea's foam only where it has flattened into the sea, wave-body-foam.ts: anywhere a wave still
+    // stands, its shoulder tapering down the line too, it lay in flat white blotches.)
+    eoAuditFoam=foamMask*.95*max(eoDeep,eoFoamW)${displace?'':'*'+seaFoamOnSheetGLSL()};
+    opticalWater=mix(opticalWater,foamLit,eoAuditFoam);
    }
    ${late}`);
 }

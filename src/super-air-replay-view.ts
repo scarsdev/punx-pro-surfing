@@ -1,12 +1,15 @@
 import type {ReplayResult} from './super-air-replay';
 import {stabLogoMarkup} from './stab-logo';
 import './super-air-replay.css';
-export function createSuperAirReplayView(skip:()=>void){
+/** The instant replay's broadcast graphics. `skip`: back to the wave; `edit`: pause it and take it into the replay
+ * editor (the user, Oct 24 2026: "give the user a chance to pause it and rewind it and alter angles like they can in a
+ * replay editor"). */
+export function createSuperAirReplayView(skip:()=>void,edit:()=>void){
  const root=document.createElement('section');root.id='super-air-replay';root.hidden=true;root.tabIndex=-1;root.setAttribute('role','dialog');root.setAttribute('aria-label','Super Air instant replay');root.setAttribute('aria-modal','true');
- root.innerHTML=`<div class="replay-letterbox replay-top"></div><div class="replay-letterbox replay-bottom"></div><header><b>${stabLogoMarkup()}<span>SURF BROADCAST</span></b><div class="replay-bug"><i></i> INSTANT REPLAY <small>SUPER AIR</small></div></header><div class="replay-energy" aria-hidden="true"></div><div class="replay-bumper" aria-hidden="true">SUPER<span>AIR</span></div><div class="replay-speed">SLOW MOTION</div><footer><div class="replay-lower"><span class="replay-kicker">ABOVE THE LINE</span><h2>SUPER AIR</h2><p></p></div><div class="replay-result"><strong></strong><span></span></div></footer><div class="replay-progress"><i></i></div><button type="button">BACK TO WAVE <span>SPACE / OPTIONS ↗</span></button>`;
- document.body.append(root);const button=root.querySelector('button')!;button.onclick=skip;
+ root.innerHTML=`<div class="replay-letterbox replay-top"></div><div class="replay-letterbox replay-bottom"></div><header><b>${stabLogoMarkup()}<span>SURF BROADCAST</span></b><div class="replay-bug"><i></i> INSTANT REPLAY <small>SUPER AIR</small></div></header><div class="replay-energy" aria-hidden="true"></div><div class="replay-bumper" aria-hidden="true">SUPER<span>AIR</span></div><div class="replay-speed">SLOW MOTION</div><footer><div class="replay-lower"><span class="replay-kicker">ABOVE THE LINE</span><h2>SUPER AIR</h2><p></p></div><div class="replay-result"><strong></strong><span></span></div></footer><div class="replay-progress"><i></i></div><nav class="replay-actions"><button type="button" data-action="edit">PAUSE · EDIT ANGLES <span>△ / E</span></button><button type="button" data-action="skip">BACK TO WAVE <span>SPACE / OPTIONS ↗</span></button></nav>`;
+ document.body.append(root);root.querySelector<HTMLButtonElement>('[data-action="skip"]')!.onclick=skip;root.querySelector<HTMLButtonElement>('[data-action="edit"]')!.onclick=edit;
  let focus:HTMLElement|null=null;
- const key=(event:KeyboardEvent)=>{if(root.hidden)return;event.preventDefault();event.stopImmediatePropagation();if(!event.repeat&&['Space','Escape','Enter'].includes(event.code))skip();};
+ const key=(event:KeyboardEvent)=>{if(root.hidden)return;event.preventDefault();event.stopImmediatePropagation();if(event.repeat)return;if(['Space','Escape','Enter'].includes(event.code))skip();else if(['KeyE','KeyP'].includes(event.code))edit();};
  const keyup=(event:KeyboardEvent)=>{if(!root.hidden){event.preventDefault();event.stopImmediatePropagation();}};
  window.addEventListener('keydown',key,true);window.addEventListener('keyup',keyup,true);
  return {

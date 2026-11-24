@@ -6,7 +6,7 @@
  * launch angle, cut to the jetski as the rider comes down onto the steep face to land; tubes from the shoulder looking
  * into the barrel; a section coming down the line from behind the rider; wipeouts from the jetski. A cut is a change of
  * view (the rig snaps to it); shots hold long enough to read, and only the big moments cut in sooner. */
-export type BroadcastShot='beach-filmer'|'beach-follow'|'judges-tower'|'beach-zoom'|'shoulder-jetski'|'jetski'|'set-jetski'|'line-follow'|'drone-close'|'drone-follow'|'kelly-follow';
+export type BroadcastShot='beach-filmer'|'beach-follow'|'judges-tower'|'beach-zoom'|'shoulder-jetski'|'jetski'|'set-jetski'|'line-follow'|'drone-close'|'drone-follow'|'lip-follow';
 export interface BroadcastMoment {
  /** The takeoff: waiting for or paddling into the wave, the pop-up, riding (undefined: no paddle-in, riding). */
  entry?:'paddling'|'popup'|'riding'|'missed';
@@ -20,6 +20,8 @@ export interface BroadcastMoment {
  wipeout:boolean;/** The wave is over (the closeout carry, the finish). */finished:boolean;
  /** The beach cameras stand far off (Teahupoʻo: the beach a kilometre in behind the lagoon), as a real broadcast
   * there films from the channel boats: the beach shots give way to the water's (BROADCAST.water). */beachFar?:boolean;
+ /** A judges' tower stands out on the reef (Cloudbreak, Teahupoʻo: reef-judging-towers.ts): the judges' tower shot
+  * films from it, near the wave, and stays however far off the beach is. */tower?:boolean;
 }
 export const BROADCAST={
  /** A shot holds at least this long (s) before a routine cut; a big moment (takeoff, air, tube, wipeout) may cut in
@@ -37,9 +39,9 @@ export const BROADCAST={
   * into the barrel is its own view), cut back out to the channel. */tubeWater:1.6,
  /** Shots held after their moment ends (s): the landing, the tube exit, a turn or lip move, a wipeout. */
  afterLanding:1.6,afterTube:1.2,afterTurn:.9,afterWipeout:3,
- /** Re-entries and snaps are always filmed from down the line or Kelly follow, in turn (user, Oct 2026: "re-entries
-  * and snaps are always from down the line or kelly follow"), cut to at once, and held `afterSnap` s after. */
- snapShots:['line-follow','kelly-follow'] as readonly BroadcastShot[],afterSnap:.9,
+ /** Re-entries and snaps are always filmed from down the line or Lip follow, in turn (user, Oct 2026: "re-entries
+  * and snaps are always from down the line or [lip] follow"), cut to at once, and held `afterSnap` s after. */
+ snapShots:['line-follow','lip-follow'] as readonly BroadcastShot[],afterSnap:.9,
  /** A section coming: down the line, after holding the current shot at least this long (s), at most once per this (s). */
  sectionEvery:8,
  /** Where the beach is far off (BroadcastMoment.beachFar), each beach shot's place is taken by a shot from the water. */
@@ -48,7 +50,7 @@ export const BROADCAST={
 } as const;
 
 const LABELS:Record<BroadcastShot,string>={'beach-filmer':'Beach filmer','beach-follow':'From the beach','judges-tower':"Judges' tower",'beach-zoom':'Beach zoom',
- 'shoulder-jetski':'Shoulder jetski','jetski':'Jetski','set-jetski':'Jetski on the set','line-follow':'Down the line','drone-close':'Drone','drone-follow':'Drone overhead','kelly-follow':'Kelly follow'};
+ 'shoulder-jetski':'Shoulder jetski','jetski':'Jetski','set-jetski':'Jetski on the set','line-follow':'Down the line','drone-close':'Drone','drone-follow':'Drone overhead','lip-follow':'Lip follow'};
 export const broadcastShotLabel=(shot:BroadcastShot)=>LABELS[shot];
 /** The lip moves the broadcast films as re-entries and snaps (surf-tail-flair.ts modes). */
 export const isSnapMove=(mode:string|undefined)=>mode==='release'||mode==='snap'||mode==='reo'||mode==='blast';
@@ -58,8 +60,8 @@ export function createBroadcastDirector(){
  const insideTube=()=>reason==='tube'&&tubeTime>=BROADCAST.tubeWater;
  const tubeShot=():'water'|'behind'=>insideTube()?'behind':'water';
  let shot:BroadcastShot='beach-filmer',held=0,reason='opening',opening=0,cruise=0,launches=0,snaps=0,openingLeft=0,cruiseLeft=0;
- let apex=0,flying=false,falling=false,launchCut=false,after=0,afterReason='',lastSection=-Infinity,clock=0,tubeTime=0,far=false;
- function cut(next:BroadcastShot,why:string){next=far?BROADCAST.water[next]??next:next;if(next!==shot){shot=next;held=0;}reason=why;}
+ let apex=0,flying=false,falling=false,launchCut=false,after=0,afterReason='',lastSection=-Infinity,clock=0,tubeTime=0,far=false,tower=false;
+ function cut(next:BroadcastShot,why:string){next=far&&!(tower&&next==='judges-tower')?BROADCAST.water[next]??next:next;if(next!==shot){shot=next;held=0;}reason=why;}
  return {
   reset(){shot='beach-filmer';held=0;reason='opening';opening=cruise=launches=snaps=0;openingLeft=cruiseLeft=0;apex=0;flying=falling=launchCut=false;after=0;afterReason='';lastSection=-Infinity;clock=0;tubeTime=0;},
   get shot(){return shot;},get reason(){return reason;},get label(){return tubeShot()==='behind'?'Barrel cam':LABELS[shot];},
@@ -69,7 +71,7 @@ export function createBroadcastDirector(){
    const step=Number.isFinite(dt)&&dt>0?Math.min(dt,.1):0;held+=step;clock+=step;after=Math.max(0,after-step);
    const B=BROADCAST,canJump=held>=B.jump,canCut=held>=B.hold;
    // A beach camera found to be far off gives way to the water at once.
-   far=!!m.beachFar;if(far&&B.water[shot]&&canJump)cut(shot,reason);
+   far=!!m.beachFar;tower=!!m.tower;if(far&&B.water[shot]&&!(tower&&shot==='judges-tower')&&canJump)cut(shot,reason);
    // Airs: a launch angle, a new one each air; past the top, the jetski for the landing on the steep face.
    // (Each cut waits for the shot before it to have held `jump`: an air lasts long enough to take it a beat late.)
    if(m.airborne&&!m.wipeout){
@@ -86,7 +88,7 @@ export function createBroadcastDirector(){
    if(m.finished){if(canCut||reason==='wipeout'&&after<=0)cut('beach-filmer','finish');return shot;}
    if(m.tube){if(reason!=='tube'&&canJump){cut('shoulder-jetski','tube');tubeTime=0;}if(reason==='tube'){after=B.afterTube;afterReason='tube';tubeTime+=step;}return shot;}
    tubeTime=0;
-   // A re-entry or snap: always down the line or Kelly follow, cut to at once (even straight after the takeoff or a
+   // A re-entry or snap: always down the line or Lip follow, cut to at once (even straight after the takeoff or a
    // landing), whichever is next in turn.
    if(m.snap){if(reason!=='snap')cut(B.snapShots[snaps++%B.snapShots.length],'snap');after=B.afterSnap;afterReason='snap';return shot;}
    // Before the takeoff: the establishing shots; the jetski once the wave stands up under the paddler.

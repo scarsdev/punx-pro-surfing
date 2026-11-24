@@ -7,8 +7,9 @@ import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics
 import {faceContact} from './surf-contact';
 import {tailFlairActive} from './surf-tail-flair';
 import {setRidePace} from './ride-pace';
-import {FLOATER,FLOATER_CLIP,FLOATER_WIPEOUT,LIP_IMPACT,floaterClip,floaterEligible,floaterFrame,floaterLanding,floaterSkill,lipReach} from './surf-floater';
+import {FLOATER,FLOATER_CLIP,FLOATER_WIPEOUT,LIP_IMPACT,floaterClip,floaterComingDown,floaterEligible,floaterFrame,floaterLanding,floaterSkill,lipFall,lipReach} from './surf-floater';
 import {QUIVER} from './surf-quiver';
+import {STAT_UPGRADES,setRiderUpgrades} from './rider-upgrades';
 import {SURFERS} from './surf-roster';
 import type {LineSection,LineSectionKind} from './line-sections';
 
@@ -57,7 +58,10 @@ function sessions(id:BreakId,opts:Try){
  setRidePace('tight');
  try{
   const s=ride(id),runs:ReturnType<typeof attempt>[]=[];
-  for(const {v,o} of sectionWaves(s,2)){setBreakVariant(s.profile!,v);for(const after of [0,.6,1.2])for(const gap of [4,10])for(const v0 of [9,12])runs.push(attempt(s,o,o.onset-1.5+after,gap,v0,opts));}
+  // (A fast section is a racing tube (line-sections.ts LINE_SECTIONS.join.race): it pitches just ahead of the curl and races
+  // down its bank. Met from 2-5 m ahead of the curl he climbs onto it near its start, with its bank still to ride; from 10 m
+  // ahead, half way down it, its end came before a good surfer's longer floater could show.)
+  for(const {v,o} of sectionWaves(s,2)){setBreakVariant(s.profile!,v);for(const after of [0,.6,1.2])for(const gap of [2,5])for(const v0 of [9,12])runs.push(attempt(s,o,o.onset-1.5+after,gap,v0,opts));}
   setBreakVariant(s.profile!,0);
   return runs.filter(r=>r.started);
  }finally{setRidePace('classic');}
@@ -144,6 +148,53 @@ test('the board rides on top of the lip, comes down all the way, and never jumps
    assert.ok(b.clip>=a.clip-1e-9,'the clip runs forward');
   }
  }
+});
+
+test('off the lip it comes down heavily, at full speed, the drop\'s pose touching down with it',()=>{
+ // (User, 3 Nov 2026: a plain g from the roof, slowed by the showcase too, "floats through the air like an astronaut on the moon".)
+ assert.equal(lipFall(0),9.81,'a plain g leaving the lip');
+ assert.ok(Math.abs(lipFall(FLOATER.fallBlend)-FLOATER.fallG*9.81)<1e-9,'two g once falling');
+ let falls=0;
+ for(const r of [...skilled,...unskilled,...tapped]){
+  const drop=r.path.filter(p=>p.phase==='reentry'&&!p.sweep);
+  if(!r.landing||r.reason||drop.length<2)continue;
+  const h=drop[0].ground[1]-drop.at(-1)!.ground[1],t=(drop.length-1)*dt;
+  if(h<2)continue;
+  falls++;
+  assert.ok(t<.9*Math.sqrt(2*h/9.81),`quicker than a plain fall from rest (${h.toFixed(1)} m in ${t.toFixed(2)} s)`);
+ }
+ assert.ok(falls>=5,`floaters made off a tall lip (${falls})`);
+ assert.ok(floaterComingDown({mode:'floater',phase:'reentry'} as never)&&!floaterComingDown({mode:'floater',phase:'slide'} as never),'no showcase slow motion coming down');
+ const K=FLOATER_CLIP,at=(fallY:number)=>floaterClip({phase:'reentry',sweep:0,time:.3,extra:4,fallY,fallTo:.4} as never).time;
+ assert.equal(at(4),K.roof);assert.ok(Math.abs(at(.4)-K.drop)<1e-9,'touching down as the drop\'s pose ends');assert.ok(at(3)>K.roof&&at(3)<at(1));
+});
+
+test('Speed pips carry a floater up to twice as far across the top: off the end of a section a maxed rating rides it twice as far, never less',t=>{
+ // (User, 4 Nov 2026: at Duranbah it rode a couple of metres across before coming down; maxed Speed goes twice as far.)
+ t.after(()=>{setRiderUpgrades();setRidePace('classic');});
+ setRidePace('tight');
+ const s=ride('jbay'),across=(r:ReturnType<typeof attempt>)=>{const top=r.path.filter(p=>p.phase==='slide');return top.length>1?Math.abs(top.at(-1)!.ground[0]-top[0].ground[0]):0;};
+ const pairs:{plain:ReturnType<typeof attempt>;maxed:ReturnType<typeof attempt>}[]=[];
+ // (Coming off the end at once: well ahead of the curl, 16 m, he climbs onto the crest before the racing tube reaches him.)
+ for(const {v,o} of sectionWaves(s,2)){
+  setBreakVariant(s.profile!,v);
+  for(const after of [-.6,0,.6,1.2])for(const gap of [4,10,16])for(const v0 of [9,12]){
+   setRiderUpgrades();const plain=attempt(s,o,o.onset-1.5+after,gap,v0,{hold:9});
+   setRiderUpgrades({speed:STAT_UPGRADES.cap});const maxed=attempt(s,o,o.onset-1.5+after,gap,v0,{hold:9});
+   if(plain.started&&maxed.started)pairs.push({plain,maxed});
+  }
+ }
+ setBreakVariant(s.profile!,0);
+ assert.ok(pairs.length>=10);
+ for(const {plain,maxed} of pairs){
+  assert.ok(across(maxed)>=across(plain)-.1,`never less far (${across(plain).toFixed(1)} -> ${across(maxed).toFixed(1)} m)`);
+  assert.ok(maxed.roof<=FLOATER.roofMax*2+dt,'held, up to twice the most an unskilled rider rides');
+ }
+ // Off the end at once (the open face): twice as far.
+ const short=pairs.filter(q=>q.plain.roof<=FLOATER.openMin+dt);
+ assert.ok(short.length>=5,`${short.length} come off the end at once`);
+ const doubled=short.filter(q=>{const k=across(q.maxed)/across(q.plain);return k>1.8&&k<2.2;});
+ assert.ok(doubled.length>=short.length/2,`twice as far (${doubled.length} of ${short.length}; the rest stay up as the section breaks under them)`);
 });
 
 /** How far the board may move in a frame beyond the ride's speed (m), against the wave (its travel toward the beach

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {followLight} from './effect-light';
 import {CALM,windDrift,type WindVector} from './wind';
 import {barrelDimensions,localWaveSettings,peelPosition,sampleTravellingWaveAt,smooth,travellingWaveColumn,waveLifecycle,type WaveSettings} from './wave';
-import {upThePoint} from './break-profile';
+import {hardShoreClip,upThePoint} from './break-profile';
 
 /**
  * Explosion B: the big white wall behind the curl (the user, Oct 2026, of Beran's clips: "fix the explosion so it
@@ -26,8 +26,10 @@ const random=(n:number)=>{const v=Math.sin(n*127.1+17.7)*43758.5453;return v-Mat
  * not before the wave has broken, not up the point behind the takeoff). */
 export function wallStrike(x:number,time:number,s:WaveSettings){
  if(time<0)return 0;
- const state=waveLifecycle(time,s),c=travellingWaveColumn(x,time,s,state).column;
- return smooth(.96,1,state.breaking)*smooth(.55,.95,c.curl)*smooth(1,2.6,c.reach)*upThePoint(s.secret?undefined:s.profile?.id,x);
+ const state=waveLifecycle(time,s),col=travellingWaveColumn(x,time,s,state),c=col.column;
+ // (Not where the lip lands on a hard shore, a point's rock edge: HARD_SHORE.)
+ const ashore=s.secret?1:1-hardShoreClip(s.profile,x,sampleTravellingWaveAt(col,5/7)[2]);
+ return smooth(.96,1,state.breaking)*smooth(.55,.95,c.curl)*smooth(1,2.6,c.reach)*upThePoint(s.secret?undefined:s.profile?.id,x)*ashore;
 }
 
 interface Puff {cycle:number;x:number;y:number;z:number;h:number;travel:number;strength:number;layer:number;rise:number;burst:number;push:number;size:number;spin:number}

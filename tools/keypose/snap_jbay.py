@@ -1,5 +1,5 @@
 """Frontside snap off the heel rail, read phase by phase from real J-Bay footage
-(Jordy Smith, ~/Downloads "jbay turns and a small barrel at the end", 3.9-5.6 s)
+(a pro, ~/Downloads "jbay turns and a small barrel at the end", 3.9-5.6 s)
 and played at its real timing. Replaces the game's TopCarve (the frontside face
 carve): same 2.0 s contract (loaded by 0.55, held to 1.08, exit from 1.45).
 
@@ -70,5 +70,5 @@ for f in range(T):
  rel,rwr=two_bone(rsh,hb,UPPER,FORE,np.array([-.3,-1,.2]))
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
  frames.append([[round(float(c),4) for c in j] for j in J])
-json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':[[.5,.5]]*T,'source':'key poses read from J-Bay footage (Jordy Smith frontside snap), real timing'},open(sys.argv[1],'w'))
+json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':[[.5,.5]]*T,'source':'key poses read from J-Bay footage (a pro's frontside snap), real timing'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')

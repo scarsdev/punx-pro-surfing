@@ -1,6 +1,6 @@
-import {BREAK_ORIGIN,breakPeelTime,breakPosition,type BreakProfile} from './break-profile';
+import {BREAK_ORIGIN,breakPeelTime,breakPosition,crestAt,crestHug,crestRefraction,frontCrest,refractionGrowth,type BreakProfile} from './break-profile';
 import {reefLine,reefSlope,sampleReef} from './reef-topography';
-import {sampleTravellingWave,type WaveSettings} from './wave';
+import {sampleTravellingWave,waveLifecycle,type WaveSettings} from './wave';
 import {CLOSEOUT_SECONDS,FADE_OUT_SECONDS} from './wave-closeout';
 
 /** Static scenery fit for one ride, in canonical (unmirrored) wave coordinates.
@@ -15,8 +15,19 @@ export const RIDE_GEOGRAPHY_DEPTH=.75;
 export const RIDE_GEOGRAPHY_LAG=32;
 const BOARD_MARGIN=8;
 
-export function pocketArrivalTime(profile:BreakProfile,x:number,s:WaveSettings){
- return 40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(profile,x,s.speed);
+export function pocketArrivalTime(profile:BreakProfile,x:number,s:WaveSettings,authored=false){
+ return 40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(profile,x,s.speed,authored);
+}
+
+/** Where the pocket is (parent z) as the curl reaches x: the packet's travel by then, on the crest bent by its
+ * refraction round a point and over the seabed (break-profile.ts crestAt). */
+export function pocketZ(profile:BreakProfile,x:number,s:WaveSettings){
+ const base=-48+s.waveSpeed/3.6*pocketArrivalTime(profile,x,s);return crestAt(profile,x,base,base);
+}
+/** pocketZ without the seabed's fronts, their peel, or a shore hug (break-profile.ts frontCrest, PEEL_ON_FRONTS, crestHug):
+ * the line the coast is laid by, so the coast and the reef stay put while the line bends inside them. */
+function placingPocketZ(profile:BreakProfile,x:number,s:WaveSettings){
+ const base=-48+s.waveSpeed/3.6*pocketArrivalTime(profile,x,s,true);return base+crestRefraction(profile,x)*refractionGrowth(base)-crestHug(profile,x);
 }
 
 export function fitRideGeography(s:WaveSettings):RideGeography{
@@ -26,28 +37,30 @@ export function fitRideGeography(s:WaveSettings):RideGeography{
  // rebuild or drag scenery as their temporary origin/epoch changes.
  const main={...s,secret:undefined},travel=s.waveSpeed/3.6;
  const start=breakPosition(p,p.start),end=breakPosition(p,1)+32;
- const pocketZ=(x:number)=>-48+travel*pocketArrivalTime(p,x,main);
- const slope=(pocketZ(end)-pocketZ(start))/(end-start);
+ // (Without a shore hug or the seabed's fronts: the line bends round the rock inside the coast it placed.)
+ const pocketAt=(x:number)=>placingPocketZ(p,x,main);
+ const slope=(pocketAt(end)-pocketAt(start))/(end-start);
  // Extend the cross-reef space as well as its down-line alignment, so the
  // longer shoreward journey stays over a reef rather than moving offshore.
  const across=Math.max(1,slope/reefSlope(p.id));
  const shear=slope-across*reefSlope(p.id);
- const fit={shear,across,offset:pocketZ(start)-across*reefLine(p.id,start)-shear*(start-BREAK_ORIGIN)};
+ const fit={shear,across,offset:pocketAt(start)-across*reefLine(p.id,start)-shear*(start-BREAK_ORIGIN)};
  const steps=Math.ceil((end-start)/4);
  // Fit the shoreward envelope of the irregular, seeded peel, rather than
  // assuming that the old straight reference line is still the ride path.
  let curvature=0;
  for(let i=0;i<=steps;i++){
   const x=start+(end-start)*i/steps;
-  curvature=Math.max(curvature,pocketZ(x)-fit.across*reefLine(p.id,x)-geographyShift(fit,x));
+  curvature=Math.max(curvature,pocketAt(x)-fit.across*reefLine(p.id,x)-geographyShift(fit,x));
  }
  fit.offset+=curvature;
  let clearance=0;
  for(let i=0;i<=steps;i++){
   const x=start+(end-start)*i/steps;
-  const time=pocketArrivalTime(p,x+RIDE_GEOGRAPHY_LAG,main);
+  const time=pocketArrivalTime(p,x+RIDE_GEOGRAPHY_LAG,main,true);
   let shoreward=-Infinity;
   for(const u of [.04,.08,.15,.2,.28,3/7,4/7,.66])shoreward=Math.max(shoreward,sampleTravellingWave(x,u,time,main)[2]);
+  {const st=waveLifecycle(time,main),line=st.z+crestRefraction(p,x)*refractionGrowth(st.travel);shoreward-=crestHug(p,x)+frontCrest(p,x,line)-line;}
   // Reserve the whole whitewater carry and fade, plus space for the board,
   // turns and the settling along-crest motion at the end of a ride.
   shoreward+=travel*(CLOSEOUT_SECONDS+FADE_OUT_SECONDS)+BOARD_MARGIN;

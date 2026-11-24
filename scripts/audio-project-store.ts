@@ -15,6 +15,8 @@ const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
  * variations) through `listLimit` on save. */
 export const defaultListLimit=(id:string)=>id.startsWith('screen:')||id==='score-voice:precursor'?200:undefined;
 export type ListLimit=(id:string)=>number|undefined;
+/** The id an assignment saved under an earlier id belongs to now (a renamed surfer's select sound), if any. */
+export type RenamedId=(id:string)=>string|undefined;
 export function createAudioProjectStore(root:string){
  const dir=path.join(root,'public/audio/user-library'),manifest=path.join(dir,'manifest.json'),history=path.join(root,'.audio-project/backups'),lock=path.join(root,'.audio-project/write.lock');
  async function read(){try{const v=JSON.parse(await fs.readFile(manifest,'utf8'));if(v.version!==1||!v.assets||!v.assignments||!v.videos)throw Error('Invalid project audio manifest');return v as ReturnType<typeof empty>;}catch(e:any){if(e.code==='ENOENT')return empty();throw e;}}
@@ -31,7 +33,13 @@ export function createAudioProjectStore(root:string){
   for(const [id,a] of Object.entries(value) as [string,any][]){if(!/^[a-z][a-z0-9:/._-]{0,240}$/i.test(id)||id.includes('..')||!a||typeof a.volume!=='number'||!Number.isFinite(a.volume)||a.volume<0||a.volume>1||!(a.clip===null||validClip(a.clip)))throw fail('Missing clip or invalid assignment: '+id);out[id]={clip:a.clip,volume:a.volume};if(a.offsetSeconds!==undefined){if(!validAudioOffset(a.offsetSeconds))throw fail('Invalid start offset: '+id);out[id].offsetSeconds=a.offsetSeconds;}if(a.clips!==undefined){const limit=listLimit(id);if(!limit||!Array.isArray(a.clips)||!a.clips.length||a.clips.length>limit||a.clips[0]!==a.clip||!a.clips.every(validClip)||typeof a.shuffle!=='boolean')throw fail('Invalid playlist: '+id);out[id].clips=[...new Set(a.clips)];out[id].shuffle=a.shuffle;}}
   return out;
  }
- async function save(body:any,listLimit:ListLimit=defaultListLimit){return transaction(state=>{if(body.musicMix!==undefined){let nextMix:MusicMix,baseMix:MusicMix;try{nextMix=validateMusicMix(body.musicMix);baseMix=validateMusicMix(body.baseMusicMix);}catch{throw fail('Invalid music mix.');}const current=musicMixOrDefault(state.musicMix);for(const key of ['boost','airLevel'] as const){if(nextMix[key]===baseMix[key])continue;if(current[key]!==baseMix[key]&&current[key]!==nextMix[key])throw fail('Music mix changed in another tab. Export your edits and reload before saving.',409);if(key==='boost')current.boost=nextMix.boost;else current.airLevel=nextMix.airLevel;}state.musicMix=current;}const next=assignments(body.assignments,state,listLimit);const base=body.baseAssignments;if(!base||typeof base!=='object'||Array.isArray(base))throw fail('Missing saved assignment baseline.');for(const id of new Set([...Object.keys(base),...Object.keys(next)])){if(same(base[id],next[id]))continue;if(!same(base[id],state.assignments[id]))throw fail('This assignment changed in another tab: '+id+'. Your edits are still here; export them, then reload before saving.',409);state.defaults??={};if(Object.hasOwn(next,id)){state.assignments[id]=next[id];delete state.defaults[id];}else{delete state.assignments[id];state.defaults[id]=true;}}});}
+ async function save(body:any,listLimit:ListLimit=defaultListLimit,renamed:RenamedId=()=>undefined){return transaction(state=>{
+  // The editor reads an assignment saved under a renamed id as its new id's (validateAssignments), so its baseline
+  // holds the new id while the manifest still holds the old one: compare against the old one, or every change to
+  // it is refused as "changed in another tab" (user Nov 2026: the renamed surfers' new name calls would not save).
+  const formerKey:Record<string,string>={};for(const key of Object.keys(state.assignments)){const now=renamed(key);if(now&&now!==key)formerKey[now]=key;}
+  const stored=(id:string)=>Object.hasOwn(state.assignments,id)?state.assignments[id]:formerKey[id]?state.assignments[formerKey[id]]:undefined;
+  if(body.musicMix!==undefined){let nextMix:MusicMix,baseMix:MusicMix;try{nextMix=validateMusicMix(body.musicMix);baseMix=validateMusicMix(body.baseMusicMix);}catch{throw fail('Invalid music mix.');}const current=musicMixOrDefault(state.musicMix);for(const key of ['boost','airLevel'] as const){if(nextMix[key]===baseMix[key])continue;if(current[key]!==baseMix[key]&&current[key]!==nextMix[key])throw fail('Music mix changed in another tab. Export your edits and reload before saving.',409);if(key==='boost')current.boost=nextMix.boost;else current.airLevel=nextMix.airLevel;}state.musicMix=current;}const next=assignments(body.assignments,state,listLimit);const base=body.baseAssignments;if(!base||typeof base!=='object'||Array.isArray(base))throw fail('Missing saved assignment baseline.');for(const id of new Set([...Object.keys(base),...Object.keys(next)])){if(same(base[id],next[id]))continue;if(!same(base[id],stored(id)))throw fail('This assignment changed in another tab: '+id+'. Your edits are still here; export them, then reload before saving.',409);state.defaults??={};if(Object.hasOwn(next,id)){state.assignments[id]=next[id];delete state.defaults[id];}else{delete state.assignments[id];if(formerKey[id])delete state.assignments[formerKey[id]];state.defaults[id]=true;}}});}
  async function recover(body:any){return transaction(async state=>{await fs.writeFile(path.join(history,`recovered-${Date.now()}-${randomUUID()}.json`),JSON.stringify({origin:String(body.origin??''),assignments:body.assignments,videos:body.videos},null,2));for(const [id,a] of Object.entries(body.assignments??{})){if(Object.hasOwn(state.assignments,id)||state.defaults?.[id])continue;try{state.assignments[id]=assignments({[id]:a},state)[id];}catch{/* Preserve incomplete records in the recovery snapshot for manual repair. */}}for(const [channel,v] of Object.entries(body.videos??{}) as [string,any][]){if(/^[123]$/.test(channel)&&!state.videos[channel]&&state.assets[v.assetId]?.type.startsWith('video/'))state.videos[channel]=v;}});}
  async function video(body:any){return transaction(state=>{if(![1,2,3].includes(body.channel)||!state.assets[body.assetId]?.type.startsWith('video/'))throw fail('Invalid movie channel.');if(body.previousRevision!==(state.videos[body.channel]?.revision??null))throw fail('This channel changed in another tab. Reload before replacing it.',409);state.videos[body.channel]={assetId:body.assetId,revision:randomUUID()};});}
  async function upload(id:string,name:string,type:string,source:AsyncIterable<Uint8Array>){
@@ -78,6 +86,12 @@ export function audioProjectPlugin():Plugin{return {name:'breakwater-project-aud
    return id=>limits.get(id)??defaultListLimit(id);
   }catch{return defaultListLimit;}
  }
+ async function renamedId():Promise<RenamedId>{
+  try{
+   const {formerSurferId}=await server.ssrLoadModule('/src/surf-roster.ts') as {formerSurferId:(id:string)=>string|undefined};
+   return key=>{const former=/^ui:surfer-(.+)$/.exec(key),moved=former&&formerSurferId(former[1]);return moved?'ui:surfer-'+moved:undefined;};
+  }catch{return ()=>undefined;}
+ }
  // User saves must not reload the game or discard an editor draft.
  server.watcher.unwatch([path.join(server.config.root,'public/audio/user-library'),path.join(server.config.root,'.audio-project')]);
  server.middlewares.use('/__audio-project',async(req,res,next)=>{try{
@@ -88,7 +102,7 @@ export function audioProjectPlugin():Plugin{return {name:'breakwater-project-aud
   if(!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host)||origin!==`http://${host}`||req.headers['x-breakwater-editor']!=='1')throw fail('Project saves must come from this local game editor.',403);
   const url=new URL(req.url??'/',`http://${host}`);let result;
   if(url.pathname==='/upload')result=await store.upload(url.searchParams.get('id')??'',url.searchParams.get('name')??'',String(req.headers['content-type']??'').split(';')[0],req);
-  else{let text='';for await(const chunk of req){text+=chunk;if(text.length>1024*1024)throw fail('Settings payload is too large.',413);}const body=JSON.parse(text);if(url.pathname==='/save')result=await store.save(body,await gameListLimit());else if(url.pathname==='/recover')result=await store.recover(body);else if(url.pathname==='/video')result=await store.video(body);else throw fail('Unknown audio action.',404);}
+  else{let text='';for await(const chunk of req){text+=chunk;if(text.length>1024*1024)throw fail('Settings payload is too large.',413);}const body=JSON.parse(text);if(url.pathname==='/save')result=await store.save(body,await gameListLimit(),await renamedId());else if(url.pathname==='/recover')result=await store.recover(body);else if(url.pathname==='/video')result=await store.video(body);else throw fail('Unknown audio action.',404);}
   res.end(JSON.stringify(result));
  }catch(e:any){res.statusCode=e.status??500;res.end(JSON.stringify({error:e.message??'Project audio save failed.'}));}});
  }};}

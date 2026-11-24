@@ -2,6 +2,7 @@ import {createConfiguredScreenMusic} from './screen-music';
 import {createScoreAnnouncer} from './score-announcer';
 import {startAllocatedSource,connectAllocatedSource,allocatedBuffer,readAudioAssignments,clipUrl,audioLibraryReady,audioEventLevel,onAudioLevelsChanged} from './audio-allocations';
 import type {HeatSnapshot} from './surf-heat';
+import {gameAudioOut} from './game-audio-tape';
 
 export const FINISH_CROWD_SOUNDS=[
  '/audio/results/crowd-subtle.mp3','/audio/results/crowd-beach-1.mp3',
@@ -165,7 +166,7 @@ export function createRideFinishAudio(random:()=>number=Math.random,options:Ride
   if(disposed)return;await activeScreenMusic?.unlock();if(loading)return loading;
   loading=(async()=>{
    try{
-    ctx??=new AudioContext();if(!master){master=ctx.createGain();master.gain.value=muted?0:volume;master.connect(ctx.destination);}
+    ctx??=new AudioContext();if(!master){master=ctx.createGain();master.gain.value=muted?0:volume;master.connect(gameAudioOut(ctx));}
     blocked=false;error='';if(!hidden)await ctx.resume();
     const results=await Promise.allSettled(urls.filter(url=>!buffers.has(url)).map(async url=>{
      return [url,await allocatedBuffer(ctx!,url)] as const;

@@ -1,6 +1,6 @@
 """Bottom turn authored from key poses matched to the references
-(docs/references/bottom-turn-style-and-spray-origin.webp; Kelly Slater's Pro
-Surfer bottom turn 3.0-4.2 s). Writes a tools/mocap capture JSON (22 SMPL-order
+(docs/references/bottom-turn-style-and-spray-origin.webp; the classic console
+surf game's bottom turn 3.0-4.2 s). Writes a tools/mocap capture JSON (22 SMPL-order
 joints, feet frame: front/left foot +x, toes +z = inside rail, y up, metres)
 for tools/mocap/bake.ts. Timed to the game's BottomTurn contract
 (surf-v4-animation.ts: 2.6 s, loaded by 0.9, held deep to 1.8, exit from 2.05).   Usage: python bottom_turn.py out.json"""
@@ -27,7 +27,7 @@ KEYS=[
  # the turn), front arm tucked beside the body bent at the elbow
  (0.80,[ .00,.58,.02],[ .25,.45,.86],[ .25,-.9,.35],[-.15,-.06,1.05],[.32,.52,.36]),
  (1.80,[ .02,.56,.04],[ .27,.44,.86],[ .25,-.9,.35],[ .30,-.06,1.10],[.34,.52,.38]),
- # 1.40 rise and drive up the face: legs extend, back arm swings up (Kelly), front arm low forward
+ # 1.40 rise and drive up the face: legs extend, back arm swings up (the reference), front arm low forward
  (2.10,[ .03,.52,.22],[ .25,.70,.60],[ .35,0,1],[-.30,.30,.85],[.40,.56,.40]),
  (2.35,[ .02,.66,.14],[ .12,.92,.36],[ .2,0,1],[-.60,1.20,.18],[.42,.74,.36]),
  # 1.70 settle back toward trim
@@ -93,5 +93,5 @@ for f in range(T):
  rel,rwr=two_bone(rsh,np.array(hb),UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
  frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([round(float(.5*k),3),round(float(g),3)])  # front hand soft and half open; trailing palm opens flat on the water
-json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'palms':palms,'source':'key poses: docs/references bottom-turn image + Kelly Slater Pro Surfer'},open(sys.argv[1],'w'))
+json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'palms':palms,'source':'key poses: docs/references bottom-turn image + the classic console surf game'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')

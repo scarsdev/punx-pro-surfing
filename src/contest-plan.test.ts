@@ -48,6 +48,6 @@ test('the QS field is judged between the learners and the tour, and a QS heat re
  const {judgeCpuWave}=await import('./contest-plan');const {averageJudgeCards}=await import('./surf-wave-judging');
  const wave=averageJudgeCards([6,6,6,6,6]),qs=judgeCpuWave(wave,'qs').score,learners=judgeCpuWave(wave,'challenger').score,tour=judgeCpuWave(wave,'tour').score;
  assert.ok(learners<qs&&qs<tour,`${learners} < ${qs} < ${tour}`);
- const heat=newSurfHeat('sunset',1,5,'kelly-slater','qs');
+ const heat=newSurfHeat('sunset',1,5,'cletus-rawlins','qs');
  assert.equal(restoreSurfHeat(JSON.stringify(heat))?.difficulty,'qs');
 });

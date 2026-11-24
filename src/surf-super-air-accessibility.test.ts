@@ -9,6 +9,10 @@ import {keyboardAirTrick,createAirTrick,stepAirTrick} from './surf-air-tricks';
 import {airTrickCue} from './surf-air-trick-cue';
 import {createSurfScoring} from './surf-scoring';
 import {createSurfGamepad,type SurfPad} from './surf-gamepad';
+import {setSuperAirGrade} from './surf-super-air';
+// (Four keyboard tricks and a controller's fifth in one super air: the pro grade's long flight, surf-super-air.ts
+// SUPER_AIR_GRADES, kept for the unlock to come; a learner's flies 1.5x an ordinary air.)
+setSuperAirGrade('pro');
 
 function run(id:BreakId,hz:number,count:number,lateFifth=false,heading=-.28,controller=false){
  const dt=1/hz,s={...ridingDefaults,profile:createBreakProfile(id)},setup=superAirPracticeSetup(s)!;

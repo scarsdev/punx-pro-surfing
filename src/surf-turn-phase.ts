@@ -1,4 +1,4 @@
-/** One turn as one move (Kelly Slater's Pro Surfer rhythm): LOAD (deep crouch
+/** One turn as one move (the classic console surf game rhythm): LOAD (deep crouch
  * as the lean starts), DRIVE (body thrown into the turn, arms wide, the spray
  * burst) at the peak, RELEASE (unwind toward the exit) as the lean comes off.
  * Driven by the rider's actual lean; outputs smoothed 0-1 stage weights. */

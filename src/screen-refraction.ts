@@ -30,7 +30,7 @@ export function createScreenRefraction(renderer:THREE.WebGLRenderer,camera:THREE
  const target=nameRenderTarget(new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false,stencilBuffer:false,
   generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter}),'See-through copy');
  sceneColor.cwSceneColor.value=target.texture;
- let active=false,copies=0,backFaces=true,depthChecked=0,wantResolve=false,depthCheck=true;
+ let active=false,copies=0,backFaces=true,depthChecked=0,wantResolve=false,depthCheck=true,askFramebuffer=true,framebufferChecks=120;
  // Full-screen passes draw one triangle made from gl_VertexID, with no vertex buffers. (three uploads a geometry's
  // buffers only for meshes it finds in a scene it renders; drawn by renderBufferDirect alone, a quad's PlaneGeometry
  // never reached the GPU and the pass drew nothing: until Nov 8 the copy's alpha was never the distance.)
@@ -83,7 +83,18 @@ void main(){vec4 c=texture2D(tColor,vUv);if(c.a<.5)discard;gl_FragColor=vec4(c.r
   if(!active||view!==camera||(scene as THREE.Scene).overrideMaterial)return;
   const source=renderer.getRenderTarget();
   if(!source||(source as {isWebGLCubeRenderTarget?:boolean}).isWebGLCubeRenderTarget||source.width!==target.width||source.height!==target.height)return;
-  const state=renderer.state,from=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer|null;
+  // The frame's own framebuffer, from three's records: asking WebGL (getParameter) waits on the GPU process, ~0.5 ms a
+  // frame with the mask queries below. The first frames check the record against WebGL; a mismatch keeps asking.
+  const state=renderer.state,sourceProps=renderer.properties.get(source) as {__webglFramebuffer?:unknown;__webglMultisampledFramebuffer?:unknown};
+  const recorded=source.samples>0&&sourceProps.__webglMultisampledFramebuffer?sourceProps.__webglMultisampledFramebuffer:sourceProps.__webglFramebuffer;
+  let from:WebGLFramebuffer|null;
+  if(askFramebuffer||!(recorded instanceof WebGLFramebuffer)){
+   from=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer|null;
+   if(framebufferChecks>0){if(from!==recorded)framebufferChecks=-1;else if(--framebufferChecks===0)askFramebuffer=false;}
+  }else from=recorded;
+  // (three's colour mask set to all channels through three, so its record and WebGL agree without asking; three sets
+  // each material's own mask again before it draws.)
+  state.buffers.color.setMask(true);
   const to=(renderer.properties.get(target) as {__webglFramebuffer?:WebGLFramebuffer}).__webglFramebuffer;
   const texture=(renderer.properties.get(target.texture) as {__webglTexture?:WebGLTexture}).__webglTexture;
   if(!from||!to||!texture)return;
@@ -101,10 +112,9 @@ void main(){vec4 c=texture2D(tColor,vUv);if(c.a<.5)discard;gl_FragColor=vec4(c.r
    state.bindFramebuffer(gl.READ_FRAMEBUFFER,to);state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,to);
    distanceUniforms.tDepth.value=depth;distanceUniforms.on.value=depth?1:0;
    const cam=view as THREE.PerspectiveCamera;distanceUniforms.near.value=cam.near??.1;distanceUniforms.far.value=cam.far??2000;
-   const mask=gl.getParameter(gl.COLOR_WRITEMASK) as boolean[];
    gl.colorMask(false,false,false,true);state.buffers.color.setLocked(true);
    if(depthCheck)renderer.renderBufferDirect(view,null as never,quad.geometry,distance,quad,null as never);
-   state.buffers.color.setLocked(false);gl.colorMask(mask[0],mask[1],mask[2],mask[3]);
+   state.buffers.color.setLocked(false);gl.colorMask(true,true,true,true);
    if(depth)depthChecked++;
    state.bindFramebuffer(gl.READ_FRAMEBUFFER,from);state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,from);
    state.bindTexture(gl.TEXTURE_2D,texture);gl.generateMipmap(gl.TEXTURE_2D);state.unbindTexture();
@@ -123,8 +133,7 @@ void main(){vec4 c=texture2D(tColor,vUv);if(c.a<.5)discard;gl_FragColor=vec4(c.r
   // (Both back on the frame, so three's framebuffer cache is true again before it binds the target.)
   state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,from);
   renderer.setRenderTarget(back!);
-  const mask=gl.getParameter(gl.COLOR_WRITEMASK) as boolean[];gl.colorMask(true,true,true,true);
-  gl.clearBufferfv(gl.COLOR,0,[0,0,0,0]);gl.colorMask(mask[0],mask[1],mask[2],mask[3]);
+  gl.clearBufferfv(gl.COLOR,0,[0,0,0,0]);
   // (The water finds its place in the copy from gl_FragCoord over this size.)
   frameSize.copy(sceneColor.cwSceneColorSize.value);sceneColor.cwSceneColorSize.value.copy(backSize);
   let drew=false;

@@ -39,8 +39,8 @@ test('very hard to take: the deep tube only after holding the barrel, deep; up t
 
 test('each surfer finds his own, once; the store keeps only real tapes',()=>{
  const storage=memory(),tape=tapeAt('qs','beran')!;
- assert.equal(findTape(storage,'kelly-slater',tape),true);assert.equal(findTape(storage,'kelly-slater',tape),false);
- assert.deepEqual(readTapes(storage,'kelly-slater'),['qs:beran']);assert.deepEqual(readTapes(storage,'tom-curren'),[]);
- storage.setItem(SECRET_TAPES_KEY,'{"kelly-slater":["qs:beran","fake","qs:beran"],"nobody":["qs:beran"]}');
- assert.deepEqual(readTapes(storage,'kelly-slater'),['qs:beran']);
+ assert.equal(findTape(storage,'cletus-rawlins',tape),true);assert.equal(findTape(storage,'cletus-rawlins',tape),false);
+ assert.deepEqual(readTapes(storage,'cletus-rawlins'),['qs:beran']);assert.deepEqual(readTapes(storage,'spike-dooley'),[]);
+ storage.setItem(SECRET_TAPES_KEY,'{"cletus-rawlins":["qs:beran","fake","qs:beran"],"nobody":["qs:beran"]}');
+ assert.deepEqual(readTapes(storage,'cletus-rawlins'),['qs:beran']);
 });

@@ -7,7 +7,7 @@ import {SURFERS} from './surf-roster';
 
 test('who is in a slot: a pro with a headshot of their own sheet, a grom or a career local by their initials',()=>{
  const heat=newSurfHeat('snapper',1,1,SURFERS[0].id),[me,rival]=heat.entrants;
- const pro=bugSide(heat,me);assert.equal(pro.abbr,'SLA');assert.equal(pro.flag,'us');assert.ok(pro.portrait?.url.endsWith('slater-curren.png'));
+ const pro=bugSide(heat,me);assert.equal(pro.abbr,'RAW');assert.equal(pro.flag,'us');assert.ok(pro.portrait?.url.endsWith('punx-duo.png'));
  assert.equal(bugSide(heat,rival).portrait?.url,SURFERS.find(s=>s.id===rival.surferId)!.portrait);
  const local=bugSide(heat,{...rival,name:'Cooper'});assert.equal(local.portrait,undefined);assert.equal(local.initials,'C');assert.equal(local.abbr,'COO');
  assert.equal(local.flag,'au','a local surfs for the country of their break');assert.equal(bugSide(heat,{...rival,name:'Kai'}).flag,'za');

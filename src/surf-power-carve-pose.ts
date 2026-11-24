@@ -73,7 +73,7 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
   // Low and loaded like the arcade carves: the seat sits deep, rising only a little on extension.
   // At the drive the legs extend and push the board out from under the body,
   // and the hips drop toward the engaged (lower) rail: the body is the pivot,
-  // the board swings around it (Kelly Slater's Pro Surfer power turn).
+  // the board swings around it (the classic console surf game power turn).
   const lowRail=-Math.sign(worldUp.z||1);
   // A Kimodo body track (kimodo-carve-track.ts) is stance-relative: map its
   // x (back->front foot), y (up) and z (toes) onto this rider and its limbs.
@@ -131,10 +131,10 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
    metrics.maxFootError=Math.max(metrics.maxFootError,point(c.foot).distanceTo(c.ankle));
    // Open the arms on separate paths, then draw them in as the knee recovers.
    // The inside hand can skim the actual water through the existing contact pass.
-   // Kelly Slater's Pro Surfer drive: the back arm goes straight up above the
+   // the classic console surf game drive: the back arm goes straight up above the
    // head, the front arm reaches out to the side and down toward the water.
    const shoulder=point(c.upper),offset=front?V(.28+.06*extension,.04-.30*extension,.14+.12*extension):V(-.20+.12*extension,-.20+.68*extension,-.22+.16*extension);
-   // Release/trim: Kelly's wide 'W' - hands out at about shoulder height, elbows bent.
+   // Release/trim: the reference's wide 'W' - hands out at about shoulder height, elbows bent.
    offset.lerp(front?V(.30,-.04,.26):V(-.30,-.04,.26),recoil);
    // These read in the real world (back arm to the sky, the W at shoulder
    // height), so express them in a gravity frame, not the railed board's frame.

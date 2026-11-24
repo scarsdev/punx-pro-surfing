@@ -8,8 +8,17 @@ import * as THREE from 'three';
 // once the camera has moved.
 export const WAVE_COLUMN_CULLING={refresh:8,margin:4,widen:1.25};
 
-export function createWaveColumnCulling(columns:number,options=WAVE_COLUMN_CULLING){
- const extent=new Float32Array((columns+1)*6).fill(NaN); // xMin yMin zMin xMax yMax zMax, in the sheet's own space
+/** A column's extent from its vertices (xyz triples) in positions[from, to), into out[at, at+6): xMin yMin zMin xMax yMax zMax. */
+export function columnExtent(positions:ArrayLike<number>,from:number,to:number,step:number,out:Float32Array,at:number){
+ let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+ for(let k=from;k<to;k+=step){const x=positions[k],y=positions[k+1],z=positions[k+2];
+  if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z;}
+ out[at]=x0;out[at+1]=y0;out[at+2]=z0;out[at+3]=x1;out[at+4]=y1;out[at+5]=z1;
+}
+
+/** `extent` (6 per column, NaN until built) may be shared with the worker that builds the sheet (wave-sheet-worker.ts). */
+export function createWaveColumnCulling(columns:number,options=WAVE_COLUMN_CULLING,extent:Float32Array<ArrayBufferLike>=new Float32Array((columns+1)*6).fill(NaN)){
+ // (extent: xMin yMin zMin xMax yMax zMax per column, in the sheet's own space)
  const builtTurn=new Int32Array(columns+1).fill(-1);
  const frusta=[new THREE.Frustum(),new THREE.Frustum()],m=new THREE.Matrix4(),box=new THREE.Box3();
  let views=0,turn=0,all=true,lastTime=NaN,built=0;
@@ -53,11 +62,10 @@ export function createWaveColumnCulling(columns:number,options=WAVE_COLUMN_CULLI
   },
   /** Records rebuilt column i's extent from its vertices (xyz triples) in positions[from, to). */
   record(i:number,positions:ArrayLike<number>,from:number,to:number,step=3){
-   let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
-   for(let k=from;k<to;k+=step){const x=positions[k],y=positions[k+1],z=positions[k+2];
-    if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z;}
-   const b=i*6;extent[b]=x0;extent[b+1]=y0;extent[b+2]=z0;extent[b+3]=x1;extent[b+4]=y1;extent[b+5]=z1;builtTurn[i]=turn;built++;
+   columnExtent(positions,from,to,step,extent,i*6);builtTurn[i]=turn;built++;
   },
+  /** Marks column i rebuilt this time, its extent already written into the shared `extent` (by the sheet's worker). */
+  recorded(i:number){builtTurn[i]=turn;built++;},
   /** Columns rebuilt since begin (diagnostics). */
   get built(){return built;},
   /** The smallest z any column reached when last built (the sheet's seaward edge). */

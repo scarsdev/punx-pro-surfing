@@ -8,22 +8,22 @@ import {averageJudgeCards} from './surf-wave-judging';
 test('each of the eight selectable surfers gets their own identity and unique heat rivals',()=>{
  assert.equal(SURFERS.length,8);assert.equal(new Set(SURFER_IDS).size,8);
  for(const s of SURFERS){const heat=newSurfHeat('cloudbreak',3,7,s.id);assert.equal(heat.entrants[0].name,s.name);assert.equal(heat.entrants[0].surferId,s.id);assert.equal(new Set(heat.entrants.map(e=>e.surferId)).size,4);assert.equal(heatRivals(s.id,3).some(r=>r.id===s.id),false);}
- assert.equal(surferProfile('unknown').id,'kelly-slater');
+ assert.equal(surferProfile('unknown').id,'cletus-rawlins');
 });
 test('roster stance metadata marks the three goofy surfers and keeps the rest natural',()=>{
- const goofy=['gabriel-medina','bobby-martinez','harry-bryant'] as const;
+ const goofy=['tico-navalha','earl-tibbs','bluey-finnegan'] as const;
  assert.deepEqual([...GOOFY_SURFER_IDS],goofy);
  for(const id of SURFER_IDS)assert.equal(surferProfile(id).stance,goofy.includes(id as typeof goofy[number])?'goofy':'natural',id);
 });
 test('selection survives heat saves, including wave results and shuffled identities',()=>{
- const heat=newSurfHeat('jbay',2,7,'gabriel-medina');recordHeatWave(heat,averageJudgeCards([8,9,9,9,10]),'one');advanceSurfHeat(heat,43);
- const restored=restoreSurfHeat(JSON.stringify(heat))!;assert.ok(restored);assert.equal(restored.entrants[0].surferId,'gabriel-medina');assert.deepEqual(restored.entrants,heat.entrants);assert.deepEqual(heatStandings(restored),heatStandings(heat));
+ const heat=newSurfHeat('jbay',2,7,'tico-navalha');recordHeatWave(heat,averageJudgeCards([8,9,9,9,10]),'one');advanceSurfHeat(heat,43);
+ const restored=restoreSurfHeat(JSON.stringify(heat))!;assert.ok(restored);assert.equal(restored.entrants[0].surferId,'tico-navalha');assert.deepEqual(restored.entrants,heat.entrants);assert.deepEqual(heatStandings(restored),heatStandings(heat));
  const bad=JSON.parse(JSON.stringify(heat));bad.entrants[1].surferId=bad.entrants[0].surferId;assert.equal(restoreSurfHeat(JSON.stringify(bad)),null);
 });
 test('old heats without surfer IDs migrate without discarding scores',()=>{
  const heat=newSurfHeat('jbay',3);recordHeatWave(heat,averageJudgeCards([6,7,7,7,8]),'legacy');
  const old=JSON.parse(JSON.stringify(heat));old.entrants.forEach((e:any)=>delete e.surferId);old.entrants[0].name='You';old.entrants[1].name='Kai';
- const restored=restoreSurfHeat(JSON.stringify(old))!;assert.equal(restored.entrants[0].surferId,'kelly-slater');assert.equal(restored.entrants[0].waves[0].score,7);
+ const restored=restoreSurfHeat(JSON.stringify(old))!;assert.equal(restored.entrants[0].surferId,'cletus-rawlins');assert.equal(restored.entrants[0].waves[0].score,7);
 });
 test('grid navigation wraps horizontally and vertically',()=>{
  assert.equal(moveSurferSelection(0,-1,0),3);assert.equal(moveSurferSelection(3,1,0),0);assert.equal(moveSurferSelection(1,0,-1),5);assert.equal(moveSurferSelection(6,0,1),2);

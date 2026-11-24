@@ -4,6 +4,7 @@ import type {SurferId} from './surf-roster';
 import type {RideSummary} from './ride-log';
 import {simulateOpponentWave} from './surf-heat';
 import type {JudgedWave} from './surf-wave-judging';
+import {FORK_WARNING} from './wave-fork';
 
 /**
  * WORLD TOUR's career (user, Oct 2026): a THPS-style ladder that teaches the moveset without a tutorial. GROM → RIPPER
@@ -221,7 +222,8 @@ export const TIER_TAPES:Partial<Record<LadderTier,Partial<Record<LadderVenue,rea
   'g-land':ctTape('g-land','G-Land',{id:'ct-gland-six',label:'A 6-second tube at G-Land',target:6,unit:'s',read:r=>Math.max(0,...r.tubes.map(t=>t.time))}),
   teahupoo:ctTape('teahupoo','Teahupoʻo',{id:'ct-teahupoo-five',label:'Teahupoʻo: five seconds in the slab and out',target:5,unit:'s',read:r=>Math.max(0,...r.tubes.map(t=>t.time))}),
   cloudbreak:ctTape('cloudbreak','Cloudbreak',{id:'ct-cloudbreak-deep',label:'The deepest exit: out clean from 85% deep',target:85,unit:'% deep',read:r=>Math.round(Math.max(0,...r.tubes.map(t=>t.depth))*100)}),
-  pipeline:ctTape('pipeline','Pipeline',{id:'ct-pipe-both',label:'Pipe and Backdoor: ride both ways off the fork',target:2,unit:'ways',mode:'collect',read:r=>r.fork??''},
+  // (Pipe's fork once offered two paths, 'ride both ways off the fork'; now every rider goes onto its double-up, wave-fork.ts.)
+  pipeline:ctTape('pipeline','Pipeline',{id:'ct-pipe-double-up',label:'The Pipe double-up: get barrelled on it past the split and come out',button:'pull in on the new face',target:1,read:r=>r.fork==='inside'&&r.tubes.some(t=>r.sections.some(s=>s.index===t.section&&s.flags.includes('fork')&&s.label!==FORK_WARNING))?1:0},
    {id:'ct-pipeline-flip',label:'A flip in a final, landed and ridden out',target:1,mode:'wave',read:r=>r.round===2&&has(r,'special-air').length?1:0}),
  },
 };

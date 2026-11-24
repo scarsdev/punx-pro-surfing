@@ -6,9 +6,11 @@ import {ridingDefaults,waveLifecycle,type WaveSettings} from './wave';
 
 const s:WaveSettings={...ridingDefaults,height:4,profile:createBreakProfile('lowers',1)};
 // Range raised from 12-18 s: at the game's wave speed 12 s lines looked crowded.
-test('every break gets an 18-27 s set period (Snapper its own), and the lines arrive that often',()=>{
+test('every break gets an 18-27 s set period (Snapper and Angourie their own), and the lines arrive that often',()=>{
  for(const id of BREAK_IDS)for(const seed of [1,2,7])for(const height of [.8,2,4,7,12]){const T=swellPeriod({...s,height,profile:createBreakProfile(id,seed)}),[lo,hi]=setPeriodRange(id);assert(T>=lo&&T<=hi,`${id} ${T}`);
-  if(id!=='snapper')assert(lo===SWELL_PERIOD_RANGE[0]&&hi===SWELL_PERIOD_RANGE[1],id);}
+  if(id!=='snapper'&&id!=='angourie')assert(lo===SWELL_PERIOD_RANGE[0]&&hi===SWELL_PERIOD_RANGE[1],id);}
+ // (Angourie at half the open sea's period: twice the waves, the user.)
+ assert.deepEqual(setPeriodRange('angourie'),[SWELL_PERIOD_RANGE[0]/2,SWELL_PERIOD_RANGE[1]/2]);
  // A fixed point seaward sees successive crests one period apart.
  const T=swellPeriod(s),crests:number[]=[];let prev=0,rising=false;
  for(let t=0;t<130;t+=.05){const f=swellTrainFrame(waveLifecycle(t,s).z,s,-100),y=swellTrain(0,-400,f);if(rising&&y<prev&&t>1)crests.push(t);rising=y>prev;prev=y;}

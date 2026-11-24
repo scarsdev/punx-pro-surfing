@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {FILMER_STAND,inFromRider,keepsStand,landClear,nearestShoreSpot,SHORELINE_SPOT,shorelineSpot} from './shoreline-spot';
+import {FILMER_STAND,inFromRider,keepsStand,landClear,nearestShoreSpot,SHORELINE_SPOT,shorelineSpot,waveReachedStand} from './shoreline-spot';
 
 // A beach rising inland (+z): water below z = 100, sand to 140, the beachfront from 140 (raised ground, houses); the
 // wet edge (0.3 m up) at z = 106.
@@ -64,4 +64,7 @@ test('the filmer keeps a stand while it sees the rider, and moves on once they a
  assert.ok(landClear(ground,[100,5,98],[100,1,-200]),'straight out to sea is clear');
  assert.ok(!landClear(ground,[300,5,98],[600,1,40]),'along the shore through the wall is not');
  assert.ok(keepsStand(stand,[60,1,-600],sees),'however far out, in sight');
+ // (Pipeline's beach meets the line: once the wave has come in to the stand the filmer would see its back.)
+ assert.ok(!waveReachedStand(98,60,1)&&!waveReachedStand(98,98-FILMER_STAND.reached-1,1),'the wave still out beyond it');
+ assert.ok(waveReachedStand(98,95,1)&&waveReachedStand(98,120,1)&&waveReachedStand(-98,-95,-1),'come in to it, or past it');
 });

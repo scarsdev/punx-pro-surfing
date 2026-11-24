@@ -1,27 +1,37 @@
 import type {SurferStance} from './surfer-stance';
 
 /** Portrait/competition identity. Tuning remains shared until rider-specific mechanics are authored. */
-export const SURFER_IDS=['kelly-slater','tom-curren','gabriel-medina','barron-mamiya','ethan-ewing','dane-henry','bobby-martinez','harry-bryant'] as const;
+export const SURFER_IDS=['cletus-rawlins','spike-dooley','tico-navalha','makoa-grimes','dazza-muldoon','gaz-feral','earl-tibbs','bluey-finnegan'] as const;
 export type SurferId=typeof SURFER_IDS[number];
-export const GOOFY_SURFER_IDS:ReadonlySet<SurferId>=new Set(['gabriel-medina','bobby-martinez','harry-bryant']);
+export const GOOFY_SURFER_IDS:ReadonlySet<SurferId>=new Set(['tico-navalha','earl-tibbs','bluey-finnegan']);
 export const SURFER_STATS=['Style','Control','Speed','Power','Barrel','Air','Big Waves','Agility','Psyche','Edge'] as const;
 export type SurferStats=readonly [number,number,number,number,number,number,number,number,number,number];
 export interface SurferProfile {subtitle:string;stats:SurferStats;stance:SurferStance;id:SurferId;first:string;last:string;name:string;country:string;flag:string;accent:string;portrait:string;size:string;position:string;aspect:number;facesRight:boolean}
-const original='/assets/versus/slater-curren.png',newcomers='/assets/versus/surfer-roster.png';
-// Display names. The ids above stay as they were: saves, audio assignments
-// and assets are keyed by them.
+// (Portraits rendered from the game's own characters, 24 Nov 2026, in the old sheets' layout: nobody's likeness.)
+const original='/assets/versus/punx-duo.png',newcomers='/assets/versus/punx-roster.png';
+// Display names. (The ids above were renamed with them, Nov 2026: saves and audio assignments made under the old
+// ids are carried over by formerSurferId, below.)
 const people=[
- ['Jimmy','Slade','United States','us','#72ede2'],['Randy','Bines','United States','us','#ff9970'],
- ['Rabby','Mendia','Brazil','br','#86e6ad'],['BJ','Tamiya','Hawaii','haw','#ffc471'],
- ['Eton','Yewling','Australia','au','#81baf4'],['Hane','Denry','Australia','au','#ff9073'],
- ['Mobby','Bartinez','United States','us','#82dddb'],['Barry','Hyrant','Australia','au','#d7a2ed'],
+ // (User, 24 Nov 2026: the game is PUNX and uses nobody's likeness. Original characters, punk and hillbilly; their
+ // looks: surfer-looks.ts. No name, bio or rating here is any real surfer's.)
+ ['Cletus','Rawlins','United States','us','#72ede2'],['Spike','Dooley','United States','us','#ff9970'],
+ ['Tico','Navalha','Brazil','br','#86e6ad'],['Makoa','Grimes','Hawaii','haw','#ffc471'],
+ ['Dazza','Muldoon','Australia','au','#81baf4'],['Gaz','Feral','Australia','au','#ff9073'],
+ ['Earl','Tibbs','United States','us','#82dddb'],['Bluey','Finnegan','Australia','au','#d7a2ed'],
 ];
-/** The names heats were saved under before the roster was renamed (Oct 2026), slot for slot. */
-const FORMER_NAMES=['Kelly Slater','A I','Gabriel Medina','Barron Mamiya','Ethan Ewing','Dane Henry','Bobby Martinez','Harry Bryant'];
+/** A short hash of a name or id (FNV-1a). The roster's earlier names and ids are kept only as these, slot for slot,
+ * so what was saved under them still finds its surfer and nobody's name stays in the game. */
+const nameHash=(text:string)=>{let h=2166136261;for(const byte of new TextEncoder().encode(text)){h^=byte;h=Math.imul(h,16777619);}return h>>>0;};
+/** The names heats were saved under before the roster was renamed (Oct 2026, then Nov 2026). */
+const FORMER_NAMES:readonly (readonly number[])[]=[[3213851065, 1533882807, 3120087519, 25354385, 57736431, 2942427749, 2486692291, 351777931],[2702872164, 515886720, 170887819, 390784336, 390133522, 1914012085, 543824979, 1610463989]];
+/** A camera view named after a surfer until Nov 2026 (game-camera.ts 'lip-follow'), by hash too. */
+const FORMER_TERMS:ReadonlyMap<number,string>=new Map([[1938289958,'lip-follow']]);
+/** The ids the eight had before Nov 2026. */
+const FORMER_IDS:readonly number[]=[1696166730, 2467631701, 2425183160, 4227390158, 1078242666, 792732176, 910863948, 147512664];
 // Initial arcade profile ratings, out of five. Display only; these are game
 // design choices, not measured athlete statistics or hidden physics modifiers.
 const stats:SurferStats[]=[[5,5,4,4,5,4,5,4,5,5],[5,5,4,5,4,2,4,4,4,5],[4,4,5,4,5,5,4,5,5,5],[3,4,5,4,5,5,5,5,4,4],[5,5,4,5,4,3,4,4,4,4],[4,4,5,4,3,5,3,5,4,4],[5,5,4,4,4,3,4,4,4,5],[5,3,4,4,5,4,4,4,5,5]];
-const subtitles=["The GOAT · 11x World Champ","Everyone’s favourite surfer","The best goofy ever!?","Barrel wizard and can punt.","Powerhouse from Downunder.","Pro Junior World Champ","Most underrated Goofy ever","Raw, Rough and Rips."];
+const subtitles=["Bayou-raised. Mullet-certified.","Loud hair. Louder turns.","Rat tail. Razor rail.","Spikes up. Lips get smashed.","Sunburnt, singleted, unstoppable.","Two mohawks. Zero brakes.","Fixes his boards with duct tape.","The ginger menace of the points."];
 export const SURFERS:readonly SurferProfile[]=people.map(([first,last,country,flag,accent],index)=>({
  id:SURFER_IDS[index],subtitle:subtitles[index],stats:stats[index],stance:GOOFY_SURFER_IDS.has(SURFER_IDS[index])?'goofy':'natural',first,last,name:`${first} ${last}`,country,flag,accent,
  portrait:index<2?original:newcomers,size:index<2?'200% 100%':'300% 200%',
@@ -39,8 +49,28 @@ const groms:readonly [string,string,string,string][]=[['Koa','Akana','Hawaii','h
  ['Bodhi','Kerr','Australia','au'],['Rio','Tanaka','Japan','jp'],['Mateo','Cruz','United States','us'],['Leo','Duval','France','fr']];
 export const GROM_FIELD:Readonly<Record<SurferId,GromProfile>>=Object.fromEntries(SURFER_IDS.map((id,i)=>{const [first,last,country,flag]=groms[i];return [id,{name:`${first} ${last}`,country,flag,initials:first[0]+last[0]}];})) as Record<SurferId,GromProfile>;
 export function isSurferId(value:unknown):value is SurferId{return typeof value==='string'&&(SURFER_IDS as readonly string[]).includes(value);}
+/** The surfer an id from before the rename belongs to now (none: not one of them). */
+export function formerSurferId(value:string):SurferId|undefined{const i=FORMER_IDS.indexOf(nameHash(value));return i<0?undefined:SURFER_IDS[i];}
+/** Carry what a browser saved under the old ids over to the new ones, once: the chosen surfer, each surfer's career,
+ * stat points, followers, tapes, and a saved camera view that was named after one. Keys and values both; nothing already saved under a new id is overwritten. */
+export const SURFER_ID_MIGRATION_KEY='punx-surfer-ids-v3';
+export function migrateSurferIds(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'|'key'|'length'>){
+ if(storage.getItem(SURFER_ID_MIGRATION_KEY))return 0;
+ const renamed=(text:string)=>text.replace(/[a-z]+-[a-z]+/g,word=>formerSurferId(word)??FORMER_TERMS.get(nameHash(word))??word),keys:string[]=[];
+ for(let i=0;i<storage.length;i++){const key=storage.key(i);if(key!==null)keys.push(key);}
+ let moved=0;
+ for(const key of keys){
+  const value=storage.getItem(key);if(value===null)continue;
+  const nextKey=renamed(key),nextValue=renamed(value);if(nextKey===key&&nextValue===value)continue;
+  if(nextKey!==key){if(storage.getItem(nextKey)===null)storage.setItem(nextKey,nextValue);storage.removeItem(key);}else storage.setItem(key,nextValue);
+  moved++;
+ }
+ storage.setItem(SURFER_ID_MIGRATION_KEY,'1');
+ return moved;
+}
+try{if(typeof localStorage!=='undefined')migrateSurferIds(localStorage);}catch{/* Saves stay as they are where storage is unavailable. */}
 export function surferProfile(id:unknown):SurferProfile{return SURFERS.find(s=>s.id===id)??SURFERS[0];}
-export function surferForName(name:string):SurferProfile|undefined{return SURFERS.find((s,i)=>s.name===name||FORMER_NAMES[i]===name);}
+export function surferForName(name:string):SurferProfile|undefined{return SURFERS.find((s,i)=>s.name===name||FORMER_NAMES.some(names=>names[i]===nameHash(name)));}
 export function heatRivals(player:SurferId,count:number){return SURFERS.filter(s=>s.id!==player).slice(0,count);}
 export const SELECTED_SURFER_KEY='breakwater-selected-surfer';
 export function readSelectedSurfer():SurferId{try{const value=localStorage.getItem(SELECTED_SURFER_KEY);return isSurferId(value)?value:SURFER_IDS[0];}catch{return SURFER_IDS[0];}}

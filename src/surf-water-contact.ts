@@ -1,6 +1,6 @@
 import {Quaternion,Ray,Triangle,Vector3} from 'three';
-import {GIANT_LIP_LEAD,barrelDimensions,breakDistance,localWavePitch,localWaveSettings,waveLifecycle,oceanSwell,sampleTravellingWave,type WaveSettings} from './wave';
-import type {FaceContact} from './surf-contact';
+import {GIANT_LIP_LEAD,barrelDimensions,breakDistance,localWavePitch,localWaveSettings,waveLifecycle,oceanSwell,sampleTravellingWave,travellingWaveSampler,type WaveSettings} from './wave';
+import {FACE_MAX,type FaceContact} from './surf-contact';
 import {BOARD,boardBottom,boardWidth} from './surf-board';
 
 const FULL_SURFACE_SAMPLES=112;
@@ -28,8 +28,10 @@ function formedBarrelLip(x:number,t:number,s:WaveSettings){
 export function sweptLipSurfaceContact(old:Vector3,next:Vector3,time:number,dt:number,s:WaveSettings,lo=2/7,hi=5/7,clearance=0){
  if(dt<=0)return undefined;
  const ray=new Ray(new Vector3(old.y-clearance,old.z,0),new Vector3(next.y-old.y,next.z-old.z,1).normalize());
+ // (The two ends' crest columns built once each: travellingWaveSampler.)
+ const before=travellingWaveSampler(time,s),after=travellingWaveSampler(time+dt,s);
  const point=(x:number,u:number,t:number,f:number)=>{
-  const p=sampleTravellingWave(x,u,t,s);return new Vector3(p[1],p[2],f);
+  const p=t===time?before(x,u):t===time+dt?after(x,u):sampleTravellingWave(x,u,t,s);return new Vector3(p[1],p[2],f);
  };
  const intersection=new Vector3(),weights=new Vector3();let first=Infinity,hitU=lo;
  const consider=(a:Vector3,b:Vector3,c:Vector3,ua:number,ub:number,uc:number)=>{
@@ -44,7 +46,7 @@ export function sweptLipSurfaceContact(old:Vector3,next:Vector3,time:number,dt:n
  }
  if(!Number.isFinite(first))return undefined;
  const position=old.clone().lerp(next,first);position.y-=clearance;
- const at=(x:number,u:number)=>new Vector3(...sampleTravellingWave(x,u,time+dt*first,s));
+ const hit=travellingWaveSampler(time+dt*first,s),at=(x:number,u:number)=>new Vector3(...hit(x,u));
  const along=at(position.x+.02,hitU).sub(at(position.x-.02,hitU));
  const across=at(position.x,Math.min(1,hitU+.0001)).sub(at(position.x,Math.max(0,hitU-.0001)));
  const normal=along.cross(across).normalize();
@@ -94,9 +96,9 @@ export interface RenderedSurfaceBandExtent {minZ:number;maxZ:number;centerZ:numb
 export function renderedSurfaceBandExtent(x:number,time:number,s:WaveSettings,lo=0,hi=1,samples=56):RenderedSurfaceBandExtent{
  const start=Math.max(0,Math.min(1,lo)),end=Math.max(start,Math.min(1,hi));
  const count=Math.max(2,Math.floor(samples));
- let minZ=Infinity,maxZ=-Infinity;
+ let minZ=Infinity,maxZ=-Infinity;const sample=travellingWaveSampler(time,s);
  for(let i=0;i<=count;i++){
-  const u=start+(end-start)*i/count,z=sampleTravellingWave(x,u,time,s)[2];
+  const u=start+(end-start)*i/count,z=sample(x,u)[2];
   if(z<minZ)minZ=z;if(z>maxZ)maxZ=z;
  }
  return {minZ,maxZ,centerZ:(minZ+maxZ)/2};
@@ -108,7 +110,7 @@ export function renderedSurfaceBandExtent(x:number,time:number,s:WaveSettings,lo
 export function renderedSurfaceContact(x:number,z:number,time:number,s:WaveSettings,lo=0,hi=1):FaceContact|undefined{
  const start=Math.max(0,Math.min(1,lo)),end=Math.max(start,Math.min(1,hi));
  if(end<=start)return undefined;
- const at=(xx:number,u:number)=>new Vector3(...sampleTravellingWave(xx,u,time,s));
+ const sample=travellingWaveSampler(time,s),at=(xx:number,u:number)=>new Vector3(...sample(xx,u));
  const frame=(u:number):FaceContact|undefined=>{
   const clamped=Math.max(0,Math.min(1,u)),position=at(x,clamped);
   const along=at(x+.02,clamped).sub(at(x-.02,clamped)).normalize();
@@ -182,8 +184,8 @@ const boardSupportSamples=(()=>{
 // but it needs nine contacts on every carrier update. Keep the bounded root
 // scan exact while deferring vector/frame construction until the winning root;
 // constructing a normal for every scan point was the dominant cost here.
-const supportSurfaceContact=(x:number,z:number,time:number,s:WaveSettings):FaceContact|undefined=>{
- const at=(xx:number,u:number)=>sampleTravellingWave(xx,u,time,s);
+const supportSurfaceContact=(x:number,z:number,time:number,s:WaveSettings,uMin=0,uMax=1):FaceContact|undefined=>{
+ const at=travellingWaveSampler(time,s);
  const frame=(u:number):FaceContact|undefined=>{
   const clamped=Math.max(0,Math.min(1,u)),raw=at(x,clamped);
   const position=new Vector3(raw[0],raw[1],raw[2]);
@@ -197,15 +199,17 @@ const supportSurfaceContact=(x:number,z:number,time:number,s:WaveSettings):FaceC
   const across=new Vector3().crossVectors(normal,along).normalize();
   return {position,normal,along,across,u:clamped,distance:Math.abs(position.z-z),valid:true};
  };
- let previousU=0,previous=at(x,0),bestU=-1,bestY=-Infinity,nearestU=0,nearestError=Infinity;
+ // (Bounded to [uMin, uMax]: a scan of just that stretch of the profile.)
+ const samples=FULL_SURFACE_SAMPLES,first=Math.max(0,Math.floor(uMin*samples)),last=Math.min(samples,Math.ceil(uMax*samples));
+ let previousU=first/samples,previous=at(x,previousU),bestU=-1,bestY=-Infinity,nearestU=0,nearestError=Infinity;
  const consider=(u:number,p:[number,number,number])=>{
+  if(u<uMin||u>uMax)return;
   const error=Math.abs(p[2]-z);
   if(error<nearestError){nearestError=error;nearestU=u;}
   // Prefer the highest upward-facing root, matching renderedSurfaceContact.
   if(error<1e-4&&p[1]>bestY){bestY=p[1];bestU=u;}
  };
- const samples=FULL_SURFACE_SAMPLES;
- for(let i=1;i<=samples;i++){
+ for(let i=first+1;i<=last;i++){
   const u=i/samples,current=at(x,u),a=previous[2]-z,b=current[2]-z;
   if(Math.abs(a)<1e-4)consider(previousU,previous);
   if(a*b<0||Math.abs(b)<1e-4){
@@ -230,13 +234,19 @@ const supportSurfaceContact=(x:number,z:number,time:number,s:WaveSettings):FaceC
  return undefined;
 };
 
-const paddleWaterAt=(point:Vector3,time:number,s:WaveSettings)=>{
- const rendered=supportSurfaceContact(point.x,point.z,time,s);
+/** How far round the profile (in u) either side of the board's own face its hull's water is looked for (renderedBoardSupport). */
+const SUPPORT_FACE_WINDOW=.06;
+/** The water under a hull point: the drawn profile's highest root there or, given the face the board is on (its u), the
+ * highest on that face near it. Up a steep face the highest root over the hull is the back of the wave, metres overhead:
+ * held up against that, the pop-up's board floated at the support's cap. */
+const paddleWaterAt=(point:Vector3,time:number,s:WaveSettings,faceU?:number)=>{
+ const rendered=(faceU!==undefined?supportSurfaceContact(point.x,point.z,time,s,Math.max(0,faceU-SUPPORT_FACE_WINDOW),Math.min(FACE_MAX,faceU+SUPPORT_FACE_WINDOW)):undefined)??supportSurfaceContact(point.x,point.z,time,s);
  if(rendered)return rendered;
  return {position:new Vector3(point.x,oceanSwell(point.x,point.z,time)*.5,point.z),normal:new Vector3(0,1,0)};
 };
 
-export function renderedBoardSupport(anchor:FaceContact,orientation:Quaternion,time:number,s:WaveSettings):RenderedBoardSupport{
+/** `faceU`: the hull's water is on the face at that u (see paddleWaterAt), not whatever water is highest over it. */
+export function renderedBoardSupport(anchor:FaceContact,orientation:Quaternion,time:number,s:WaveSettings,faceU?:number):RenderedBoardSupport{
  const liftDirection=anchor.normal.clone().normalize();
  const samples=boardSupportSamples;
  let lift=0;
@@ -246,7 +256,7 @@ export function renderedBoardSupport(anchor:FaceContact,orientation:Quaternion,t
   for(const sample of samples){
    const local=new Vector3(sample.x,boardBottom(sample.x,sample.z),sample.z);
    const point=local.applyQuaternion(orientation).add(anchor.position).addScaledVector(liftDirection,lift);
-   const water=paddleWaterAt(point,time,s);
+   const water=paddleWaterAt(point,time,s,faceU);
    const gap=point.clone().sub(water.position).dot(water.normal);
    gaps.set(sample.name,Math.min(gaps.get(sample.name)??Infinity,gap));
    if(sample.rail)gaps.set('rail',Math.min(gaps.get('rail')??Infinity,gap));
@@ -264,7 +274,7 @@ export function renderedBoardSupport(anchor:FaceContact,orientation:Quaternion,t
  for(const sample of samples){
   const local=new Vector3(sample.x,boardBottom(sample.x,sample.z),sample.z);
   const point=local.applyQuaternion(orientation).add(anchor.position).addScaledVector(liftDirection,lift);
-  const water=paddleWaterAt(point,time,s);
+  const water=paddleWaterAt(point,time,s,faceU);
   const gap=point.clone().sub(water.position).dot(water.normal);
   gaps.set(sample.name,Math.min(gaps.get(sample.name)??Infinity,gap));
   if(sample.rail)gaps.set('rail',Math.min(gaps.get('rail')??Infinity,gap));
@@ -279,12 +289,12 @@ export function renderedBoardSupport(anchor:FaceContact,orientation:Quaternion,t
 /** Query the same folded cross-section used to draw the wave. Bounds select
  * the inner face or roof explicitly, so a hand cannot jump to the outer lip. */
 export function nearestWater(point:Vector3,time:number,s:WaveSettings,lo=1/7,hi=2/7){
- const error=(u:number)=>new Vector3(...sampleTravellingWave(point.x,u,time,s)).distanceToSquared(point);
+ const sample=travellingWaveSampler(time,s),error=(u:number)=>new Vector3(...sample(point.x,u)).distanceToSquared(point);
  const step=(hi-lo)/20;let best=lo,score=Infinity;
  for(let i=0;i<=20;i++){const u=lo+i*step,e=error(u);if(e<score){best=u;score=e;}}
  let a=Math.max(lo,best-step),b=Math.min(hi,best+step);
  for(let i=0;i<12;i++){const l=a+(b-a)/3,r=b-(b-a)/3;if(error(l)<error(r))b=r;else a=l;}
- const u=(a+b)/2,position=new Vector3(...sampleTravellingWave(point.x,u,time,s));
+ const u=(a+b)/2,position=new Vector3(...sample(point.x,u));
  return {u,position,distance:point.distanceTo(position)};
 }
 

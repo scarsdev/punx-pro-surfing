@@ -1,6 +1,6 @@
 import {HEAT_WAVE_LIMIT,type HeatState} from './surf-heat';
 
-/** "Jimmy Slade" → "J. Slade", as the broadcast board names surfers. */
+/** "Cletus Rawlins" → "C. Rawlins", as the broadcast board names surfers. */
 export function heatBoardName(name:string){const [first,...rest]=name.trim().split(/\s+/);return rest.length&&first?`${first[0]}. ${rest.join(' ')}`:name;}
 
 /** Where this heat sits in its event: the round (0 quarterfinal, 1 semifinal, 2 final) and heat number,

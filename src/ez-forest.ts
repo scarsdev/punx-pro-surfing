@@ -11,7 +11,7 @@ import bush2 from './ez-presets/bush_2.json';
  * branching, textured bark and leaf billboards. Each species is a tuned
  * preset, grown once, normalised to unit height and shared by instancing.
  */
-export type EzSpecies='monkeypod'|'ironwood'|'sycamore'|'scrub'|'naupaka'|'norfolk';
+export type EzSpecies='monkeypod'|'ironwood'|'sycamore'|'scrub'|'naupaka'|'norfolk'|'sheoak';
 type Preset=typeof oakMedium;
 const clone=<T>(o:T):T=>JSON.parse(JSON.stringify(o));
 
@@ -31,6 +31,14 @@ function preset(s:EzSpecies,seed:number):Preset{
   // Casuarina: tall, nearly straight, dense drooping needle sprays.
   p.branch.gnarliness={0:0,1:.05,2:.05,3:0};p.branch.force.strength=-.008;p.branch.twist={0:0,1:0,2:0,3:0};
   Object.assign(p.leaves,{count:42,size:2.3,tint:0xd4dcc4});p.bark.tint=0x9a8a78;});
+ if(s==='sheoak')return tune(ashMedium,p=>{
+  // Beach she-oak on a windy headland (Angourie, the user's photos): a short crooked trunk splitting low into a few
+  // leaning limbs, an open flat crown swept to one side (its +x) by the wind, wispy needle sprays at the ends.
+  Object.assign(p.branch,{length:{0:16,1:24,2:10,3:5},angle:{1:44,2:48,3:40},start:{1:.3,2:.35,3:.2},children:{0:6,1:3,2:3},
+   radius:{0:1.4,1:.6,2:.6,3:.7},gnarliness:{0:.14,1:.28,2:.25,3:.1}});
+  p.branch.force={direction:{x:1,y:.1,z:0},strength:.06};p.bark.type='oak';p.bark.tint=0x8a7c6c;
+  // (Fine grey-green needle tufts toward the ends of the limbs, light showing through: not leafy blobs.)
+  Object.assign(p.leaves,{type:'pine',count:30,start:.45,size:1.5,sizeVariance:.4,angle:20,tint:0xc4ccb0});});
  if(s==='norfolk')return tune(pineMedium,p=>{
   // Norfolk Island pine: a dead-straight trunk, near-horizontal tiers of branches, needle tufts at their tips.
   p.branch.gnarliness={0:0,1:.02,2:0,3:0};p.branch.twist={0:0,1:0,2:0,3:0};p.branch.force.strength=-.004;

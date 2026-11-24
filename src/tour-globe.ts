@@ -4,7 +4,7 @@ import { loadWorldPolygons, type GlobePoint, type GlobePolygon } from './tour-gl
 
 import './tour-globe.css';
 
-const TITLE = 'REBEL WORLD TOUR';
+const TITLE = 'REBEL PRO TOUR';
 const DURATION = 1.5;
 const GLOBE_RADIUS = 2.05;
 const TAU = Math.PI * 2;

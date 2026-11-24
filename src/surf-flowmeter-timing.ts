@@ -1,5 +1,21 @@
 export const FLOW_SCORE_READ=.65,FLOW_MELT_TIME=.2,FLOW_PULL_START=.12,FLOW_PULL_TIME=.43;
 export const FLOW_ABSORB_AT=FLOW_SCORE_READ+FLOW_PULL_START+FLOW_PULL_TIME;
+/** The points fireball's flight to the meter (user, Oct 2026: "show the points fireball forming top right and then it
+ * departing from the top right and then have it go invisible across majority of the screen and then just before it hits
+ * the flow meter have it reappear and explode into the meter"). Shares of the flight time (`p`, 0-1) and of the way
+ * (`pull`): it leaves in sight, gathering speed, for the first `departReach` of the way; flies unseen, fast, until
+ * `arriveReach`; then reappears for the last stretch and hits. */
+export const FLOW_FLIGHT={depart:.35,departReach:.16,arrive:.7,arriveReach:.8} as const;
+/** How far along the way the fireball is (0-1) at `p` of its flight time, and how fast it is going (way per flight time). */
+export function flowFlightPull(p:number):{pull:number;rate:number}{
+ const {depart,departReach,arrive,arriveReach}=FLOW_FLIGHT,t=Math.max(0,Math.min(1,p));
+ if(t<depart){const u=t/depart;return {pull:departReach*u**1.5,rate:1.5*departReach*Math.sqrt(u)/depart};}
+ if(t<arrive)return {pull:departReach+(arriveReach-departReach)*(t-depart)/(arrive-depart),rate:(arriveReach-departReach)/(arrive-depart)};
+ return {pull:arriveReach+(1-arriveReach)*(t-arrive)/(1-arrive),rate:(1-arriveReach)/(1-arrive)};
+}
+/** Whether the fireball is drawn at `p` of its flight: leaving the score, then again just before the meter. */
+export const flowFlightVisible=(p:number)=>p<FLOW_FLIGHT.depart||p>=FLOW_FLIGHT.arrive;
+
 /** The meter hit's sound by the size of the fill (user, Oct 2026: "big points hitting the meter are louder and smaller
  * points are quieter", then "increase the gap between them more"): the fill's size on a log scale from the smallest that
  * flies (`min` HUD units) to `full`, its level from `range` dB down up to the set level, and the pitch a touch deeper for

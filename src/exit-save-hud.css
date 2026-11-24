@@ -1,0 +1,25 @@
+/* The exit save's code (exit-save-hud.ts), in the modern HUD's style as the pull-off prompt's (pull-off-hud.css): the accent
+   tag, heavy type on drop shadows, laid back just under the rider in the air, clear of the air trick panel below it. Blue, yellow and white: no red. */
+#exit-save{--xs-accent:var(--hud-accent,#ffe45c);--xs-ink:var(--hud-ink,#10161a);--xs-aqua:#7fe9ff;--xs-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009);
+ position:fixed;left:50%;bottom:36vh;z-index:46;pointer-events:none;display:grid;grid-template-columns:auto auto;align-items:center;gap:8px 16px;
+ transform:translateX(-50%) perspective(900px) rotateX(22deg) rotateZ(-1.5deg);transform-origin:50% 100%;
+ color:#fff;font-family:system-ui,sans-serif;text-shadow:var(--xs-shadow);animation:xs-in .14s cubic-bezier(.2,.8,.2,1)}
+#exit-save[hidden]{display:none}
+#exit-save .xs-tag{background:var(--xs-accent);color:var(--xs-ink);padding:5px 15px 5px 10px;font:900 16px/1.2 system-ui,sans-serif;letter-spacing:.16em;
+ text-shadow:none;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+#exit-save .xs-code{display:flex;align-items:center;gap:10px;font:900 40px/1 system-ui,sans-serif}
+#exit-save .xs-code i{font-style:normal;opacity:.55;transition:opacity .05s,transform .09s,color .05s}
+#exit-save .xs-code i small{font:900 20px/1 system-ui,sans-serif;letter-spacing:.04em;border:2px solid currentColor;border-radius:5px;padding:5px 7px;display:block}
+#exit-save .xs-code i.next{opacity:1;transform:scale(1.32);margin:0 12px}
+#exit-save .xs-code i.on{opacity:1;color:var(--xs-accent);transform:scale(.92)}
+#exit-save .xs-clock{grid-column:1/-1;height:5px;background:#0b1f3acc;display:block;overflow:hidden}
+#exit-save .xs-clock b{display:block;height:100%;background:var(--xs-aqua);transform-origin:0 50%}
+#exit-save[data-state=saved] .xs-tag{background:var(--xs-aqua)}
+#exit-save[data-state=saved] .xs-code i{color:var(--xs-aqua);opacity:1}
+#exit-save[data-state=saved]{animation:xs-saved .9s ease-out forwards}
+#exit-save[data-state=missed] .xs-tag{background:#22344f;color:#c8d6ea}
+#exit-save[data-state=missed] .xs-code i{color:#9fb2cc;opacity:.4}
+#exit-save[data-state=missed]{animation:xs-gone .55s ease-in forwards}
+@keyframes xs-in{from{opacity:0;transform:translateX(-50%) perspective(900px) rotateX(22deg) rotateZ(-1.5deg) translateY(10px)}}
+@keyframes xs-saved{0%{filter:brightness(1.8)}30%{filter:none;opacity:1}100%{opacity:0}}
+@keyframes xs-gone{0%{opacity:1}100%{opacity:0}}

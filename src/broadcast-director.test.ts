@@ -33,8 +33,8 @@ test('a big turn or lip move crash-zooms in from the beach, then back out to the
  play(d,.8,calm({lipMove:true}));assert.equal(d.shot,'beach-zoom','a cutback or floater: the crash zoom');
 });
 
-// (User, Oct 2026: "re-entries and snaps are always from down the line or kelly follow".)
-test('re-entries and snaps are always from down the line or Kelly follow, in turn, cut to at once',()=>{
+// (User, Oct 2026: "re-entries and snaps are always from down the line or [lip] follow".)
+test('re-entries and snaps are always from down the line or Lip follow, in turn, cut to at once',()=>{
  assert.ok(['release','snap','reo','blast'].every(isSnapMove));assert.ok(!['cutback','floater','carve360'].some(isSnapMove));
  const d=createBroadcastDirector(),angles:BroadcastShot[]=[];play(d,4,calm());
  for(let n=0;n<4;n++){
@@ -43,7 +43,7 @@ test('re-entries and snaps are always from down the line or Kelly follow, in tur
   play(d,.7,calm({snap:true}));assert.equal(d.shot,angles.at(-1),'held through the snap');
   play(d,.5,calm());assert.equal(d.shot,angles.at(-1),'and a beat after');play(d,4,calm());
  }
- assert.deepEqual(angles,['line-follow','kelly-follow','line-follow','kelly-follow']);
+ assert.deepEqual(angles,['line-follow','lip-follow','line-follow','lip-follow']);
  // Even in the seconds after the takeoff, where the jetski otherwise holds.
  const e=createBroadcastDirector();play(e,.1,calm({entry:'paddling',rideAge:0,takeoffNear:true}));play(e,1,calm({entry:'riding',rideAge:.5}));assert.equal(e.shot,'jetski');
  play(e,1/60,calm({entry:'riding',rideAge:1.5,snap:true}));assert.ok((BROADCAST.snapShots as readonly string[]).includes(e.shot),e.shot);
@@ -87,4 +87,10 @@ test('where the beach is far off (Teahupoʻo) the beach shots give way to shots 
  // Found far only once a beach shot is live: it gives way within a jump.
  const e=createBroadcastDirector();play(e,1,calm({entry:'paddling',rideAge:0}));assert.equal(e.shot,'beach-filmer');
  play(e,BROADCAST.jump+.05,calm({entry:'paddling',rideAge:0,beachFar:true}));assert.equal(e.shot,'set-jetski');
+});
+
+test('a judges\u2019 tower out on the reef (Cloudbreak, Teahupo\u02bbo) keeps its shot where the beach is far off; the other beach shots still go to the water',()=>{
+ const d=createBroadcastDirector(),seen=new Set(play(d,30,t=>calm({entry:t<14?'paddling':'riding',rideAge:t<14?0:t-14,bigTurn:t>24&&t<25,beachFar:true,tower:true})).map(l=>l.shot));
+ assert.ok(seen.has('judges-tower'),'the tower shot');
+ for(const beach of ['beach-filmer','beach-follow','beach-zoom'] as const)assert.ok(!seen.has(beach),`no ${beach}`);
 });

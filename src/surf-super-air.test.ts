@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setRideSpeed} from './ride-pace';
 import {Vector3,Quaternion} from 'three';
-import {SUPER_AIR,superAirAtLaunch,superAirLaunchLift,type SuperAirApproach} from './surf-super-air';
+import {SUPER_AIR,SUPER_AIR_GRADES,setSuperAirGrade,superAirAtLaunch,superAirGradeLift,superAirLaunchLift,type SuperAirApproach} from './surf-super-air';
 import {createBreakProfile,breakPosition,breakPeelTime} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {ridingDefaults,type WaveSettings} from './wave';
@@ -48,7 +48,9 @@ test('physical launch gets bounded lift once; holding at a qualified ramp now la
  assert.ok(tryAerialLaunch(f.m,false,DT,f.time,f.s));assert.equal(f.m.aerial.superAir?.multiplier,2);
  // Compare the plain-arc lift each stands for (the air-gravity profile launches faster for the same apex).
  const plainLift=(a:typeof f.m.aerial)=>{const carry=a.velocity[1]-a.launchVy;return Math.sqrt(2*AIR_G*airApexHeight(a.velocity[1],a.airProfile!))-carry;};
- assert.ok(Math.abs(plainLift(f.m.aerial)-superAirLaunchLift(plainLift(normal.aerial),f.m.speed,.45))<1e-9);
+ // (A learner's grade by default: surf-super-air.ts SUPER_AIR_GRADES.)
+ const carry=f.m.aerial.velocity[1]-f.m.aerial.launchVy;
+ assert.ok(Math.abs(plainLift(f.m.aerial)-superAirGradeLift(plainLift(normal.aerial),carry,f.m.speed,.45))<1e-6);
  const once=f.m.aerial.launchVy;assert.equal(tryAerialLaunch(f.m,false,DT,f.time,f.s),false);assert.equal(f.m.aerial.launchVy,once);
  assert.equal(f.m.aerial.spentSuperWedges.length,1);
  const held=fixture();assert.equal(tryAerialLaunch(held.m,true,DT,held.time,held.s),true);assert.ok(held.m.aerial.superAir);
@@ -135,3 +137,22 @@ test('real held/released approach launches, lands and banks on both breaks; no s
 
 // These fixtures exercise an already-earned Super Air.
 function startDynamicRide(...args:Parameters<typeof startUnchargedRide>){const m=startUnchargedRide(...args);m.aerial.superAirReady=true;return m;}
+
+test('super airs fly their level\'s height: a grom\'s and a ripper\'s 1.5x an ordinary air, a QS\'s 1.75x, a CT\'s 2x; the old rocket is the pro grade',()=>{
+ // (The user, Oct 21 2026: "lets reduce the heights of the superairs theyre just a tad too extreme for learner gamers. Save
+ // what they are now for pro users later in the game and make superairs have 3 height grades".)
+ const apex=(a:ReturnType<typeof fixture>['m']['aerial'])=>airApexHeight(a.velocity[1],a.airProfile!);
+ const heights:Record<string,number>={};
+ try{
+  for(const level of ['grom','ripper','qs','ct','pro'] as const){
+   setSuperAirGrade(level);
+   const f=fixture(),normal=structuredClone(f.m);normal.aerial.superAirReady=false;
+   assert.ok(tryAerialLaunch(normal,false,DT,f.time,f.s));assert.ok(tryAerialLaunch(f.m,false,DT,f.time,f.s));assert.ok(f.m.aerial.superAir);
+   heights[level]=apex(f.m.aerial)/apex(normal.aerial);
+   if(level!=='pro')assert.ok(Math.abs(heights[level]-SUPER_AIR_GRADES[level])<.02,`${level}: ${heights[level].toFixed(3)}x an ordinary air`);
+   else{const carry=f.m.aerial.velocity[1]-f.m.aerial.launchVy,plain=(a:typeof f.m.aerial)=>Math.sqrt(2*AIR_G*apex(a))-carry;
+    assert.ok(Math.abs(plain(f.m.aerial)-superAirLaunchLift(plain(normal.aerial),f.m.speed,.45))<1e-6,'the pro grade keeps the old launch');}
+  }
+  assert.ok(heights.pro>heights.ct*1.5,`the pro grade still flies far higher (${heights.pro.toFixed(2)}x)`);
+ }finally{setSuperAirGrade('grom');}
+});

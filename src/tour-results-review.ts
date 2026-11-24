@@ -14,4 +14,4 @@ export function sampleCareer(player:SurferId):Career{
  const next=startTourEvent(c,'jbay',984)!;play(next,9.4,7.8);return c;
 }
 const requested=new URLSearchParams(location.search).get('surferId');
-mountTourResults(document.querySelector<HTMLElement>('#app')!,id=>({career:sampleCareer(id),status:'ready'}),undefined,isSurferId(requested)?requested:'kelly-slater',true);
+mountTourResults(document.querySelector<HTMLElement>('#app')!,id=>({career:sampleCareer(id),status:'ready'}),undefined,isSurferId(requested)?requested:'cletus-rawlins',true);

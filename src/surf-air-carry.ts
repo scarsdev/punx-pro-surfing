@@ -9,13 +9,16 @@ export interface AirCarryState {
  addedSpeed:number;
  /** A section down the line launched off (line-sections.ts): land on the open face past it, not near the curl behind. */
  section?:LineSection;
+ /** Metres ahead of the curl an air off the wave pool's wedge ramp comes down (wave-pool-wedge.ts): its long flight
+  * would land on the curl's lip otherwise. Set at launch. */
+ landAhead?:number;
 }
 export function createAirCarry():AirCarryState{return {enabled:false,active:false,targetGap:0,addedSpeed:0};}
 /** Metres past a section's front the carry aims to land (the open face beyond its whitewater). */
 export const SECTION_LANDING=5;
 const peelAt=(time:number,s:WaveSettings)=>peelPosition(waveLifecycle(time,s).peelTime,s);
 export function beginAirCarry(c:AirCarryState,x:number,time:number,s:WaveSettings){
- c.active=false;c.addedSpeed=0;
+ c.active=false;c.addedSpeed=0;c.landAhead=undefined;
  // Spend excess lead before intervening. A late launch keeps its existing
  // risk; assistance does not teleport a rider out of already-broken water.
  c.targetGap=Math.min(6,x-peelAt(time,s));
@@ -39,6 +42,7 @@ export function airCarryVelocity(c:AirCarryState,x:number,vx:number,remaining:nu
   const target=Math.min(sectionFrontX(c.section,future,s),end)+SECTION_LANDING;
   required=Math.max(required,(target-x)/horizon);ceiling=Math.max(ceiling,Math.min(24,required));
  }
+ if(c.landAhead!==undefined){required=Math.max(required,(futurePeel+c.landAhead-x)/horizon);ceiling=Math.max(ceiling,Math.min(24,required));}
  const deficit=Math.min(required,ceiling)-vx;
  if(deficit<=.02)return vx;
  const added=Math.min(20*dt,deficit*(1-Math.exp(-dt/.14)));

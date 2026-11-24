@@ -23,9 +23,9 @@ export interface SquareArcMeterState {
  targetProgress:number;
  eligible:boolean;
  timing:SquareArcTiming|'spun'|null;
- /** Another move's gauge on the same HUD (the cutback's hold, surf-cutback.ts; the frontside re-entry's,
-  * surf-frontside-snap.ts): its own titles and readout. */
- kind?:'cutback'|'reentry'|'snap';readout?:string;
+ /** Another move's gauge on the same HUD (the cutback's hold, surf-cutback.ts; the re-entry's and the frontside snap's,
+  * surf-frontside-snap.ts; the backside tailslide's, surf-backside-reo.ts): its own titles and readout. */
+ kind?:'cutback'|'reentry'|'snap'|'tailslide';readout?:string;
  /** The timing bar (surf-hold-gauge.ts): its zones, and where the marker is along it (0-1). */
  bar?:GaugeBar;at?:number;
  /** Let go already, before the gauge was ever up (a tap on the way to the lip): not live, but its result is shown. */

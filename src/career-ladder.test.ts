@@ -31,7 +31,7 @@ test('tier wins unlock the quiver in order: fish, step-up, gun, longboard',()=>{
 });
 
 test('a wave moves its venue tape; a goal stays done; the same ride twice counts once',()=>{
- let l=newLadder('kelly-slater');
+ let l=newLadder('cletus-rawlins');
  const air=ride({moves:[move('straight-air',{airHeight:.9})],sectionChain:2});
  const first=recordLadderRide(l,'duranbah',air);l=first.ladder;
  assert.deepEqual(first.completed.map(g=>g.id),['dbah-air']);
@@ -42,12 +42,12 @@ test('a wave moves its venue tape; a goal stays done; the same ride twice counts
 });
 
 test('going left and right off the peak collects across waves',()=>{
- let l=newLadder('kelly-slater');
+ let l=newLadder('cletus-rawlins');
  l=recordLadderRide(l,'duranbah',ride({side:'right'})).ladder;l=recordLadderRide(l,'duranbah',ride({side:'right'})).ladder;
  assert.equal(l.goals['dbah-sides'].done,false);
  const both=recordLadderRide(l,'duranbah',ride({side:'left'}));
  assert.ok(both.completed.some(g=>g.id==='dbah-sides'));
- assert.equal(recordLadderRide(newLadder('kelly-slater'),'duranbah',ride({side:'left',end:'wipeout'})).ladder.goals['dbah-sides'],undefined);
+ assert.equal(recordLadderRide(newLadder('cletus-rawlins'),'duranbah',ride({side:'left',end:'wipeout'})).ladder.goals['dbah-sides'],undefined);
 });
 
 test('rail to rail counts bottom turns straight into a move off the top',()=>{
@@ -56,7 +56,7 @@ test('rail to rail counts bottom turns straight into a move off the top',()=>{
 });
 
 test('a tier opens only once the one below is won; its venues earn nothing before',()=>{
- let l=newLadder('kelly-slater');
+ let l=newLadder('cletus-rawlins');
  assert.equal(currentTier(l),'grom');
  assert.equal(recordLadderRide(l,'jbay',ride({breakId:'jbay',tubes:[{time:4,depth:.5,stall:0,pumps:1,backdoor:false,section:0}]})).ladder,l);
  assert.equal(winTierGate(l,'grom').ladder,l);
@@ -67,20 +67,20 @@ test('a tier opens only once the one below is won; its venues earn nothing befor
 });
 
 test('the gate needs every key goal, not just the count',()=>{
- const l=newLadder('kelly-slater');
+ const l=newLadder('cletus-rawlins');
  for(const g of tierGoals('grom'))if(g.id!=='dbah-tube')l.goals[g.id]={value:g.target,done:true};
  assert.equal(tierProgress(l,'grom').gateOpen,false);
 });
 
 test('saves round-trip per surfer; damaged or out-of-order saves start fresh',()=>{
- const store=memory();let l:Ladder=recordLadderRide(newLadder('gabriel-medina'),'duranbah',ride({moves:[move('grab-air',{grabs:['indy']})]})).ladder;
+ const store=memory();let l:Ladder=recordLadderRide(newLadder('tico-navalha'),'duranbah',ride({moves:[move('grab-air',{grabs:['indy']})]})).ladder;
  assert.ok(writeLadder(store,l));
- assert.deepEqual(readLadder(store,'gabriel-medina'),l);
- assert.deepEqual(readLadder(store,'kelly-slater'),newLadder('kelly-slater'));
- store.setItem(LADDER_KEY('gabriel-medina'),JSON.stringify({...l,won:['ripper']}));
- assert.deepEqual(readLadder(store,'gabriel-medina'),newLadder('gabriel-medina'));
- store.setItem(LADDER_KEY('gabriel-medina'),'{broken');
- assert.deepEqual(readLadder(store,'gabriel-medina'),newLadder('gabriel-medina'));
+ assert.deepEqual(readLadder(store,'tico-navalha'),l);
+ assert.deepEqual(readLadder(store,'cletus-rawlins'),newLadder('cletus-rawlins'));
+ store.setItem(LADDER_KEY('tico-navalha'),JSON.stringify({...l,won:['ripper']}));
+ assert.deepEqual(readLadder(store,'tico-navalha'),newLadder('tico-navalha'));
+ store.setItem(LADDER_KEY('tico-navalha'),'{broken');
+ assert.deepEqual(readLadder(store,'tico-navalha'),newLadder('tico-navalha'));
 });
 
 test('a tape is empty for a venue on no tier',()=>{assert.deepEqual(tapeFor('skeleton-bay'),[]);});
@@ -93,14 +93,14 @@ test('RIPPER teaches the spec: beat a local at their break, a full rotation, a s
 test('a local\'s mark is their morning through the live judge, best two added up: the duel needs a session total that beats it',()=>{
  const duel=tapeFor('snapper').find(g=>g.id==='snapper-local')!,mark=localMark('snapper');
  assert.ok(mark>0&&mark<20);assert.equal(mark,bestTwo(localWaves('snapper').map(w=>w.score)));assert.ok(duel.target>mark);assert.ok(duel.label.includes(LOCALS.snapper!.name));assert.ok(duel.label.includes(mark.toFixed(2)));
- const l=newLadder('kelly-slater');l.won=['grom'];
+ const l=newLadder('cletus-rawlins');l.won=['grom'];
  assert.equal(recordLadderRide(l,'snapper',ride({breakId:'snapper',score:9.9,heatTotal:mark})).ladder.goals['snapper-local'].done,false,'one big wave alone is not the total');
  assert.ok(recordLadderRide(l,'snapper',ride({breakId:'snapper',heatTotal:mark+.01})).completed.some(g=>g.id==='snapper-local'));
  const best=localsBest();for(const v of ['snapper','jbay','macaronis'] as const)assert.ok(best.mark>=localMark(v));
 });
 
 test('J-Bay\'s Impossibles and racing walls want moves in them and riding out past them; the mushy section a cutback',()=>{
- const l=newLadder('kelly-slater');l.won=['grom'];
+ const l=newLadder('cletus-rawlins');l.won=['grom'];
  const zones=[{kind:'stretch',label:'Impossibles',made:true,wiped:false,tubed:false,moves:['top-carve' as const,'air-reverse' as const]},{kind:'race',label:'Racing wall',made:false,wiped:true,tubed:false,moves:[]},{kind:'mush',label:'Mushy section',made:true,wiped:false,tubed:false,moves:['cutback' as const]}];
  const done=recordLadderRide(l,'jbay',ride({breakId:'jbay',zones})).completed.map(g=>g.id).sort();
  assert.deepEqual(done,['jbay-impossible-reverse','jbay-impossibles','jbay-mush']);
@@ -109,7 +109,7 @@ test('J-Bay\'s Impossibles and racing walls want moves in them and riding out pa
 });
 
 test('the QS is a series won in competition: open from the start, its key goals shown not required, the gun lent for the Beran slab',()=>{
- const l=newLadder('kelly-slater');l.won=['grom','ripper'];
+ const l=newLadder('cletus-rawlins');l.won=['grom','ripper'];
  assert.equal(TIERS.qs.gate.kind,'series');assert.deepEqual(TIERS.qs.gate.events,['sunset','g-land','nias','hts']);
  assert.equal(tierProgress(l,'qs').gateOpen,true,'no goals needed to enter the series');
  assert.equal(winTierGate(l,'qs').reward,'gun');
@@ -121,7 +121,7 @@ test('the QS is a series won in competition: open from the start, its key goals 
 });
 
 test('a QS heat\'s result moves the heat goals once: a win on two scoring waves, a comeback, the margin',()=>{
- const l=newLadder('kelly-slater');l.won=['grom','ripper'];
+ const l=newLadder('cletus-rawlins');l.won=['grom','ripper'];
  const heat={id:'sunset:1',won:true,scoringWaves:2,total:11.2,margin:5.4,comeback:true};
  const r=recordLadderHeat(l,'sunset',heat);
  assert.deepEqual(r.completed.map(g=>g.id).sort(),['sunset-comeback','sunset-heat','sunset-margin']);
@@ -132,10 +132,10 @@ test('a QS heat\'s result moves the heat goals once: a win on two scoring waves,
 });
 
 test('the hold-down goal is the wave after a heavy hold-down breathed through, and it has to score',()=>{
- const l=newLadder('kelly-slater');l.won=['grom','ripper'];
+ const l=newLadder('cletus-rawlins');l.won=['grom','ripper'];
  assert.equal(recordLadderRide(l,'nias',ride({breakId:'nias',afterHoldDown:true,score:3.9})).completed.length,0);
  assert.ok(recordLadderRide(l,'nias',ride({breakId:'nias',afterHoldDown:true,score:4.2})).completed.some(g=>g.id==='nias-holddown'));
- const ct=newLadder('kelly-slater');ct.won=['grom','ripper','qs'];
+ const ct=newLadder('cletus-rawlins');ct.won=['grom','ripper','qs'];
  assert.ok(recordLadderRide(ct,'waimea',ride({breakId:'waimea',end:'wipeout',wipeout:{reason:'Over the falls',severity:.8,breath:.7}})).completed.some(g=>g.id==='waimea-holddown'));
  assert.equal(recordLadderRide(l,'waimea',ride({breakId:'waimea'})).ladder,l,'Waimea waits for the CT');
 });
@@ -149,20 +149,24 @@ test('the CT is a six-stop season ending at Pipeline, won by finishing first, it
 });
 
 test('a CT stop\'s event places move its podium and win; its records need the CT open',()=>{
- const l=newLadder('kelly-slater');l.won=['grom','ripper','qs'];
+ const l=newLadder('cletus-rawlins');l.won=['grom','ripper','qs'];
  const third=recordLadderEvent(l,'teahupoo',{id:'2026-teahupoo-1',place:3},'ct');
  assert.deepEqual(third.completed.map(g=>g.id),['ct-teahupoo-podium']);
  assert.deepEqual(recordLadderEvent(third.ladder,'teahupoo',{id:'2026-teahupoo-2',place:1},'ct').completed.map(g=>g.id),['ct-teahupoo-win']);
- const early=newLadder('kelly-slater');early.won=['grom'];
+ const early=newLadder('cletus-rawlins');early.won=['grom'];
  assert.equal(recordLadderEvent(early,'snapper',{id:'x',place:1},'ct').ladder,early,'not before the CT');
  const slab=recordLadderRide(l,'teahupoo',ride({breakId:'teahupoo',inHeat:true,tubes:[{time:5.2,depth:.7,stall:0,pumps:1,backdoor:false,section:0}]}),'ct');
  assert.ok(slab.completed.some(g=>g.id==='ct-teahupoo-five'));
 });
 
-test('Pipe and Backdoor collect across waves; the Eddie counts only on a day it goes',()=>{
- const l=newLadder('kelly-slater');l.won=['grom','ripper','qs'];
- const pipe=recordLadderRide(l,'pipeline',ride({breakId:'pipeline',fork:'outside'}),'ct').ladder;
- assert.ok(recordLadderRide(pipe,'pipeline',ride({breakId:'pipeline',fork:'inside'}),'ct').completed.some(g=>g.id==='ct-pipe-both'));
+test('the Pipe double-up wants a barrel on it past the split; the Eddie counts only on a day it goes',()=>{
+ const l=newLadder('cletus-rawlins');l.won=['grom','ripper','qs'];
+ const tube={time:1.6,depth:.5,stall:.4,pumps:0,backdoor:false};
+ const sections=[{index:0,label:'Pipeline',flags:[],moves:0,tubed:true,wiped:false},{index:1,label:'Second barrel',flags:['fork' as const],moves:0,tubed:true,wiped:false}];
+ const doubleUp=(o:Partial<RideSummary>)=>recordLadderRide(l,'pipeline',ride({breakId:'pipeline',fork:'inside',sections,...o}),'ct').completed.some(g=>g.id==='ct-pipe-double-up');
+ assert.ok(doubleUp({tubes:[{...tube,section:1}]}),'barrelled on the double-up and out');
+ assert.ok(!doubleUp({tubes:[{...tube,section:0}]}),'a barrel before the split is not on it');
+ assert.ok(!doubleUp({tubes:[]}),'riding it is not enough');
  assert.equal(recordLadderRide(l,'waimea',ride({breakId:'waimea',score:7})).ladder.goals['waimea-eddie'],undefined);
  assert.ok(recordLadderRide(l,'waimea',ride({breakId:'waimea',score:7,eddie:true})).completed.some(g=>g.id==='waimea-eddie'));
  const days=Array.from({length:600},(_,i)=>eddieDay(Date.UTC(2026,0,1)+i*86400000)).filter(Boolean).length;

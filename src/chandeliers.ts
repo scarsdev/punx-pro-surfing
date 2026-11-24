@@ -19,8 +19,11 @@ import {lipTooth,peelPosition,raggedLip,sampleTravellingWaveAt,smooth,travelling
  * - `drop`: where across the sheet (u): where the face curls over into the lip (Beran's round tube overhangs the
  *   rider from there), a little out along the lip.
  * - `hang`: seconds it sags out of the lip before it lets go. `width`/`length`: its size as it lets go (m).
+ * - `enabled`: off (user, Oct 2026, paused in Beran's tube on one: "the white lines coming off the lip i really like too
+ *   but the stalegmites need to go"). The hanging sheets read as flat panels in the barrel; with it off no clumps form
+ *   and none can knock a rider off. The lip's own streaks and feather ribbons are separate and stay.
  */
-export const CHANDELIER={every:2.5,jitter:1.5,from:[-6,3] as const,drop:[.25,.33] as const,hang:[.18,.4] as const,width:[1.8,3.2] as const,length:[1.4,2.4] as const};
+export const CHANDELIER={enabled:false,every:2.5,jitter:1.5,from:[-6,3] as const,drop:[.25,.33] as const,hang:[.18,.4] as const,width:[1.8,3.2] as const,length:[1.4,2.4] as const};
 /** The ride ends this way when one comes down full on the rider. */
 export const CHANDELIER_WIPEOUT='Knocked off by a chandelier — the lip came down on you. Pick your line around them.';
 const GRAVITY=9.81;
@@ -72,7 +75,7 @@ function clump(k:number,s:WaveSettings):Clump|null{
 }
 /** The clumps hanging or falling at this time (deterministic: drawing and the ride see the same ones). */
 export function chandeliersAt(time:number,s:WaveSettings):ChandelierState[]{
- if(!raggedLip(s)||s.secret||time<0)return [];
+ if(!CHANDELIER.enabled||!raggedLip(s)||s.secret||time<0)return [];
  const key=JSON.stringify(s);if(key!==clumpKey){clumps.clear();clumpKey=key;}
  const out:ChandelierState[]=[],last=Math.floor(time/CHANDELIER.every);
  for(let k=last-2;k<=last;k++){

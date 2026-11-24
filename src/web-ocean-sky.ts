@@ -15,6 +15,12 @@ import {resetRendererState} from './depth-distance';
 export const WEB_OCEAN_SKY=Object.freeze({sun:14,haze:3,clouds:.4,veil:.36,cloudAltitude:1.5,cloudDensity:2.2,veilDensity:.9,
  /** The camera's altitude for the atmosphere (km): web-ocean's floor of 10 m. */
  altitude:.01});
+/** The last five minutes of sun (user, Oct 2026: "the surfer needs to be getting hit by those last 5 mins of deep
+ * golden strong sun rays - atm it looks like the sun has set already. Should be ultra glarey"): web-ocean's atmosphere
+ * at sunset's 1.7 deg, through its marine haze and the cloud deck, let almost none through. Below `elevation` (deg)
+ * the sun's light reaches the sea as strongly as from there and as clear as `clear` of the clouds (the last rays come
+ * in under the deck), up to `glitter` times brighter on the water, and the sky round it glows up to `glow` times. */
+export const EO_LOW_SUN=Object.freeze({elevation:5,clear:.9,glow:2.4,glitter:1.8});
 const SKY_W=256,SKY_H=144,TRANS_W=256,TRANS_H=64,MS_SIZE=32;
 
 // web-ocean ATMO_CORE_WGSL, NOISE_WGSL, SKY_RENDER_FUNCS and SKY_CLOUD_FUNCS, every name prefixed (they share three's
@@ -370,7 +376,9 @@ export function createWebOceanSky(renderer:T.WebGLRenderer,u:WebOceanSkyUniforms
    const clouds=Math.max(WEB_OCEAN_SKY.clouds,cover),veil=Math.max(WEB_OCEAN_SKY.veil,cover*.9);
    u.eoCloud.value.set(WEB_OCEAN_SKY.cloudAltitude,clouds,WEB_OCEAN_SKY.cloudDensity*(1+dark),time%100000);
    u.eoAtmo.value.z=veil;
-   u.eoSkySun.value.set(sun.x,sun.y,sun.z,WEB_OCEAN_SKY.sun*(1-.6*dark));
+   // The last minutes of sun (EO_LOW_SUN): below its height the sky round the sun glows as brightly as there.
+   const lowY=Math.sin(EO_LOW_SUN.elevation*Math.PI/180),low=sun.y<lowY?1-Math.max(0,sun.y)/lowY:0;
+   u.eoSkySun.value.set(sun.x,sun.y,sun.z,WEB_OCEAN_SKY.sun*(1-.6*dark)*(1+(EO_LOW_SUN.glow-1)*low));
    const key=sun.y.toFixed(4);
    if(key!==sunKey){
     const saved=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();renderer.getViewport(viewport);
@@ -379,8 +387,10 @@ export function createWebOceanSky(renderer:T.WebGLRenderer,u:WebOceanSkyUniforms
     finally{resetRendererState(renderer);renderer.setRenderTarget(saved,face,mip);renderer.setViewport(viewport);}
    }
    const p=new T.Vector3();camera.getWorldPosition(p);
-   const t=webOceanTransmittance(sun.y),vis=webOceanSunVisibility(sun,clouds,veil,time%100000,p.x,p.z)*(1-.6*dark);
-   sunIlluminance.set(t[0],t[1],t[2]).multiplyScalar(WEB_OCEAN_SKY.sun*vis);
+   // ... and its light still reaches the sea as strongly as from there, under the cloud deck, golden through the haze.
+   const t=webOceanTransmittance(Math.max(sun.y,lowY)),seen=webOceanSunVisibility(sun,clouds,veil,time%100000,p.x,p.z);
+   const vis=Math.max(seen,EO_LOW_SUN.clear*Math.min(1,low*3))*(1-.6*dark);
+   sunIlluminance.set(t[0],t[1],t[2]).multiplyScalar(WEB_OCEAN_SKY.sun*vis*(1+(EO_LOW_SUN.glitter-1)*low));
    u.eoSkyOn.value=1;
   },
   dispose(){if(disposed)return;disposed=true;release();placeholders.forEach(t=>t.dispose());renderer.domElement.removeEventListener('webglcontextrestored',restored);},

@@ -12,7 +12,8 @@ export type ManeuverFamily='rail'|'lip'|'air'|'barrel';
 export interface JudgedMove {id:number;name:string;maneuver:ManeuverClass;family:ManeuverFamily;grade:number;execution:Execution;counted:boolean}
 export interface JudgedWave {cards:JudgeCards;dropped:readonly [number,number];score:number;criteria?:JudgeCriteria;
  /** Every performed move in ride order, graded; `counted` marks the ones that made the score. */moves?:readonly JudgedMove[];
- /** Bailed moves, Lames and the wipeout: each one lowers the most the wave can score. */errors?:number}
+ /** Bailed moves, Lames and the wipeout: each one lowers the most the wave can score. */errors?:number
+ /** What the wave's stacked bonuses added to its mark (stack-bonus.ts stackMarkLift), when they added anything. */stack?:number}
 const unit=(n:number)=>Math.max(0,Math.min(1,Number.isFinite(n)?n:0));
 const round=(n:number,places=2)=>Math.round(n*10**places)/10**places;
 /** Drop exactly one high and one low, including when several judges tie. */
@@ -37,6 +38,17 @@ export const MANEUVER_BANDS={
  'power-carve':{family:'rail',floor:.9,ceiling:2.8,label:'Power carve'},
  cutback:{family:'rail',floor:1.5,ceiling:4.2,label:'Cutback'},
  roundhouse:{family:'rail',floor:1.8,ceiling:4.6,label:'Roundhouse'},
+ // The chord's face and tube tricks (surf-face-trick.ts): style flourishes the judges count as support only, never a
+ // major (graded on the rail family so a tube trick never reads as a barrel of its own).
+ 'face-trick':{family:'rail',floor:.3,ceiling:1.8,label:'Face trick'},
+ 'tube-trick':{family:'rail',floor:.4,ceiling:2,label:'Tube trick'},
+ // The □ + △ turn moves (surf-arc-moves.ts) and the Chop Hop.
+ gouge:{family:'rail',floor:1.2,ceiling:3.6,label:'Gouge'},
+ 'revert-cutback':{family:'rail',floor:2,ceiling:5,label:'Revert cutback'},
+ rebound:{family:'lip',floor:1.9,ceiling:4.8,label:'Rebound'},
+ 'tail-chuck':{family:'lip',floor:2,ceiling:4.9,label:'Tail chuck'},
+ 'layback-slide':{family:'lip',floor:2.6,ceiling:5.6,label:'Layback slide'},
+ 'chop-hop':{family:'air',floor:.5,ceiling:2,label:'Chop hop'},
  floater:{family:'lip',floor:.8,ceiling:3,label:'Floater'},
  // The closeout turn (surf-closeout-turn.ts): a hit off a section's lip as it closes out, landed in front of it: the
  // critical section, more risk than an open-face re-entry.
@@ -73,6 +85,10 @@ export const JUDGING={
  /** The most a wave can score: capFloor + capRange × (execution of counted majors)², less capPerError a mistake. */capFloor:6.9,capRange:3.1,capPerError:.6,
  /** Each mistake also comes straight off the wave. */errorDeduction:.25,
  /** Speed, power and flow scale the wave between these. */flowLow:.92,flowHigh:1.05,
+ /** A barrel's tube rhythm (tube-rhythm.ts) hit on the beat lifts its grade by up to `lift` (accuracy², in full from
+  * `full` prompts judged, none under `min`), past the barrel's band ceiling by as much: a long tube held on the beat
+  * is worth more than one ridden hands-free. */
+ rhythm:{lift:.9,full:20,min:4},
 } as const;
 
 const TIMING:Record<string,Execution|undefined>={perfect:'perfect',good:'clean',clean:'clean',sloppy:'sloppy',spun:'sloppy'};
@@ -133,7 +149,8 @@ function airBand(m:TrickScore,cls:ManeuverClass){
 function barrelGrade(m:TrickScore,ex:Execution){
  const depth=unit(m.depth??0),effective=1+Math.max(0,m.duration)*(.58+.78*depth);
  const base=MANEUVER_BANDS.barrel.ceiling*(1-Math.exp(-effective/6.5));
- return Math.min(MANEUVER_BANDS.barrel.ceiling,base*(ex==='perfect'?1:ex==='clean'?.9:.78)+Math.min(.6,(m.riskSeconds??0)*.12)+(m.backdoor?.5:0));
+ const r=JUDGING.rhythm,beat=m.rhythm&&m.rhythm.judged>=r.min?r.lift*unit(m.rhythm.accuracy)**2*unit((m.rhythm.judged-r.min+1)/(r.full-r.min+1)):0;
+ return Math.min(MANEUVER_BANDS.barrel.ceiling,base*(ex==='perfect'?1:ex==='clean'?.9:.78)+Math.min(.6,(m.riskSeconds??0)*.12)+(m.backdoor?.5:0))+beat;
 }
 /** One move's grade on the 0–10 scale: its kind's band, execution, commitment and the wave's size. */
 export function gradeManeuver(m:TrickScore){
@@ -163,8 +180,10 @@ function linked(a:TrickScore,b:TrickScore){
  * left to 10, and only as much as it shows something new (a second carve of the same kind adds next to nothing). Majors
  * done back to back, a fast powerful ride and a bigger wave add to it. The most the wave can score falls with every
  * counted major short of perfect and with every bail, Lame or wipeout: a 10 needs every major perfect and no errors.
- * Arcade points, combo multipliers and bonuses never buy judge marks. The five cards agree: deterministic judging. */
-export function judgeSurfWave(moves:readonly TrickScore[]):JudgedWave{
+ * Arcade points, combo multipliers and bonuses never buy judge marks, but for one: the stacked bonus (stack-bonus.ts,
+ * the user, Nov 13 2026: "Count it in marks"), excellent things linked in one move or a string, whose `stackLift` is
+ * added on top of all that, never past 10. The five cards agree: deterministic judging. */
+export function judgeSurfWave(moves:readonly TrickScore[],stackLift=0):JudgedWave{
  const done=moves.filter(performed);
  if(!done.length)return averageJudgeCards([0,0,0,0,0]);
  const errors=moves.filter(m=>m.status==='bailed'&&!m.flowLost).length;
@@ -190,11 +209,12 @@ export function judgeSurfWave(moves:readonly TrickScore[]):JudgedWave{
  const majors=counted.filter(c=>c.grade>=MAJOR_GRADE);
  const execution=majors.length?majors.reduce((sum,c)=>sum+EXECUTION_VALUE[c.execution],0)/majors.length:1;
  const cap=JUDGING.capFloor+JUDGING.capRange*execution**2-JUDGING.capPerError*errors;
- const mark=round(Math.max(0,Math.min(10,cap,raw*(JUDGING.flowLow+(JUDGING.flowHigh-JUDGING.flowLow)*flow)-JUDGING.errorDeduction*errors)));
+ const judged=round(Math.max(0,Math.min(10,cap,raw*(JUDGING.flowLow+(JUDGING.flowHigh-JUDGING.flowLow)*flow)-JUDGING.errorDeduction*errors)));
+ const mark=round(Math.min(10,judged+Math.max(0,Number.isFinite(stackLift)?stackLift:0))),stack=round(mark-judged);
  const families=new Set(counted.filter(c=>c.grade>=1.5).map(c=>c.family)).size;
  const links=majors.filter((c,i)=>i>0&&majors.some((x,j)=>j!==i&&linked(x.move,c.move))).length;
  const order=(a:typeof graded[number],b:typeof graded[number])=>(a.move.at??a.move.id)-(b.move.at??b.move.id)||a.move.id-b.move.id;
- return {...averageJudgeCards([mark,mark,mark,mark,mark]),errors,
+ return {...averageJudgeCards([mark,mark,mark,mark,mark]),errors,...stack>0?{stack}:{},
   criteria:{commitment:unit(counted.reduce((sum,c)=>sum+c.risk,0)/counted.length),difficulty:unit(top.ceiling/10),variety:unit((families-1)/3),
    combination:majors.length>1?unit(links/(majors.length-1)):0,speedPowerFlow:flow,execution:unit(execution)},
   moves:[...graded].sort(order).map(c=>({id:c.move.id,name:c.move.name,maneuver:c.maneuver,family:c.family,grade:round(c.grade,1),execution:c.execution,counted:c.counted}))};

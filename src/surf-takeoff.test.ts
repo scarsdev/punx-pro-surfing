@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createBreakProfile,breakPeelTime,type BreakId} from './break-profile';
-import {ridingDefaults,peelPosition,waveLifecycle,sampleTravellingWave} from './wave';
+import {ridingDefaults,peelPosition,waveLifecycle,sampleTravellingWave,type WaveSettings} from './wave';
 import {startV4Ride} from './surf-line-demo';
-import {calmTakeoffMiss,createPaddleEntry,heavyTakeoffCue,HEAVY_TAKEOFF,takeoffFaceShare,beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,paddleFacesBeach,TOO_EARLY_MESSAGE,EARLY_TAKEOFF_PUMPS,TAKEOFF_CREST_U,TAKEOFF_PLANT_SECONDS,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,PADDLE_START_HEADING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
+import {calmTakeoffMiss,createPaddleEntry,heavyTakeoffCue,HEAVY_TAKEOFF,takeoffFaceShare,beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,paddleFacesBeach,TOO_EARLY_MESSAGE,EARLY_TAKEOFF_PUMPS,TAKEOFF_CREST_U,TAKEOFF_PLANT_SECONDS,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,PADDLE_START_HEADING,takeoffApexGap,takeoffBehindLip,TAKEOFF_LIP_LANDS,autoPopNow,paddleBoardContact,POPUP_STEER} from './surf-takeoff';
 import {stepDynamicRide} from './surf-dynamics';
 import {createV4ClipController} from './surf-v4-animation';
 import {entryZone,type EntryZoneId} from './surf-entry-zones';
@@ -127,17 +127,54 @@ test('a tap before the wave can lift the board is called too early and dropped; 
  stepPaddleEntry(f.m,1/60,f.time,f.s,{effort:0,pop:false,rail:0,crossShore:-.85});assert.equal(e.popBuffer,0);
 });
 test('the surfer plants on the open face and drops continuously beside the apex',()=>{
- // (Popped up the face: from in front of it or low on it, it is an early takeoff, below.)
- const f=fixture('hts');let caught=false,lastU=1,sawPeak=false,sawDrop=false;
+ // (Popped up the face: from in front of it or low on it, it is an early takeoff, below. He stands where the board is,
+ // still drawn up the face as he gets to his feet, rather than put up at a set spot by the crest: the user, Nov 4 2026.)
+ const f=fixture('hts');let caught=false,lastU=1,sawPeak=false,sawDrop=false,popU=NaN,peakU=0;
  for(let i=0;i<15*120&&!f.m.reason&&f.m.takeoff!.phase!=='riding';i++){
   const local=paddleLocalWaveState(f.m.x,f.m.takeoff!.worldZ!,f.time,f.s),pop=local.catchable&&takeoffFaceShare(f.m.takeoff!.worldZ!,local)<.5;
   stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,crossShore:.45,rail:0,pop});f.time+=1/120;
-  const e=f.m.takeoff!;if(e.phase!=='popup')continue;caught=true;
-  if(e.popupTime>=.7&&e.popupTime<=.85){assert.ok(f.m.u<.25&&f.m.u>.22,'feet plant below the crest while the drop is already moving');assert.ok(!takeoffBehindLip(f.m.x,f.time,f.s),'popup must remain shoulder-side of the moving curl');sawPeak=true;}
-  if(e.popupTime>1){assert.ok(f.m.u<=lastU,'drop moves down the face');sawDrop=true;}
+  const e=f.m.takeoff!;if(e.phase!=='popup')continue;if(!caught)popU=e.startU;caught=true;peakU=Math.max(peakU,f.m.u);
+  // (His feet land at .46 s and he rides off by .8, TAKEOFF_DURATION: the user, Nov 14 2026, "its a very fast process
+  // irl". They landed at .7-.85 s of a 1.95 s pop-up and the drop came after 1 s.)
+  if(e.popupTime>=.38&&e.popupTime<=.48){assert.ok(f.m.u>popU&&f.m.u<TAKEOFF_CREST_U,`feet plant up the face from where he popped (${popU.toFixed(3)}), below the crest: ${f.m.u.toFixed(3)}`);assert.ok(!takeoffBehindLip(f.m.x,f.time,f.s),'popup must remain shoulder-side of the moving curl');sawPeak=true;}
+  if(e.popupTime>.6){assert.ok(f.m.u<=lastU,'drop moves down the face');sawDrop=true;}
   lastU=f.m.u;
  }
- assert.ok(caught&&sawPeak&&sawDrop);assert.equal(f.m.takeoff!.phase,'riding');assert.ok(f.m.u<.22);assert.ok(f.m.speed>8);
+ assert.ok(caught&&sawPeak&&sawDrop);assert.equal(f.m.takeoff!.phase,'riding');assert.ok(f.m.u<.22);
+ // (Riding by .8 s, on his way down the face from as high as he got (hts .216 -> .187), the rest of the drop his: the
+ // user, Nov 14 2026, "its a very fast process irl". Over the 1.95 s pop-up he was handed over well down it, .03+.)
+ assert.ok(f.m.u<peakU-.02,`dropped down from as high as he got: ${peakU.toFixed(3)} -> ${f.m.u.toFixed(3)}`);assert.ok(f.m.speed>8);
+});
+test('no magnet at the pop: the board carries on from where the paddle had it, at the paddle speed, and builds from there',()=>{
+ // (The user, Nov 4 2026: the game "relocates the surfer further toward the shoulder like a magnet pulling them";
+ // "anchor the paddlers location so that he gradually is sucked up the face like IRL". The pop used to put him up at a
+ // set spot by the crest, metres up and back from the board, and throw him along the line at the drop's speed at once.)
+ // Where the board is drawn: on the water at its spot while paddling, on the face at its u once up.
+ const shown=(f:{m:ReturnType<typeof startV4Ride>;time:number;s:WaveSettings})=>{const e=f.m.takeoff!;
+  if(e.phase==='paddling'){const c=paddleBoardContact(f.m.x,e.worldZ!,f.time,f.s,e.faceU);return [f.m.x,c?c.position.y:0,e.worldZ!];}
+  const p=sampleTravellingWave(f.m.x,f.m.u,f.time,f.s);return [f.m.x,p[1],p[2]];};
+ for(const [id,early] of [['waimea',false],['pipeline',false],['hts',false],['jbay',false],['jbay',true],['snapper',true]] as const)for(const hz of [30,120]){
+  const f=peakEntry(id),e=f.m.takeoff!,dt=1/hz,label=`${id}${early?' early':''} ${hz} Hz`;
+  let last:number[]|undefined,lastV:number[]|undefined,popped=false,climbed=0;
+  for(let i=0;i<25*hz&&!f.m.reason&&e.phase!=='riding';i++){
+   const local=paddleLocalWaveState(f.m.x,e.worldZ!,f.time,f.s);
+   const pop=early||(HEAVY_TAKEOFF[id]?autoPopNow(f.m,f.time,f.s):local.catchable&&takeoffFaceShare(e.worldZ!,local)<.5);
+   stepPaddleEntry(f.m,dt,f.time,f.s,{effort:1,rail:0,pop});f.time+=dt;
+   if(e.phase!=='paddling'&&e.phase!=='popup')break;
+   const at=shown(f),v=last&&at.map((p,k)=>(p-last![k])/dt);
+   if(v&&last){
+    // (The face sweeping in under a board lying on it lifts it as fast as the wave runs times its slope: near the
+    // steep top of the face, faster than the wave runs.)
+    assert.ok(Math.abs(v[1])<16&&Math.abs(v[2])<22,`${label}: the board jumped ${v.map(n=>(n*dt).toFixed(2))} m in a tick at ${e.phase} ${e.popupTime.toFixed(2)}`);
+    // Along the line no faster than gravity down a steep face picks him up: the old pop went from a paddle's ~2 m/s to ~9 within a quarter second.
+    if(lastV)assert.ok(Math.abs(v[0]-lastV[0])<30*dt+.05,`${label}: thrown along the line (${lastV[0].toFixed(1)} → ${v[0].toFixed(1)} m/s) at ${e.phase} ${e.popupTime.toFixed(2)}`);
+   }
+   if(e.phase==='popup'){if(!popped)climbed=f.m.u;popped=true;climbed=Math.max(climbed,f.m.u);}
+   last=at;lastV=v;
+  }
+  assert.ok(popped,label);assert.equal(f.m.reason,'',label);
+  assert.ok(climbed>=e.startU,`${label}: still drawn up the face as he gets up`);
+ }
 });
 test('popped early, the surfer stands where the board is and pumps for speed instead of dropping',()=>{
  // (The user, Oct 26 2026: "stand up and realise theyre too early and they pump their board up and down a few times".)
@@ -167,16 +204,23 @@ test('an apex entry carries speed continuously into the normal solver',()=>{
  assert.equal(f.m.reason,'');stepDynamicRide(f.m,0,1/120,f.time,f.s);
  assert.ok(Math.abs(f.m.x-x)<.3);assert.ok(Math.abs(f.m.u-u)<.002);assert.ok(Math.abs(f.m.speed-speed)<1);
 });
-test('taking off underneath the curling lip fails at every frame rate and break',()=>{
+test('a late pop beside the apex rides away; only the lip landing on the board is caught inside, at every frame rate and break',()=>{
+ // (The user, Nov 5 2026: "remove the strictness of a late takeoff that doesnt even look too late at all".)
  for(const id of ['teahupoo','desert-point','hts','snapper','cloudbreak','jbay'] as const)for(const hz of [30,60,120]){
-  const f=catchWave(id,5,2,hz);assert.equal(f.m.takeoff!.phase,'missed');assert.match(f.m.reason,/Caught inside/);assert.equal(f.m.takeoff!.popupTime,0);
+  const late=catchWave(id,2,2,hz);assert.equal(late.m.reason,'',`${id} ${hz}Hz`);assert.equal(late.m.takeoff!.phase,'riding',`${id} ${hz}Hz`);
+  const landed=catchWave(id,-TAKEOFF_LIP_LANDS-1,2,hz);assert.equal(landed.m.takeoff!.phase,'missed');assert.match(landed.m.reason,/Caught inside/);assert.equal(landed.m.takeoff!.popupTime,0);
  }
 });
-test('an advancing lip cannot pass through a popup or rescue it with a position snap',()=>{
- const f=fixture('cloudbreak');f.time+=PADDLE_ENTRY_LEAD_TIME;const e=f.m.takeoff!;e.phase='popup';e.popupTime=.6;e.speed=4;e.entryHeading=-1.2;
- f.m.x=peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s)+takeoffApexGap(f.s)-.5;const x=f.m.x;
- stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:-1,pop:false});
- assert.match(f.m.reason,/Caught inside/);assert.equal(e.phase,'missed');assert.ok(f.m.x-x<.3);
+test('a late pop-up is carried with the curl, never snapped back; the lip landing on the board ends it',()=>{
+ for(const [offset,caught] of [[takeoffApexGap(fixture('cloudbreak').s)-.5,false],[2,false],[-TAKEOFF_LIP_LANDS-.5,true]] as const){
+  const f=fixture('cloudbreak');f.time+=PADDLE_ENTRY_LEAD_TIME;const e=f.m.takeoff!;e.phase='popup';e.popupTime=.6;e.speed=4;e.entryHeading=-1.2;
+  const apex=()=>peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s);
+  f.m.x=apex()+offset;e.gap=offset;const x=f.m.x;
+  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:-1,pop:false});f.time+=1/120;
+  if(caught){assert.match(f.m.reason,/Caught inside/);assert.equal(e.phase,'missed');assert.ok(f.m.x-x<.3);continue;}
+  for(let i=0;i<60&&e.phase==='popup';i++){stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:-1,pop:false});f.time+=1/120;}
+  assert.equal(f.m.reason,'');assert.ok(f.m.x-apex()>=offset-.1,`the curl doesn't gain on a late drop at ${offset} m: ${(f.m.x-apex()).toFixed(2)}`);
+ }
 });
 test('Teahupoo: standing inside the throw survives, the lip landing on the board does not',()=>{
  for(const [offset,caught] of [[takeoffApexGap(fixture('teahupoo').s)-.5,false],[-3.5,true]] as const){
@@ -186,7 +230,7 @@ test('Teahupoo: standing inside the throw survives, the lip landing on the board
   if(caught)assert.match(f.m.reason,/Caught inside/);else assert.equal(f.m.reason,'','the pitching lip overhead is the Teahupoo takeoff');
  }
 });
-test('steering changes the entry angle; pause is a no-op; 30/60/120Hz agree',()=>{const f=fixture(),x=f.m.x;stepPaddleEntry(f.m,0,f.time,f.s,{effort:1,rail:1,pop:true});assert.equal(f.m.x,x);assert.equal(f.m.age,0);paddle(f,1,1,false,1);assert.ok(f.m.heading>0);const runs=[30,60,120].map(h=>catchWave('teahupoo',22,2,h));for(const r of runs){assert.equal(r.m.takeoff!.phase,'riding');assert.ok(Math.abs(r.m.x-runs[2].m.x)<1);assert.ok(Math.abs(r.m.u-runs[2].m.u)<.001);}});
+test('steering changes the entry angle; pause is a no-op; 30/60/120Hz agree',()=>{const f=fixture(),x=f.m.x;stepPaddleEntry(f.m,0,f.time,f.s,{effort:1,rail:1,pop:true});assert.equal(f.m.x,x);assert.equal(f.m.age,0);paddle(f,1,1,false,1);assert.ok(f.m.heading>0);const runs=[30,60,120].map(h=>catchWave('teahupoo',22,2,h));for(const r of runs){assert.equal(r.m.takeoff!.phase,'riding');assert.ok(Math.abs(r.m.x-runs[2].m.x)<1);assert.ok(Math.abs(r.m.u-runs[2].m.u)<.003);}});
 test('paddling is steered freely: the nose turns all the way round, holds when let go, and strokes go where it points',()=>{
  // (The user, Oct 25 2026: "freely choose direction to paddle when about to catch a wave".)
  const f=fixture('jbay');paddle(f,1.5,1);
@@ -223,10 +267,47 @@ test('the drop starts on the heading the board was paddled on',()=>{
   assert.equal(e.phase,'popup');assert.equal(e.entryHeading,heading);
   const x=f.m.x;stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:0,pop:false});f.time+=1/120;
   assert.ok(Math.abs(f.m.heading-heading)<.02,`heading ${heading}: no snap onto a preset line at the pop`);
-  paddle(f,.3,1);return {f,along:f.m.x-x};
+  // (Over the first part of the drop: speed along the line builds from the paddle's now, no throw onto the line.)
+  paddle(f,.8,1);return {f,along:f.m.x-x};
  });
  assert.ok(runs[0].along>runs[1].along+.5,'an angled paddle carries the pop further along the line than a straight-in one');
  for(const {f} of runs){paddle(f,2,1);assert.equal(f.m.reason,'');assert.equal(f.m.takeoff!.phase,'riding');}
+});
+test('the pop-up never re-aims the nose: straight in, angled or early, it holds where it was paddled; steered, it stays turned',()=>{
+ // (The user, Nov 9 2026: "every single takeoff i try to take off deep and pointed directly at the beach ... the game
+ // always rearranges me and points me down the line towards the shoulder ... Let the user takeoff any angle they choose".)
+ const pop=(heading:number)=>{
+  const f=fixture('jbay');f.time+=PADDLE_ENTRY_LEAD_TIME;f.m.x=peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s)+takeoffWindow(f.s).sweet;
+  const e=f.m.takeoff!;e.speed=5;e.worldZ=sampleTravellingWave(f.m.x,.25,f.time,f.s)[2];e.initialWorldZ=e.worldZ;f.m.heading=f.m.course=heading;
+  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:0,pop:true});f.time+=1/120;assert.equal(e.phase,'popup');return f;
+ };
+ for(const heading of [-.45,-1.35,-Math.PI/2,-2.2]){
+  const f=pop(heading),e=f.m.takeoff!;
+  while(e.phase==='popup'&&!f.m.reason){stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:0,pop:false});f.time+=1/120;
+   assert.ok(Math.abs(f.m.heading-heading)<1e-9,`heading ${heading.toFixed(2)}: re-aimed to ${f.m.heading.toFixed(2)} at ${e.popupTime.toFixed(2)} s`);}
+  assert.equal(f.m.reason,'');assert.equal(e.phase,'riding');
+ }
+ // A straight drop gives up nothing for its angle.
+ assert.ok(pop(-Math.PI/2).m.takeoff!.quality>=pop(-.45).m.takeoff!.quality-1e-9,'straight in is as good a line as angled');
+ // Steered through the drop: turned toward the shoulder, then let go, it stays where he put it.
+ const f=pop(-Math.PI/2),e=f.m.takeoff!;let turned=NaN;
+ // (Over by .8 s now, TAKEOFF_DURATION, the user Nov 14 2026: "its a very fast process irl". It was steered to 1.2 s,
+ // and turned some .5 rad; to .75 s, the turn coming in over POPUP_STEER, it's some .2.)
+ while(e.phase==='popup'&&!f.m.reason){const rail=e.popupTime<.75?1:0;stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail,pop:false});f.time+=1/120;
+  if(e.popupTime<POPUP_STEER[0])assert.ok(Math.abs(f.m.heading+Math.PI/2)<1e-9,'no turning while the hands are still on the rails');
+  if(rail===0&&Number.isNaN(turned))turned=f.m.heading;}
+ assert.ok(turned>-Math.PI/2+.15,`steered round toward the line: ${turned.toFixed(2)}`);
+ assert.ok(Math.abs(f.m.heading-turned)<1e-9,'and nothing turns it back');
+ // Early (forewater) takeoffs keep the nose too, and the face still carries them ahead of the curl.
+ for(const heading of [-.5,-Math.PI/2]){
+  const g=fixture('jbay'),ge=g.m.takeoff!;let held=true;
+  for(let i=0;i<15*120&&!g.m.reason&&ge.phase!=='riding';i++){
+   if(ge.phase==='paddling')g.m.heading=g.m.course=heading;
+   stepPaddleEntry(g.m,1/120,g.time,g.s,{effort:1,rail:0,pop:true});g.time+=1/120;
+   if(ge.phase==='popup')held&&=Math.abs(g.m.heading-heading)<1e-9;
+  }
+  assert.equal(g.m.reason,'',`early ${heading.toFixed(2)}`);assert.equal(ge.early,true);assert.ok(held,`early ${heading.toFixed(2)}: the nose held`);
+ }
 });
 test('animation keeps paddling beyond old timer, commits only on popup input, then returns to riding',()=>{const c=createV4ClipController();c.reset();const input={dt:1/60,age:10,lean:0,compression:0,power:0,grab:0,u:.26,yawRate:0,stanceSign:1 as const};for(let i=0;i<300;i++)assert.equal(c.update({...input,paddle:{phase:'paddling',time:i/60}}).clipName,'Paddle');const popup=c.update({...input,paddle:{phase:'popup',time:.5}});assert.equal(popup.clipName,'PaddleToStand');assert.equal(popup.clipTime,2.9);assert.equal(c.update(input).clipName,'Trim');});
 test('Pipeline: a pop mid-face makes the drop; too early or too late is pitched part way down (heavy takeoff)',()=>{

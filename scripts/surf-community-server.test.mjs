@@ -116,7 +116,7 @@ test('heat joining is idempotent, bounded at eight players, and tied scores shar
 
 test('all eleven initial breaks accept and isolate local tube records',async t=>{
  const f=await fixture(t),p=await f.player('New-break surfer');
- for(const breakId of ['skeleton-bay','g-land','nias','temae','sunset','pipeline','waimea','duranbah','lowers','macaronis','beran']){
+ for(const breakId of ['skeleton-bay','g-land','nias','temae','sunset','pipeline','waimea','duranbah','lowers','macaronis','beran','angourie']){
   const result=await f.request('/tubes',{method:'POST',token:p.token,body:{submissionId:`initial-${breakId}`,breakId,tubeSeconds:3.5,waveScore:900,cleanExit:true}});
   assert.equal(result.status,201,breakId);
   const board=(await f.request(`/tubes?breakId=${breakId}`)).body;

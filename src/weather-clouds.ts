@@ -134,10 +134,11 @@ void main(){
  float dy=max(d.y,0.);
  float coverIn=weatherSky.y,dark=weatherSky.z;
  cloudLayer(coverIn,dark);
+ // (By moonlight what cloud there is stays dark against the stars, not a grey band.)
  float moon=step(.5,skyDisc.z);
  vec3 sunDir=skySun;
  float mu=dot(d,sunDir);
- vec3 sunCol=mix(skyCloud*mix(2.,3.,smoothstep(.05,.5,sunDir.y)),vec3(.30,.34,.44)*.5,moon)*weatherSun;
+ vec3 sunCol=mix(skyCloud*mix(2.,3.,smoothstep(.05,.5,sunDir.y)),vec3(.30,.34,.44)*.18,moon)*weatherSun;
  // Light from the sky dome and from the bright cloud field itself.
  vec3 skyAmb=skyTop*.55+skyHorizon*.45;
  vec3 grey=vec3(dot(skyAmb,vec3(.3,.45,.25)));

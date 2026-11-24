@@ -5,6 +5,6 @@ const storage:CareerStorage|undefined=(()=>{try{return localStorage;}catch{retur
 const params=new URLSearchParams(location.search),circuit=params.get('circuit')==='challenger'?'challenger':'tour';
 const requested=params.get('surferId');
 const screen=mountTourResults(document.querySelector<HTMLElement>('#app')!,id=>readCareer(storage,id,circuit),storage,isSurferId(requested)?requested:readSelectedSurfer());
-const changed=(event:StorageEvent)=>{if(event.key===null||event.key.startsWith(careerKey('kelly-slater').replace('kelly-slater','')))screen.refresh();};
+const changed=(event:StorageEvent)=>{if(event.key===null||event.key.startsWith(careerKey('cletus-rawlins').replace('cletus-rawlins','')))screen.refresh();};
 window.addEventListener('storage',changed);
 if(import.meta.hot)import.meta.hot.dispose(()=>window.removeEventListener('storage',changed));

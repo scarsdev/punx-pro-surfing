@@ -8,7 +8,7 @@ sys.path.insert(0,str(Path(__file__).parent));import fkmod
 take,out=Path(sys.argv[1]),sys.argv[2]
 ix={n:i for i,n in enumerate(fkmod.SK['names'])};P=fkmod.fk(take);T=len(P)
 J=lambda n:P[:,ix[n]]
-# Back arm = the one thrown highest (Kelly's back arm goes up at the drive).
+# Back arm = the one thrown highest (the reference's back arm goes up at the drive).
 rise={s:(J(f'{s}Hand')[:,1]-J('Head')[:,1]).max() for s in ('Left','Right')}
 B=max(rise,key=rise.get);F='Right' if B=='Left' else 'Left'
 peak=int(np.argmax(J(f'{B}Hand')[:,1]-J('Head')[:,1]))

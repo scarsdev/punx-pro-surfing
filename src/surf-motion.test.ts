@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {defaults} from './wave';
-import {startSurf,stepSurf,createSurfClock,SURF_STEP,startCarvingTest,carvingTestRail,leanSupport} from './surf-motion';
+import {startSurf,stepSurf,createSurfClock,SURF_STEP,slowedSurfStep,startCarvingTest,carvingTestRail,leanSupport} from './surf-motion';
 test('lean demands force but requires an engaged rail and planing speed',()=>{
  assert.equal(leanSupport(0,.4,6),0);
  assert.equal(leanSupport(.6,0,6),0);
@@ -43,6 +43,18 @@ test('lip escape ends run without selecting roof; ended run does not advance',()
  const m=startSurf(26,defaults);m.u=.2649;m.heading=m.course=Math.PI/2;
  for(let i=0;i<120&&!m.reason;i++)stepSurf(m,0,SURF_STEP,26+m.age,defaults);
  assert.match(m.reason,/lip/);assert.equal(m.u,.265);const before={...m};stepSurf(m,1,SURF_STEP,27,defaults);assert.deepEqual(m,before);
+});
+test('slowed play still steps the ride every frame: no frozen frames then double steps through a slow-motion snap',()=>{
+ // Uneven 60 Hz frames (16.7 ms give or take 2) at a snap's half speed: at whole steps some frames had none.
+ const frames=Array.from({length:120},(_,i)=>(1/60+(i%3-1)*.002));
+ const counts=(size:number)=>{const clock=createSurfClock();return frames.map(f=>{let n=0;clock.advance(f*.5,()=>n++,size);return n;});};
+ assert.ok(counts(SURF_STEP).some(n=>n===0),'whole steps leave frames without a step');
+ assert.ok(counts(slowedSurfStep(.5)).every(n=>n>=1&&n<=3));
+ // The same ride time passes either way, in steps no longer than SURF_STEP; full speed keeps whole steps.
+ const clock=createSurfClock();let total=0;for(const f of frames)clock.advance(f*.5,h=>{assert.ok(h<=SURF_STEP+1e-12);total+=h;},slowedSurfStep(.5));
+ assert.ok(Math.abs(total-frames.reduce((a,f)=>a+f*.5,0))<slowedSurfStep(.5));
+ assert.equal(slowedSurfStep(1),SURF_STEP);assert.equal(slowedSurfStep(.9999999),SURF_STEP);assert.equal(slowedSurfStep(3),SURF_STEP);assert.equal(slowedSurfStep(NaN),SURF_STEP);
+ assert.equal(slowedSurfStep(.06),SURF_STEP*.06);assert.equal(slowedSurfStep(0),SURF_STEP/32);
 });
 test('zero advancement and clock reset preserve pause and repeatable restart',()=>{
  const m=startSurf(26,defaults),before={...m},clock=createSurfClock();

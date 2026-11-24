@@ -1,5 +1,5 @@
 """Heel-side (backside) bottom turn authored from key poses, the partner of
-bottom_turn.py for turns on the heel rail (Kelly Slater's Pro Surfer backside
+bottom_turn.py for turns on the heel rail (the classic console surf game backside
 bottom turn: sit low over the heels, knees driven forward, back palm trailing
 on the water by the heel rail, front arm leading out over the nose, eyes
 over the front shoulder). Same capture format and timing contract as
@@ -92,5 +92,5 @@ for f in range(T):
  rel,rwr=two_bone(rsh,np.array(hb),UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
  frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([round(float(g),3),round(float(.6*k),3)])  # front palm open on the water; trailing hand soft
-json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'palms':palms,'source':'key poses: heel-side bottom turn, Kelly Slater Pro Surfer backside'},open(sys.argv[1],'w'))
+json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'palms':palms,'source':'key poses: heel-side bottom turn, the classic console surf game backside'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')

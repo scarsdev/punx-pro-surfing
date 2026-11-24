@@ -8,7 +8,7 @@ import {createV4Animation} from './surf-v4-animation';
 import {createV4FootContact} from './surf-v4-contact';
 import {createV4AirGrab} from './surf-v4-air-grab';
 import {placeV4Stance} from './surf-v4-stance';
-import {createAirTrickPose,airTrickPoseAmount,airReversePoseAmount} from './surf-air-trick-pose';
+import {createAirTrickPose,airTrickPoseAmount,airReversePoseAmount,CHRIST_GRIP_X} from './surf-air-trick-pose';
 import {createAirTrick,stepAirTrick,airTrickReady,airTrickAcquisitionTime,AIR_TRICKS,type AirTrickId} from './surf-air-tricks';
 import {airTrickRotation,airTrickVisualAngle} from './surf-air-trick-transform';
 import {AERIAL_GRABS} from './surf-aerial-grabs';
@@ -145,7 +145,7 @@ test('Christ: upright crucifix, extended airborne legs, actual front palm aligns
    assert.ok(Math.abs(hand.y-shoulder.y)<.07,'arms horizontal');
    assert.ok((hand.x-shoulder.x)*(s==='l'?1:-1)>.4,'opposed extended arms');
   }
-  const x=.1,rail=V(x,boardRocker(x)+.012,-stance*boardWidth((x-BOARD.tail)/BOARD.length));
+  const x=CHRIST_GRIP_X,rail=V(x,boardRocker(x)+.012,-stance*boardWidth((x-BOARD.tail)/BOARD.length));
   rail.applyQuaternion(f.pose.boardRotation).add(f.pose.boardOffset);
   const palm=f.point('hand_l').lerp(f.point('middle_01_l'),.55);
   assert.ok(palm.distanceTo(rail)<1e-6,'actual front palm touches returned visual-board rail');
@@ -332,7 +332,7 @@ test('Superman holds both rails with extended legs aft and recovers without bone
 
 
 test('a plain spun air takes the air reverse body once well round: an indy on the toe rail, the front arm up and out',async()=>{
- // (The user's references, Oct 2026: John John Florence's, Filipe Toledo's and Dane Reynolds' air reverses; "he needs
+ // (The user's reference clips, Oct 2026: three pros' air reverses; "he needs
  // to grab rail or it looks like a mannequin rotating in the air".)
  assert.equal(airReversePoseAmount(.3),0,'not yet: a small correction stays the plain air');
  assert.equal(airReversePoseAmount(-2.5),1,'well round either way');
@@ -347,7 +347,7 @@ test('a plain spun air takes the air reverse body once well round: an indy on th
  }}finally{f.dispose();}
 });
 test('the alley-oop is ungrabbed: feet planted, tucked, arms out, the front arm swinging up overhead to land',async()=>{
- // (The user's reference, Oct 2026: John John Florence's alley-oop.)
+ // (The user's reference clip, Oct 2026: an alley-oop.)
  const f=await fixture();
  try{for(const stance of [1,-1] as const){
   f.base(stance);const feet=['l','r'].map(side=>f.point(`foot_${side}`)),head=f.point('Head');
