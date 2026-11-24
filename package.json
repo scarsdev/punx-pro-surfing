@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:release": "tsc --noEmit && vite build --config vite.release.config.ts",
     "test": "node --import tsx --test src/*.test.ts tools/mocap/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "check": "npm run typecheck && npm test && npm run build",

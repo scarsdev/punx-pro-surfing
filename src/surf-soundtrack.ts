@@ -1,22 +1,10 @@
+import {SOUNDTRACK} from './dev-audio';
 import {projectAudio} from './audio-project';
 import {musicMixOrDefault,DEFAULT_MUSIC_MIX,type MusicMix} from './music-mix';
 import {audioLibraryReady} from './audio-allocations';
 import {screenPlaylist,createTrackOrder} from './audio-playlist';
-export const SURF_SOUNDTRACK=[
- {url:'/audio/music/foto-viva-nicola-conte-remix.mp3',title:'Foto Viva (Nicola Conte Remix)'},
- {url:'/audio/music/escravos-do-jo-da-lata.mp3',title:'Friends from Rio — Escravos do Jo (Da Lata)'},
- {url:'/audio/music/pearl-jam-wma.mp3',title:'Pearl Jam — W.M.A.'},
- {url:'/audio/music/sirocco.mp3',title:'Sirocco'},
- {url:'/audio/music/alone-in-kyoto.mp3',title:'Alone in Kyoto'},
- {url:'/audio/music/boards-of-canada-dayvan-cowboy.mp3',title:'Boards of Canada — Dayvan Cowboy'},
- {url:'/audio/music/cardinal-sin.mp3',title:'Cardinal Sin'},
- {url:'/audio/music/good-times-mono.mp3',title:'Good Times (Mono Version)'},
- {url:'/audio/music/lou-reed-street-hassle.mp3',title:'Lou Reed — Street Hassle'},
- {url:"/audio/music/in-the-jaws-of-life.mp3",title:"In the Jaws of Life"},
- {url:"/audio/music/take-me-back-slowed-reverbed.mp3",title:"Take Me Back — Slowed / Reverbed"},
- {url:"/audio/music/armand-hammer-alchemist-calypso-gene.mp3",title:"Armand Hammer & The Alchemist — Calypso Gene (feat. Silka & Cleo Reed)"},
- {url:"/audio/music/armand-hammer-dont-lose-your-job.mp3",title:"Armand Hammer — Don't Lose Your Job"},
-] as const;
+/** The ride's playlist. (Borrowed songs on the dev server, silence in the sold build: dev-audio.ts.) */
+export const SURF_SOUNDTRACK=SOUNDTRACK;
 export interface SoundtrackMix {hidden:boolean;commentary:boolean;wipeout:boolean;airborne?:boolean}
 /** Leave a faint musical bed during launch/flight; the separate ride, wind and
  * board effect players retain their own mix. Use wall time, including slow-mo. */

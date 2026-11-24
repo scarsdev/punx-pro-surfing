@@ -26,6 +26,7 @@ import {createMapFlightAudio} from './map-flight-audio';
 import {createMapArrivalAudio} from './map-arrival-audio';
 import {ARCADE_AUDIO,ARCADE_CONFIRM_HANDOFF_KEY} from './arcade-audio';
 import {KANZUKI_BEACH_MUSIC,MAIN_MENU_MUSIC} from './extra-audio';
+import {FREE_SURF_TRACKS} from './dev-audio';
 import {ATLAS_AERIAL_PLATE_URLS} from './atlas-aerial';
 import {DESTINATION_KANA,chartPoint,spreadChartPoints} from './free-surf-chart';
 import {createFreeSurfWorldMap,type FreeSurfWorldMapHandle} from './free-surf-world-map';
@@ -79,7 +80,7 @@ let circuit:CareerCircuit=(()=>{const c=query.get('circuit');return isCareerCirc
 const storage:CareerStorage|undefined=(()=>{try{return localStorage;}catch{return undefined;}})();
 const customMenuCue=createAssignedCues();
 const menuTheme=MAIN_MENU_MUSIC;
-const freeSurfTheme=[{url:ARCADE_AUDIO.freeSurfTheme,title:"Street Fighter · Guile's Theme"},...KANZUKI_BEACH_MUSIC] as const;
+const freeSurfTheme=FREE_SURF_TRACKS;
 const menuConfirmCue=createBarrelAudio(ARCADE_AUDIO.menuConfirm,{volume:.42});
 const freeSurfConfirmCue=createBarrelAudio(ARCADE_AUDIO.freeSurfConfirm,{volume:.38});
 const mapFlightCue=createMapFlightAudio(),mapArrivalCue=createMapArrivalAudio();

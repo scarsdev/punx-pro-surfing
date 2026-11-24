@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-release/
 .DS_Store
 # Vite dependency cache and local audio-editor backups/locks
 .vite-cache/

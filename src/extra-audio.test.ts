@@ -11,12 +11,12 @@ const score=(value:Partial<Pick<TrickScore,'kind'|'status'|'rotation'|'moves'>>)
 test('extra audio manifest preserves the 13 supplied slots and runtime pools',()=>{
  assert.equal(EXTRA_AUDIO_MANIFEST.length,13);
  assert.equal(EXTRA_AUDIO_MANIFEST[0].url,EXTRA_AUDIO.characterSelect);
- assert.equal(EXTRA_AUDIO_MANIFEST[12].url,EXTRA_AUDIO.mainMenuKanzukiRound2);
+ assert.equal(EXTRA_AUDIO_MANIFEST[12].url,EXTRA_AUDIO.mainMenuThemeC);
  assert.deepEqual(VERSUS_STANDARD_SOUNDS,['/audio/results/versus-screen.mp3',EXTRA_AUDIO.versusII,EXTRA_AUDIO.versusIV]);
  assert.equal(VERSUS_FINAL_SOUND,EXTRA_AUDIO.versusFinal);
  assert.deepEqual(VERSUS_FINAL_SOUNDS,[...VERSUS_STANDARD_SOUNDS,VERSUS_FINAL_SOUND]);
  assert.equal(VERSUS_STANDARD_SOUNDS.includes(VERSUS_FINAL_SOUND),false,'the boss intro is finals-only');
- assert.deepEqual(MAIN_MENU_MUSIC.map(track=>track.url),[EXTRA_AUDIO.mainMenuRyu,EXTRA_AUDIO.mainMenuKanzukiRound1,EXTRA_AUDIO.mainMenuKanzukiRound2]);
+ assert.deepEqual(MAIN_MENU_MUSIC.map(track=>track.url),[EXTRA_AUDIO.mainMenuThemeA,EXTRA_AUDIO.mainMenuThemeB,EXTRA_AUDIO.mainMenuThemeC]);
 });
 
 test('high-spin routing requires a banked air and counts signed and multi-turn rotations',()=>{
