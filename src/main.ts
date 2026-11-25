@@ -299,7 +299,7 @@ import {breakSkySun} from './sun-position';
 import {createRainbow,rainbowOverride,waveHasRainbow} from './rainbow';
 import {freeSurfBoardFromQuery} from './free-surf-board';
 import {boardsDevOpen,unlockBoard,unlockedBoards} from './board-unlocks';
-import {ownedBreaks,stageBreakAllowed,isOwnItem} from './ownership';
+import {ownedBreaks,stageBreakAllowed,isOwnItem,lockInfo,type OwnItem} from './ownership';
 import {showUnlockBanner,watchUnlocks} from './unlock-celebration';
 import {QUIVER} from './surf-quiver';
 import {breakPacingLayout} from './break-profile';
@@ -3436,6 +3436,13 @@ function changeLocation():PauseLocationControl|undefined{
    if(id==='wave-pool')q.set('venue','wave-pool');else q.set('break',id);
    q.set('seed','1');q.set('start','0');q.set('surferId',riderId);
    location.assign(url.pathname+'?'+q.toString());
+  },
+  // (The same rule the stage itself loads by, so nothing is offered here that would bounce back to the map.)
+  locked(id){
+   let storage:Storage|undefined;try{storage=localStorage;}catch{}
+   if(!isFreeSurf||!isOwnItem(`break:${id}`))return undefined;
+   const info=lockInfo(storage,`break:${id}` as OwnItem);
+   return info.owned?undefined:info.how;
   }};
 }
 /** Free surf (and the lab): pick another surfer from the pause menu, then a fresh ride as him. Cancelled, back to the

@@ -171,9 +171,10 @@ export function applyOverrideQuery(storage:Store|undefined,query:URLSearchParams
 }
 export function readOverride(storage:Read|undefined,dev=DEV):UnlockOverride|undefined{
  if(!dev)return undefined;
- // (Playing as a paid user on the dev server, paid-preview.ts: a buyer's first day, whatever this browser has open.)
- if(paidPreview())return 'new';
- try{const v=storage?.getItem(OVERRIDE_KEY);return isOverride(v)?v:undefined;}catch{return undefined;}
+ // (Playing as a paid user on the dev server, paid-preview.ts: a buyer's first day, unless ?unlocks= was asked for
+ // since: the user, Nov 25 2026, "unlocks all still shows locations as locked" with paid preview on.)
+ try{const v=storage?.getItem(OVERRIDE_KEY);if(isOverride(v))return v;}catch{/* the view below */}
+ return paidPreview()?'new':undefined;
 }
 try{if(typeof localStorage!=='undefined'&&typeof location!=='undefined')applyOverrideQuery(localStorage,new URLSearchParams(location.search));}catch{/* no storage: the save's own view */}
 

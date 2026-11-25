@@ -19,7 +19,8 @@ import type {RoundBarrel} from './round-tube';
 import {tubeRhythmSetting} from './tube-rhythm-setting';
 import './pause-menu.css';
 /** Change location (free surf): the places to go (name and region), where the session is now, and going there. */
-export interface PauseLocationControl {current:()=>string;options:readonly {id:string;name:string;region:string}[];go:(id:string)=>void}
+export interface PauseLocationControl {current:()=>string;options:readonly {id:string;name:string;region:string}[];go:(id:string)=>void;
+ /** A location the player has not unlocked yet: how it is earned (ownership.ts). None: it is theirs to surf. */locked?:(id:string)=>string|undefined}
 /** Add the supplied archive video here when it arrives. Local previews are session-only. */
 export const PAUSE_ARCHIVE_CLIPS:readonly {title:string;url:string}[]=[];
 const ON_OFF=[{value:true,label:'On'},{value:false,label:'Off'}];
@@ -164,9 +165,12 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
   {kind:'note',id:'pause-video-status',text:()=>videoStatus},
  ];
  // Change location: every break, the one you are at marked.
- const placeRows:BmRow[]=changeLocation?changeLocation.options.map(o=>({kind:'action',id:`pause-location-${o.id}`,label:o.name,sub:o.region,mark:'↗',value:()=>o.id===changeLocation.current()?'You’re Here':'',
-  help:()=>o.id===changeLocation.current()?`You’re surfing ${o.name}. Choose it to go back to the waves.`:`Surf ${o.name}, ${o.region}. The new break loads with your surfer and settings.`,
-  run:()=>{if(o.id===changeLocation.current()){leave();return;}placesNote=`Heading to ${o.name}…`;menu.refresh();changeLocation.go(o.id);}}) satisfies BmRow):[];
+ const placeRows:BmRow[]=changeLocation?changeLocation.options.map(o=>({kind:'action',id:`pause-location-${o.id}`,label:o.name,sub:o.region,mark:'↗',value:()=>o.id===changeLocation.current()?'You’re Here':lockedHow(o.id)!==undefined?'Locked':'',
+  help:()=>o.id===changeLocation.current()?`You’re surfing ${o.name}. Choose it to go back to the waves.`:lockedHow(o.id)!==undefined?`${o.name} is locked. ${lockedHow(o.id)||'Unlock it by playing through the game'}.`:`Surf ${o.name}, ${o.region}. The new break loads with your surfer and settings.`,
+  // (A locked location is listed, so the player sees what is still to earn, but it never loads from here: the user,
+  // Nov 25 2026, "making sure the locked surfers and locked locations arent accessible via the pause menu".)
+  run:()=>{if(o.id===changeLocation.current()){leave();return;}const how=lockedHow(o.id);if(how!==undefined){placesNote=`${o.name} is locked. ${how||'Unlock it by playing through the game'}.`;menu.refresh();return;}placesNote=`Heading to ${o.name}…`;menu.refresh();changeLocation.go(o.id);}}) satisfies BmRow):[];
+ const lockedHow=(id:string)=>changeLocation?.locked?.(id);
  let placesNote='';
  // The highlighted break's photo on the right (the user, Oct 30 2026: "add photo of each location rhs of page when user
  // highlights each location"); the break you're at before any is highlighted. Two layers cross-fade between breaks.

@@ -10,6 +10,9 @@ export const PAID_PREVIEW_KEY='punx-paid-preview';
 /** Where a cheat keyed in while playing as a paid user is kept: apart from the dev's own unlocks, and emptied each time
  * paid preview is switched on, so it starts as a new account (user: "she should be locked in a new paid account"). */
 export const PAID_CHEATS_KEY='punx-paid-preview-cheats';
+/** The dev's ?unlocks= view (ownership.ts' OVERRIDE_KEY): dropped as paid preview is switched on, so it starts as a new
+ * account; asked for after that, it is shown. */
+const UNLOCKS_VIEW_KEY='punx-unlocks-override';
 type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 /** Whether this page plays as a paid user: the URL's word first (and it is remembered), else what was remembered.
  * Never on the audio editor, which must show the saved playlists as they are. */
@@ -17,7 +20,7 @@ export function readPaidPreview(search:string,path:string,store?:Store){
  if(/^\/settings(\/|$)/.test(path))return false;
  const asked=new URLSearchParams(search).get('paid');
  try{
-  if(asked==='1'||asked==='on'){if(store?.getItem(PAID_PREVIEW_KEY)!=='1')store?.removeItem(PAID_CHEATS_KEY);store?.setItem(PAID_PREVIEW_KEY,'1');return true;}
+  if(asked==='1'||asked==='on'){if(store?.getItem(PAID_PREVIEW_KEY)!=='1'){store?.removeItem(PAID_CHEATS_KEY);store?.removeItem(UNLOCKS_VIEW_KEY);}store?.setItem(PAID_PREVIEW_KEY,'1');return true;}
   if(asked==='0'||asked==='off'){store?.removeItem(PAID_PREVIEW_KEY);return false;}
   return store?.getItem(PAID_PREVIEW_KEY)==='1';
  }catch{return asked==='1'||asked==='on';}
