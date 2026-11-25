@@ -7,7 +7,7 @@ and level, then its three alternate takes are made again from the deeper line.
 import os
 from make_variations import AUDIO, PASSES, VOICE, pitch, take
 
-SEMITONES = -3
+SEMITONES = -5
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 if __name__ == '__main__':
