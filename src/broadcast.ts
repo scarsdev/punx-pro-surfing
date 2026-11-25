@@ -1,6 +1,6 @@
 import './broadcast.css';
 import {STAB_LOGO_URL} from './stab-logo';
-import {PRESENTING_SPONSOR,SPONSORS} from './sponsors';
+import {PRESENTING_SPONSOR,SPONSORS,sponsorLogo} from './sponsors';
 import type {SlateKind} from './stage-preload';
 import {motionReduced} from './motion-preference';
 
@@ -24,7 +24,7 @@ const reduced=()=>motionReduced();
 /** Warm the slate's video and logos into the cache while the player is still choosing. */
 export function preloadSlate(loop:string){
  if(typeof document==='undefined')return;
- for(const s of SPONSORS)for(const src of [s.lockup,s.mark]){const i=new Image();i.src=src;}
+ for(const s of SPONSORS)for(const src of s.logos){const i=new Image();i.src=src;}
  const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=loopVideo(loop);v.load();
  const i=new Image();i.src=loopPoster(loop);
 }
@@ -90,8 +90,8 @@ export function createBroadcast(parent:HTMLElement=document.body,options:{covere
    card.dataset.kind=kind;
    card.querySelector('.bc-kicker')!.textContent=kind==='presented'?'PRESENTED BY':'BROUGHT TO YOU BY OUR SPONSORS';
    card.querySelector('.bc-logos')!.innerHTML=kind==='presented'
-    ?`<img class="bc-lockup" src="${escape(PRESENTING_SPONSOR.lockup)}" alt="${escape(PRESENTING_SPONSOR.name)}">`
-    :SPONSORS.map(s=>`<img class="bc-sponsor" src="${escape(s.mark)}" alt="${escape(s.name)}">`).join('');
+    ?`<img class="bc-lockup" src="${escape(sponsorLogo(PRESENTING_SPONSOR))}" alt="${escape(PRESENTING_SPONSOR.name)}">`
+    :SPONSORS.map(s=>`<img class="bc-sponsor" src="${escape(sponsorLogo(s))}" alt="${escape(s.name)}">`).join('');
    card.classList.remove('is-swap');void card.offsetWidth;card.classList.add('is-swap');
   },
   get slateKind(){return slate.querySelector<HTMLElement>('.bc-card')!.dataset.kind as SlateKind|undefined;},

@@ -47,7 +47,7 @@ test('a held stage tells its listeners when it is ready and when it is released'
 });
 
 test('the sponsor logos are published, and the slate has its own loops',()=>{
- for(const s of SPONSORS)for(const src of [s.lockup,s.mark])assert.ok(existsSync(new URL(`../public${src}`,import.meta.url)),src);
+ for(const s of SPONSORS)for(const src of s.logos)assert.ok(existsSync(new URL(`../public${src}`,import.meta.url)),src);
  assert.ok(SPONSORS.includes(PRESENTING_SPONSOR));
  assert.ok(MENU_LOOP_SETS.sponsor.length>=3);
 });
