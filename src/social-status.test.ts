@@ -14,7 +14,7 @@ test('ten IG boosts worth the user\'s ten amounts, one a stop, bigger as the car
  assert.deepEqual(order,[...order].sort((a,b)=>a-b),'in the ladder\'s order');
  for(const d of IG_BOOSTS)assert(TIERS[d.tier].venues.includes(d.venue),`${d.id} is a stop of its tier`);
  assert.equal(new Set(IG_BOOSTS.map(d=>d.id)).size,IG_BOOSTS.length);
- assert.equal(boostAt('ripper','snapper')?.value,'10K');assert.equal(boostAt('ct','snapper'),undefined,'one a stop, not every visit to a venue');
+ assert.equal(boostAt('qs','snapper')?.value,'10K');assert.equal(boostAt('ct','snapper'),undefined,'one a stop, not every visit to a venue');
  assert.equal(boostChar('2.5K'),'phone:2.5K');
 });
 
@@ -29,12 +29,12 @@ test('success builds the following: nothing for a 4, most for a 10, more the hig
  assert.equal(waveFollowers(4,'ct'),0);assert.equal(waveFollowers(2,'grom'),0);
  assert.equal(waveFollowers(10,'qs'),FOLLOWER_GAINS.wave.qs);
  assert(waveFollowers(8,'grom')<waveFollowers(9,'grom'));
- for(const score of [6,8,9.5])assert(waveFollowers(score,'grom')<waveFollowers(score,'ripper')&&waveFollowers(score,'ripper')<waveFollowers(score,'qs')&&waveFollowers(score,'qs')<waveFollowers(score,'ct'));
+ for(const score of [6,8,9.5])assert(waveFollowers(score,'grom')<waveFollowers(score,'qs')&&waveFollowers(score,'qs')<waveFollowers(score,'ct'));
  for(const tier of LADDER_TIERS)assert(FOLLOWER_GAINS.tier[tier]>FOLLOWER_GAINS.goal[tier]);
 });
 
 test('each surfer his own following; a boost found once, its boost added, a new title called',()=>{
- const storage=memory(),snapper=boostAt('ripper','snapper')!;
+ const storage=memory(),snapper=boostAt('qs','snapper')!;
  assert.deepEqual(readSocial(storage,'cletus-rawlins'),{followers:0,boosts:[]});
  assert.deepEqual(addFollowers(storage,'cletus-rawlins',600),{gained:600,before:0,after:600});
  const found=findBoost(storage,'cletus-rawlins',snapper)!;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {buildGilgameshStatue} from './gilgamesh-statue';
 
 /**
  * The wave's collectibles as models (the user, Oct 17 2026: the flat glowing coins "look cheap and lazy"):
@@ -42,6 +43,8 @@ export function loadCollectibles(){
    });
    byName.set(child.name,child);
   }
+  // (The hidden Gilgamesh statue, hueys.ts: built in code, gilgamesh-statue.ts, not in the file.)
+  byName.set('gilgamesh',buildGilgameshStatue(studio));
   return byName;
  }).catch(error=>{console.warn('Collectibles failed to load',error);return undefined;});
 }

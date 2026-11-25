@@ -13,7 +13,9 @@ import {ARCADE_AUDIO} from './arcade-audio';
 import {SELECT_SHOW} from './select-show';
 import {QUIVER_ORDER,recommendedBoard,type BoardId} from './surf-quiver';
 import {FREE_SURF_BOARD_FEEL,freeSurfBoardFit,freeSurfBoardMadeFor,freeSurfBoardName,freeSurfBoardStats,stepFreeSurfBoard} from './free-surf-board';
-import {boardSelectEvent,LOCKED_SURFER_EVENT} from './audio-allocations';
+import {boardConfirmEvent,boardSelectEvent,LOCKED_SURFER_EVENT} from './audio-allocations';
+import {boardItem,lockInfo,ownedSurfers,surferItem} from './ownership';
+import {paintLock,pressBuy} from './ownership-lock';
 import './front-menus.css';
 import './player-select.css';
 
@@ -32,21 +34,21 @@ function paintSilhouette(element:HTMLElement,surfer:RiderProfile){
  element.style.setProperty('--portrait-aspect',String(surfer.aspect));
 }
 /** Selection owns its own input while the surfing clock is suspended by the host. */
-export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm?:ReturnType<typeof createBarrelAudio>,freeSurfConfirmAlreadyActive=()=>false,triggerFreeSurfConfirm?:()=>void){
+export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm?:ReturnType<typeof createBarrelAudio>,freeSurfConfirmAlreadyActive=()=>false,triggerFreeSurfConfirm?:()=>void,/** Whether the select plays its own music: not when the menus' one song carries on under it (game-front-end.ts). */ownMusic=()=>true){
  const root=document.createElement('dialog');root.className='player-select';root.setAttribute('aria-label','Select your surfer');
  // The menus' minimal type (front-menus.css) over whatever is behind: the paused menu loop, Free Surf's
  // satellite, or the paused game. The rigged athlete is the hero; the roster, ratings and LOCK IN are quiet.
  root.classList.add('sm');root.style.setProperty('--select-rows',String(GRID_ROWS));
- root.innerHTML=`<div class="select-stage"><header class="sm-top select-top"><span class="sm-head-logo"><img src="${STAB_LOGO_URL}" alt="PUNX Pro Tour"></span><button type="button" class="sm-chip select-back">←  BACK</button><span class="sm-spacer"></span><span class="sm-chip select-mode"></span><span class="sm-chip select-location"></span><span class="sm-chip select-match"></span><span class="sm-spacer"></span><button type="button" class="sm-chip select-sound">SOUND ON</button><button type="button" class="sm-chip select-motion">MOTION ON</button></header>`
+ root.innerHTML=`<div class="select-stage"><header class="sm-top select-top"><span class="sm-head-logo"><img src="${STAB_LOGO_URL}" alt="PUNX Pro Surfing"></span><button type="button" class="sm-chip select-back">←  BACK</button><span class="sm-spacer"></span><span class="sm-chip select-mode"></span><span class="sm-chip select-location"></span><span class="sm-chip select-match"></span><span class="sm-spacer"></span><button type="button" class="sm-chip select-sound">SOUND ON</button><button type="button" class="sm-chip select-motion">MOTION ON</button></header>`
   +`<div class="sm-brand select-brand"><span class="sm-logo">SELECT SURFER</span><span class="sm-kana">サーファーセレクト</span></div>`
-  +`<section class="select-feature" aria-label="Highlighted surfer"><div class="select-portrait" role="img"></div><div class="select-athlete" aria-label="Surfer ready stance"></div></section><div class="select-side"><div class="select-identity" aria-live="polite"><span class="select-country"><img class="select-flag" alt=""><span class="select-country-name"></span></span><span class="select-first"></span><strong class="select-last"></strong><span class="select-kana-name"></span><span class="select-tagline"></span></div>`
+  +`<section class="select-feature" aria-label="Highlighted surfer"><div class="select-portrait" role="img"></div><div class="select-athlete" aria-label="Surfer ready stance"></div></section><div class="select-side"><div class="select-identity" aria-live="polite"><span class="select-country"><img class="select-flag" alt=""><span class="select-country-name"></span></span><span class="select-first"></span><strong class="select-last"></strong><span class="select-kana-name"></span><span class="select-tagline"></span><span class="select-own-lock" data-own-lock hidden></span></div>`
   // The ratings, as bars either side of the surfer (user, Nov 2026: "the player stats to show like the reference").
   +`<section class="select-stats" aria-label="Ratings"><div class="select-rating-column"><div class="select-rating-heading"><span>RATINGS</span></div><div class="select-ratings" data-side="left" aria-label="Arcade surfer ratings out of five"></div></div><div class="select-rating-column"><div class="select-rating-heading"><span class="select-overall" aria-live="polite"></span></div><div class="select-ratings" data-side="right" aria-label="Arcade surfer ratings out of five"></div></div></section>`
   +`<div class="select-decision"><button type="button" class="sm-item select-confirm"><span class="sm-row"><i class="sm-mark"></i><span class="sm-label select-confirm-label">LOCK IN</span><i class="sm-mark"></i></span><span class="select-status">READY TO DROP IN</span></button></div></div>`
   +`<section class="select-roster"><div class="select-grid" role="group" aria-label="Surfer roster"></div></section>`
   // The board stage, once the surfer is locked (Free Surf: select-boards.ts): the board by name, its fit in the swell,
   // its feel, its bars, and LOCK IN; then BOARD LOCKED across the screen and the white-out.
-  +`<div class="select-board" aria-live="polite"><span class="select-board-fit"></span><div class="select-board-picker"><button type="button" class="select-board-step" data-step="-1" aria-label="Smaller board">‹</button><strong class="select-board-name"></strong><button type="button" class="select-board-step" data-step="1" aria-label="Bigger board">›</button></div><span class="select-board-made"></span><span class="select-board-feel"></span><div class="select-ratings select-board-stats"></div>`
+  +`<div class="select-board" aria-live="polite"><span class="select-board-fit"></span><div class="select-board-picker"><button type="button" class="select-board-step" data-step="-1" aria-label="Smaller board">‹</button><strong class="select-board-name"></strong><button type="button" class="select-board-step" data-step="1" aria-label="Bigger board">›</button></div><span class="select-board-made"></span><span class="select-board-feel"></span><span class="select-board-lock" data-own-lock hidden></span><div class="select-ratings select-board-stats"></div>`
   +`<button type="button" class="sm-item select-board-confirm"><span class="sm-row"><i class="sm-mark"></i><span class="sm-label select-board-confirm-label">LOCK IN</span><i class="sm-mark"></i></span><span class="select-status select-board-status">←  →  CHOOSE YOUR BOARD</span></button></div>`
   +`<div class="select-banner" aria-hidden="true">BOARD LOCKED</div><div class="select-flash" aria-hidden="true"></div>`
   // (The prompts sit bottom right: the athlete's board runs off the bottom left.)
@@ -88,7 +90,20 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  /** A secret surfer's place while she's still locked (her silhouette). */
  const shadowAt=(i:number)=>{const s=secretPlace(i);return s?.silhouette&&!unlockedIds.includes(s.id)?s:undefined;};
  const riderAt=(i:number):RiderProfile|undefined=>SURFERS[i]??secretAt(i);
- const lockedSlot=()=>!riderAt(index);
+ // A roster surfer not yet owned (ownership.ts: a new save has the top row; the rest are earned or bought): shown, with
+ // his name and ratings, how he is earned and the buy line; never locked in.
+ let ownedRoster:ReadonlySet<RiderId>=new Set(SURFERS.map(s=>s.id));
+ const saves=()=>{try{return localStorage;}catch{return undefined;}};
+ const rosterLocked=(i:number)=>!!SURFERS[i]&&!ownedRoster.has(SURFERS[i].id);
+ const lockedSlot=()=>!riderAt(index)||rosterLocked(index);
+ function paintOwnedTiles(){
+  ownedRoster=ownedSurfers(saves());
+  SURFERS.forEach((surfer,i)=>{
+   const button=buttons[i],locked=rosterLocked(i);button.classList.toggle('is-owned-locked',locked);button.setAttribute('aria-label',locked?`${surfer.name}, locked`:surfer.name);
+   const mark=button.querySelector('.select-tile-lock');
+   if(locked&&!mark)button.insertAdjacentHTML('beforeend','<span class="select-tile-lock" aria-hidden="true">LOCKED</span>');else if(!locked)mark?.remove();
+  });
+ }
  const tourOnly=()=>mode==='tour'&&!!secretAt(index);
  /** The preview at the highlighted place: its surfer, a locked secret surfer's silhouette, or (unseen) the first surfer. */
  const previewPick=():[RiderId,boolean]=>{const s=riderAt(index),shadow=shadowAt(index);return s?[s.id,false]:shadow?[shadow.id,true]:[SURFERS[0].id,false];};
@@ -147,6 +162,8 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  let chime:HTMLAudioElement|undefined;
  const playChosen=()=>{chime?.pause();chime=undefined;if(cue.muted||document.hidden||typeof Audio==='undefined')return;chime=new Audio('/audio/arcade/menu/credit-confirm.mp3');chime.volume=.4;void chime.play().catch(()=>{});};
  const showCue=(id:'ui:select-swap'|'ui:board-rotate'|'ui:surfer-locked'|'ui:board-locked')=>{showAudio.setMuted(cue.muted);showAudio.setHidden(document.hidden);return showAudio.play(id);};
+ // (The confirmed board's name called, over the shared board lock-in sound.)
+ const boardConfirmAudio=createAssignedCues();
  const callBoard=()=>{boardAudio.setMuted(cue.muted);boardAudio.setHidden(document.hidden);boardAudio.play(boardSelectEvent(board));};
  const showBoards=()=>preview?.boards({place:QUIVER_ORDER.indexOf(board),owned:QUIVER_ORDER.map(id=>boards!.has.has(id))});
  const heading=(title:string,kana:string)=>{root.querySelector('.select-brand .sm-logo')!.textContent=title;root.querySelector('.select-brand .sm-kana')!.textContent=kana;};
@@ -158,6 +175,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   panel.querySelector('.select-board-name')!.textContent=freeSurfBoardName(board,boards.swell);
   panel.querySelector('.select-board-made')!.textContent=`MADE FOR ${freeSurfBoardMadeFor(board).toUpperCase()}`;
   panel.querySelector('.select-board-feel')!.textContent=FREE_SURF_BOARD_FEEL[board];
+  paintLock(panel.querySelector<HTMLElement>('.select-board-lock'),owned?undefined:lockInfo(saves(),boardItem(board)));
   const bars=panel.querySelector<HTMLElement>('.select-board-stats')!;bars.replaceChildren();
   ([['DRIVE',stats.drive],['TURN',stats.turn],['AIR SPIN',stats.spin]] as const).forEach(([label,value],i)=>bars.append(ratingBar(label,value,(value*10).toFixed(1),i,`${label}: ${Math.round(value*100)} percent`)));
   panel.querySelector<HTMLButtonElement>('.select-board-confirm')!.setAttribute('aria-disabled',String(!owned));panel.querySelector('.select-board-confirm-label')!.textContent=owned?'LOCK IN':'LOCKED';
@@ -173,10 +191,13 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   if(!cue.muted)customSelectionCue.play('ui:default');callBoard();showCue('ui:board-rotate');
  }
  function lockBoard(){
-  if(act!=='board'||!boards?.has.has(board))return;
+  if(act!=='board'||!boards)return;
+  // (× on a board still locked: its buy line, a placeholder until there is a store.)
+  if(!boards.has.has(board)){pressBuy(root.querySelector<HTMLElement>('.select-board')!,boardItem(board));return;}
   act='boardLocked';boardUntil=performance.now()+(motionOn?SELECT_SHOW.boardLock*1000:LOCK_CUE);lockCued=!motionOn;if(lockCued)locking?.();root.dataset.phase='board-locked';preview?.boardLock();
   root.querySelector('.select-board-confirm-label')!.textContent='LOCKED';
   // (The board's own lock-in sound, once it has one; till then the surfer's.)
+  boardConfirmAudio.setMuted(cue.muted);boardConfirmAudio.setHidden(document.hidden);boardConfirmAudio.play(boardConfirmEvent(board));
   if(showCue('ui:board-locked'))return;
   if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){blip();playFreeSurfConfirm();}
  }
@@ -187,15 +208,16 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  }
  function choose(next:number,withSound:boolean){
   if(locked)return;const changed=index!==next;index=next;
-  const slot=lockedSlot(),shadow=shadowAt(index),freeOnly=tourOnly(),text=(selector:string,value:string)=>{root.querySelector(selector)!.textContent=value;};
-  root.dataset.slot=slot?'locked':freeOnly?'free-surf-only':'open';root.dataset.shadow=String(!!shadow);confirm.disabled=slot||freeOnly;text('.select-status',slot?'STILL TO BE UNLOCKED':freeOnly?'FREE SURF ONLY':'READY TO DROP IN');
+  const slot=lockedSlot(),ownLock=rosterLocked(index),shadow=shadowAt(index),freeOnly=tourOnly(),text=(selector:string,value:string)=>{root.querySelector(selector)!.textContent=value;};
+  paintLock(root.querySelector<HTMLElement>('.select-own-lock'),ownLock?lockInfo(saves(),surferItem(SURFERS[index].id)):shadow?lockInfo(saves(),surferItem(shadow.id)):undefined);
+  root.dataset.slot=ownLock?'owned-locked':slot?'locked':freeOnly?'free-surf-only':'open';root.dataset.shadow=String(!!shadow);confirm.disabled=slot||freeOnly;text('.select-status',slot?'STILL TO BE UNLOCKED':freeOnly?'FREE SURF ONLY':'READY TO DROP IN');
   buttons.forEach((button,i)=>{button.setAttribute('aria-pressed',String(i===index));button.tabIndex=i===index?0:-1;});
   if(shadow){
    // A secret surfer still locked: her dark silhouette on the turntable, no name or ratings, and how she's unlocked.
-   text('.select-country-name','UNKNOWN');text('.select-first','');text('.select-last','SECRET SURFER');text('.select-kana-name','シークレット・サーファー');text('.select-tagline','Unlocked by a cheat code, on the pause menu.');
+   text('.select-country-name','UNKNOWN');text('.select-first','');text('.select-last','SECRET SURFER');text('.select-kana-name','シークレット・サーファー');text('.select-tagline','Earned the hard way, or by a cheat code on the pause menu.');
    paintRatings();
    if(changed)preview?.select(shadow.id,true);
-  }else if(slot){
+  }else if(slot&&!ownLock){
    // A place still locked: no athlete, a ? in its place, and no ratings yet.
    preview?.vacate();text('.select-country-name','UNKNOWN');text('.select-first','');text('.select-last','LOCKED SURFER');text('.select-kana-name','ロックド・サーファー');text('.select-tagline','Still to be unlocked.');
    paintRatings();
@@ -222,7 +244,11 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  // Locked in: the salute, then (with the show on) the camera drops to his feet and SURFER LOCKED on the pedestal. The
  // host's cue (the broadcast stinger's wipe) keeps its place, the last LOCK_CUE ms before the screen closes.
  const LOCK_CUE=620;
- function lock(){if(!visible||locked||lockedSlot()||tourOnly())return;locked=true;lockUntil=performance.now()+(motionOn?SELECT_SHOW.lock*1000:LOCK_CUE);lockCued=!motionOn&&!boards;if(lockCued)locking?.();root.dataset.phase='locked';root.querySelector('.select-status')!.textContent='SURFER LOCKED';confirm.disabled=true;root.querySelector('.select-confirm-label')!.textContent='LOCKED';if(showCue('ui:surfer-locked'))return;if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){if(boards)playChosen();else{blip();playFreeSurfConfirm();}}}
+ function lock(){if(!visible||locked)return;
+  // (× on a roster surfer still locked: his buy line, a placeholder until there is a store.)
+  if(rosterLocked(index)){pressBuy(root,surferItem(SURFERS[index].id));return;}
+  {const shadow=shadowAt(index);if(shadow){pressBuy(root,surferItem(shadow.id));return;}}
+  if(lockedSlot()||tourOnly())return;locked=true;lockUntil=performance.now()+(motionOn?SELECT_SHOW.lock*1000:LOCK_CUE);lockCued=!motionOn&&!boards;if(lockCued)locking?.();root.dataset.phase='locked';root.querySelector('.select-status')!.textContent='SURFER LOCKED';confirm.disabled=true;root.querySelector('.select-confirm-label')!.textContent='LOCKED';if(showCue('ui:surfer-locked'))return;if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){if(boards)playChosen();else{blip();playFreeSurfConfirm();}}}
  function back(){if(act==='board')leaveBoard();else if(!locked)close(false);}
  function tick(now:number){
   if(!visible||disposed)return;
@@ -282,13 +308,13 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
    * this swell (m) and the boards the player has; the board chosen comes back with the surfer, and `onLocked` waits
    * for it. */
   start(initial:RiderId,breakId:BreakId,onComplete:(id:RiderId,board?:BoardId)=>void,onCancel=()=>{},venueLabel?:string,nextMode:'tour'|'freesurf'='tour',onLocked?:()=>void,quiver?:{swell:number;has:ReadonlySet<BoardId>}){
-   if(disposed)return;if(visible)close(false);if(!sharedFreeSurfConfirm){freeSurfConfirm.reset();confirmCueActive=false;}mode=nextMode;readPreferences();paintSecretTiles();
+   if(disposed)return;if(visible)close(false);if(!sharedFreeSurfConfirm){freeSurfConfirm.reset();confirmCueActive=false;}mode=nextMode;readPreferences();paintSecretTiles();paintOwnedTiles();
    boards=quiver;act='surfer';if(quiver){const made=recommendedBoard(quiver.swell);board=quiver.has.has(made)?made:'shortboard';}
-   const secret=isSecretSurferId(initial)&&unlockedIds.includes(initial)?SECRETS.findIndex(s=>s.id===initial):-1;index=secret>=0?SURFERS.length+secret:SURFERS.indexOf(surferProfile(initial));visible=true;locked=false;complete=onComplete;cancelled=onCancel;locking=onLocked;padInput.reset();
+   const secret=isSecretSurferId(initial)&&unlockedIds.includes(initial)?SECRETS.findIndex(s=>s.id===initial):-1;index=secret>=0?SURFERS.length+secret:SURFERS.indexOf(surferProfile(initial));if(rosterLocked(index))index=Math.max(0,SURFERS.findIndex((_,i)=>!rosterLocked(i)));visible=true;locked=false;complete=onComplete;cancelled=onCancel;locking=onLocked;padInput.reset();
    root.querySelector('.select-match')!.textContent=mode==='freesurf'?'·  NO CLOCK':'·  3 MINUTE HEAT';
    root.querySelector('.select-mode')!.textContent=mode==='freesurf'?'FREE SURF  ·':'PRO TOUR  ·';
    root.querySelector('.select-location')!.textContent=(venueLabel??BREAK_NAMES[breakId]).toUpperCase();root.querySelector('.select-status')!.textContent='READY TO DROP IN';confirm.disabled=false;root.querySelector('.select-confirm-label')!.textContent='LOCK IN';
-   root.dataset.phase='select';choose(index,false);root.showModal();music.start();void loadPreview();if(riderAt(index)||shadowAt(index))preview?.select(...previewPick());buttons[index].focus({preventScroll:true});last=performance.now();frame=requestAnimationFrame(tick);
+   root.dataset.phase='select';choose(index,false);root.showModal();if(ownMusic())music.start();void loadPreview();if(riderAt(index)||shadowAt(index))preview?.select(...previewPick());buttons[index].focus({preventScroll:true});last=performance.now();frame=requestAnimationFrame(tick);
   },cancel(){if(visible){cancelled=undefined;close(false);}},get active(){return visible;},
   dispose(){if(disposed)return;cancelled=undefined;close(false);disposed=true;preview?.dispose();customSelectionCue.stop();cue.dispose();if(ownsFreeSurfConfirm)freeSurfConfirm.dispose();music.dispose();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',key,true);root.remove();},
  };

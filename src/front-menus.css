@@ -132,6 +132,27 @@ html[data-submerged-type=on] img[data-gl-img]{filter:opacity(0)}
 .sm-rankings .lr-country{font:400 10px var(--sm-ui);letter-spacing:.3em;color:var(--sm-cream-2)}
 .sm-rankings .lr-country img{display:none}
 .sm-rankings .lr-points{font:400 12px var(--sm-mark);letter-spacing:.08em;text-align:right;background:none;color:inherit}
+/* The tour's Live Rankings as a broadcast board (the user, Nov 25 2026: "more broadcast and less game menu"), matching the
+   score reveal (score-reveal.css): flat white rows on navy, upright condensed capitals, flags, the player's row in yellow.
+   The Wave of the Day's board keeps the quiet ruled list above. */
+.sm-rankings:not(.sm-wotd) .live-rankings{--lr-font:"Barlow Semi Condensed","Avenir Next Condensed","Arial Narrow",Arial,sans-serif;width:min(860px,90vw);margin:2.5vh auto 0;color:#fff;font:700 18px/1 var(--lr-font)}
+.sm-rankings:not(.sm-wotd) .lr-columns{display:flex;justify-content:space-between;align-items:center;padding:8px 18px;background:#081a3d;border-bottom:3px solid #2bb6e6;font-size:12px;letter-spacing:.22em;text-shadow:none}
+.sm-rankings:not(.sm-wotd) .lr-columns::before{content:"RANK  ·  SURFER"}
+.sm-rankings:not(.sm-wotd) .lr-list{display:grid;gap:3px;margin-top:3px;border-top:0}
+.sm-rankings:not(.sm-wotd) .lr-list li{grid-template-columns:54px 58px minmax(0,1fr) 112px 132px;height:clamp(34px,5.2vh,46px);padding:0;background:#fff;color:#081a3d;border:0;opacity:1;box-shadow:none}
+.sm-rankings:not(.sm-wotd) .lr-list li.is-out{opacity:1;background:#ffffffb0}
+.sm-rankings:not(.sm-wotd) .lr-list li.is-player{box-shadow:inset 8px 0 0 #ffe23d}
+.sm-rankings:not(.sm-wotd) .lr-list li.is-player .lr-name::before{content:none}
+.sm-rankings:not(.sm-wotd) .lr-rank{align-self:stretch;display:grid;place-items:center;background:#081a3d;color:#fff;font:800 20px/1 var(--lr-font);letter-spacing:0}
+.sm-rankings:not(.sm-wotd) .lr-list li.is-player .lr-rank{background:#ffe23d;color:#081a3d}
+.sm-rankings:not(.sm-wotd) .lr-move{padding-left:10px;font:700 12px/1 var(--lr-font);letter-spacing:.04em;color:#081a3d99}
+.sm-rankings:not(.sm-wotd) .lr-move.is-up{color:#0f9d58}.sm-rankings:not(.sm-wotd) .lr-move.is-down{color:#1f6fd0}
+.sm-rankings:not(.sm-wotd) .lr-name{font:800 clamp(18px,2.6vh,24px)/1 var(--lr-font);letter-spacing:.02em;text-transform:uppercase}
+.sm-rankings:not(.sm-wotd) .lr-country{display:flex;align-items:center;justify-content:flex-end;gap:9px;padding-right:14px;font:700 13px/1 var(--lr-font);letter-spacing:.14em;color:#081a3dc4}
+.sm-rankings:not(.sm-wotd) .lr-country img{display:block;width:30px;height:20px;object-fit:cover;box-shadow:0 0 0 1px #081a3d22}
+.sm-rankings:not(.sm-wotd) .lr-points{align-self:stretch;display:flex;align-items:center;justify-content:flex-end;padding-right:16px;background:#081a3d;color:#fff;font:800 clamp(18px,2.6vh,24px)/1 var(--lr-font);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.sm-rankings:not(.sm-wotd) .lr-list li.is-player .lr-points{color:#ffe23d}
+@media(max-width:700px){.sm-rankings:not(.sm-wotd) .lr-list li{grid-template-columns:40px 40px minmax(0,1fr) 84px 92px}.sm-rankings:not(.sm-wotd) .lr-country img{width:24px;height:16px}}
 .sm-rankings .sm-list{margin-top:5vh}
 
 @media(max-width:760px){

@@ -1,6 +1,6 @@
 import './heat-bug.css';
 import {HEAT_SECONDS,heatStandings,type HeatState} from './surf-heat';
-import {heatNews,type HeatBoardEvent} from './heat-board';
+import {heatNews,heatRunsView,type HeatBoardEvent} from './heat-board';
 import {bugNeeds,bugRound,bugSide,headshotStyle} from './heat-bug-data';
 
 /**
@@ -32,6 +32,7 @@ export function createHeatBug(parent:HTMLElement=document.body){
   /** As the board's update (surf-heat-hud.ts): the heat, whether the bug shows, and a career session's own clock. */
   update(heat:HeatState,active:boolean,paused:boolean,waveComplete=false,view?:{clock:string;status:string}){
    if(root.hidden===active)root.hidden=!active;if(!active)return;
+   view??=heatRunsView(heat);
    const seconds=view?-1:Math.ceil(Math.max(0,HEAT_SECONDS-heat.elapsed));
    const time=view?view.clock:`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
    if(time!==previousClock){previousClock=time;text(clock,time);clock.dataset.urgent=String(!view&&seconds<=30);}

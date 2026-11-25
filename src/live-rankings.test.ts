@@ -14,11 +14,11 @@ function surf(c:Career,event:TourEvent,win:boolean){
 test('between events the live rankings are the season standings, with movement since the event before',()=>{
  const c=newCareer('tico-navalha',2026);
  assert.ok(liveRankings(c).every(r=>r.points===0&&r.rank===0&&r.move===0&&r.alive===undefined),'nothing surfed: no ranks, no movement');
- const first=startTourEvent(c,'cloudbreak',71)!;surf(c,first,true);surf(c,first,true);surf(c,first,true);
+ const first=startTourEvent(c,'cloudbreak',71,false)!;surf(c,first,true);surf(c,first,true);surf(c,first,true);
  const one=liveRankings(c),season=seasonStandings(c);
  assert.deepEqual(one.map(r=>[r.id,r.points,r.rank]),season.map(r=>[r.id,r.points,r.rank]));
  assert.ok(one.every(r=>r.move===0),'after the first event there is nothing to move against');
- const second=startTourEvent(c,'jbay',83)!;surf(c,second,false);
+ const second=startTourEvent(c,'jbay',83,false)!;surf(c,second,false);
  assert.ok(second.complete,'a quarterfinal loss settles the rest of the draw');
  const two=liveRankings(c),prior=new Map(one.map(r=>[r.id,r.rank]));
  for(const r of two)assert.equal(r.move,prior.get(r.id)!-r.rank,`${r.name}: places moved since the first event`);
@@ -26,7 +26,7 @@ test('between events the live rankings are the season standings, with movement s
 });
 
 test('during an event: eliminated surfers are counted at their place, surfers still in at the lowest place they can finish',()=>{
- const c=newCareer('tico-navalha',2026),event=startTourEvent(c,'cloudbreak',71)!;
+ const c=newCareer('tico-navalha',2026),event=startTourEvent(c,'cloudbreak',71,false)!;
  // Before anyone surfs: all eight are in, each guaranteed 8th.
  let live=provisionalPlacings(event);
  assert.equal(live.alive.length,8);assert.ok(Object.values(live.places).every(p=>p===8));
@@ -42,4 +42,21 @@ test('during an event: eliminated surfers are counted at their place, surfers st
  assert.equal(rows.filter(r=>r.alive).length,4);assert.equal(rows.filter(r=>r.alive===false).length,4);
  assert.equal(rows.find(r=>r.id===c.surferId)!.points,EVENT_POINTS[4]);
  assert.ok(rows.every((r,i)=>i===0||rows[i-1].points>=r.points),'ranked by points');
+});
+
+test('with the opening round still to surf the player can yet finish ninth; out in it, he is counted ninth and the event is settled',()=>{
+ const c=newCareer('tico-navalha',2026),event=startTourEvent(c,'cloudbreak',71)!;
+ let live=provisionalPlacings(event);
+ assert.equal(live.places[c.surferId],9);assert.ok(Object.entries(live.places).every(([id,p])=>id===c.surferId||p===8));
+ assert.equal(liveRankings(c).find(r=>r.id===c.surferId)!.points,EVENT_POINTS[9]);
+ // Through Round One, Round Two still to surf: still ninth at worst. Through both: guaranteed 8th like the rest.
+ assert.equal(surf(c,event,true),'advanced');assert.equal(provisionalPlacings(event).places[c.surferId],9);
+ assert.equal(surf(c,event,true),'advanced');live=provisionalPlacings(event);
+ assert.equal(live.alive.length,8);assert.ok(Object.values(live.places).every(p=>p===8));
+ // Out in the opening round of the next event.
+ const lost=newCareer('tico-navalha',2026),second=startTourEvent(lost,'jbay',83)!;
+ assert.equal(surf(lost,second,false),'event-complete');
+ const done=provisionalPlacings(second);assert.deepEqual(done.alive,[]);assert.equal(done.places[lost.surferId],9);
+ const rows=liveRankings(lost);assert.equal(rows.find(r=>r.id===lost.surferId)!.points,EVENT_POINTS[9]);
+ assert.deepEqual(rows.map(r=>[r.id,r.points,r.rank]),seasonStandings(lost).map(r=>[r.id,r.points,r.rank]));
 });

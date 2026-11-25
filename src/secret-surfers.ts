@@ -1,4 +1,6 @@
 import {SECRET_SURFERS,isSecretSurferId,readSecretRider,readSelectedSurfer,type RiderId,type SecretSurferId} from './surf-roster';
+import {ownedSurfers,readOverride} from './ownership';
+import {PAID_CHEATS_KEY,paidPreview} from './paid-preview';
 
 /**
  * Cheat codes and what they unlock (the user's v1 scope: "Secret surfers: unlockable" and "Cheats"; the user, Oct 16
@@ -65,17 +67,21 @@ export function createPadCheatReader(){
 }
 
 export const UNLOCKS_KEY='breakwater-unlocks';
+/** (Playing as a paid user on the dev server, a new account: its cheats are kept apart from the dev's own.) */
+const unlocksKey=()=>paidPreview()?PAID_CHEATS_KEY:UNLOCKS_KEY;
 export interface Unlocks {secretSurfers:SecretSurferId[]}
 export function readUnlocks(storage?:Pick<Storage,'getItem'>):Unlocks{
  try{
-  const raw=JSON.parse(storage?.getItem(UNLOCKS_KEY)??'{}') as Partial<Unlocks>;
+  const raw=JSON.parse(storage?.getItem(unlocksKey())??'{}') as Partial<Unlocks>;
   return {secretSurfers:[...new Set(Array.isArray(raw?.secretSurfers)?raw.secretSurfers.filter(isSecretSurferId):[])]};
  }catch{return {secretSurfers:[]};}
 }
 /** The secret surfers open to ride: those unlocked by their codes and, with `dev` (DEV_UNLOCK), the ones still being made. */
 export function unlockedSecretSurfers(storage?:Pick<Storage,'getItem'>,dev=DEV_UNLOCK):SecretSurferId[]{
- const kept=readUnlocks(storage).secretSurfers;
- return dev?[...new Set([...kept,...DEV_UNLOCKED_SURFERS])]:kept;
+ // (Earned or bought as well, ownership.ts: each has its own hard task. A dev build's open ones stay locked in its
+ // new-player and earned-only views, ?unlocks=new|earned.)
+ const view=readOverride(storage),kept=[...new Set([...readUnlocks(storage).secretSurfers,...[...ownedSurfers(storage)].filter(isSecretSurferId)])];
+ return dev&&view!=='new'&&view!=='earned'?[...new Set([...kept,...DEV_UNLOCKED_SURFERS])]:kept;
 }
 export const isUnlocked=(id:SecretSurferId,storage?:Pick<Storage,'getItem'>,dev=DEV_UNLOCK)=>unlockedSecretSurfers(storage,dev).includes(id);
 /** A cheat's unlock: true the first time. */
@@ -83,7 +89,7 @@ export function unlockCheat(cheat:CheatCode,storage?:Pick<Storage,'getItem'|'set
  if(!cheat.surfer)return false;
  const unlocks=readUnlocks(storage);if(unlocks.secretSurfers.includes(cheat.surfer))return false;
  unlocks.secretSurfers.push(cheat.surfer);
- try{storage?.setItem(UNLOCKS_KEY,JSON.stringify(unlocks));}catch{}
+ try{storage?.setItem(unlocksKey(),JSON.stringify(unlocks));}catch{}
  return true;
 }
 /** Free Surf's rider: a secret surfer picked and unlocked, else the tour's pick. */

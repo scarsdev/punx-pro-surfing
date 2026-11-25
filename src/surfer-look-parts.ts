@@ -123,7 +123,7 @@ export function createBeardLocksGeometry(head:HeadFit,color:T.Color,length=.15){
 }
 /** A trucker cap: a tall front panel, a mesh back and a flat brim, sat back on the head. Plain: no mark on it. */
 export function createCapGeometry(head:HeadFit,front:T.Color,back:T.Color){
- const k=head.scale,b=new Builder(),ROWS=8,NA=28,centre=new T.Vector3(0,head.eyes[0]+.066*k,head.eyes[1]-.084*k),tilt=new T.Euler(-.3,0,0);
+ const k=head.scale,b=new Builder(),ROWS=8,NA=28,centre=new T.Vector3(0,head.eyes[0]+.042*k,head.eyes[1]-.08*k),tilt=new T.Euler(-.12,0,0);
  const place=(p:T.Vector3)=>p.applyEuler(tilt).add(centre);
  for(let r=0;r<=ROWS;r++)for(let a=0;a<=NA;a++){
   const el=r/ROWS*Math.PI/2,az=a/NA*Math.PI*2,forward=Math.max(0,Math.cos(az));

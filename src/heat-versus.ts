@@ -8,6 +8,9 @@ import {createBarrelVariantAudio} from './barrel-audio';
 import {BREAK_NAMES} from './break-profile';
 import type {HeatState} from './surf-heat';
 import {createVersusClock,VERSUS_SECONDS,VERSUS_STANDARD_SOUNDS,VERSUS_FINAL_SOUNDS} from './heat-versus-state';
+import {WILDCARDS} from './tour-career';
+import {gromNpc,wildcardNpc} from './npc';
+import {npcPortrait} from './npc-portrait';
 import './heat-versus.css';
 
 /** Modal arcade introduction. This clock and cue never advance the surfing simulation. */
@@ -70,7 +73,13 @@ export function createHeatVersus(){
    const portraits=heat.entrants.slice(0,2).map(e=>surferProfile(e.surferId??surferForName(e.name)?.id));
    // A GROM COMP rival is a grom (surf-roster.ts GROM_FIELD): no portrait art yet, his initials and his own flag.
    const groms=heat.entrants.slice(0,2).map(e=>heat.field==='groms'&&e.id!=='player'?GROM_FIELD[portraits[heat.entrants.indexOf(e)].id]:undefined);
-   const portraitReady=Promise.all(portraits.map((s,i)=>{if(groms[i])return;const art=new Image();art.src=s.portrait;return art.decode().catch(()=>{root.dataset.artError='true';});}));
+   // An event's wildcard (tour-career.ts WILDCARDS) is an NPC (npc.ts): his own look, photographed for this screen
+   // (npc-portrait.ts); his initials stand in till the picture is ready, and stay if it cannot be taken.
+   const npcs=heat.entrants.slice(0,2).map(e=>{const w=heat.npc?.entrant===e.id?WILDCARDS.find(x=>x.name===heat.npc!.name):undefined;return w?wildcardNpc(w):undefined;})
+    // (A GROM series rival too: the same photograph, of a kid's look.)
+    .map((n,i)=>n??(groms[i]?gromNpc(groms[i]!):undefined));
+   const npcShots=npcs.map(n=>n?npcPortrait(n).catch(()=>{root.dataset.artError='true';return undefined;}):undefined);
+   const portraitReady=Promise.all(portraits.map((s,i)=>{if(npcs[i])return npcShots[i];if(groms[i])return;const art=new Image();art.src=s.portrait;return art.decode().catch(()=>{root.dataset.artError='true';});}));
    root.querySelector('h1')!.textContent=`${left.name} versus ${right.name}`;
    [left,right].forEach((surfer,index)=>{
     const panel=root.querySelectorAll('.versus-fighter')[index],words=surfer.name.split(' '),first=words.shift()!,lastName=words.join(' ')||first;
@@ -78,17 +87,25 @@ export function createHeatVersus(){
     const name=panel.querySelector('.versus-last')!;name.replaceChildren();
     [...lastName].forEach((letter,i)=>{const span=document.createElement('span');span.textContent=letter;span.style.setProperty('--letter',String(i));name.append(span);});
     const identity=portraits[index],portrait=panel.querySelector<HTMLElement>('.versus-portrait')!,art=panel.querySelector<HTMLElement>('.versus-portrait-art')!;
-    const grom=groms[index],flag=panel.querySelector<HTMLImageElement>('.versus-slot img')!;portrait.classList.toggle('is-grom',!!grom);
-    if(grom){portrait.setAttribute('aria-label',`${grom.name}, grom`);portrait.style.setProperty('--portrait-aspect','.75');art.style.backgroundImage='none';art.style.transform='';art.textContent=grom.initials;flag.src=`/flags/${grom.flag}.svg`;flag.alt=grom.country;}
+    const grom=groms[index],npc=npcs[index],flag=panel.querySelector<HTMLImageElement>('.versus-slot img')!;portrait.classList.toggle('is-grom',!!grom||!!npc);portrait.classList.remove('is-npc');
+    if(npc){
+     portrait.setAttribute('aria-label',`${npc.name}, ${grom?'grom':'wildcard'}`);portrait.style.setProperty('--portrait-aspect','.75');art.style.backgroundImage='none';art.style.transform='';art.textContent=npc.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();flag.src=`/flags/${npc.flag}.svg`;flag.alt=npc.country;
+     void npcShots[index]!.then(url=>{if(!url||disposed||ticket!==generation)return;art.textContent='';portrait.classList.remove('is-grom');portrait.classList.add('is-npc');art.style.backgroundImage=`url("${url}")`;art.style.backgroundSize='cover';art.style.backgroundPosition='50% 0%';art.style.transform=`scaleX(${index===0?-1:1})`;});
+    }else if(grom){portrait.setAttribute('aria-label',`${grom.name}, grom`);portrait.style.setProperty('--portrait-aspect','.75');art.style.backgroundImage='none';art.style.transform='';art.textContent=grom.initials;flag.src=`/flags/${grom.flag}.svg`;flag.alt=grom.country;}
     else{art.textContent='';portrait.setAttribute('aria-label',`${identity.name} arcade portrait`);portrait.style.setProperty('--portrait-aspect',String(identity.aspect));paintSurferPortrait(art,identity);
      art.style.transform=`scaleX(${identity.facesRight===(index===0)?1:-1})`;flag.src=`/flags/${identity.flag}.svg`;flag.alt=identity.country;}
    });
-   const [breakName,region]=BREAK_NAMES[heat.breakId].split(' · ');
+   // (A pool-runs heat is in the wave pool: its report's break is a stand-in, tour-career.ts POOL_HEAT_BREAK.)
+   const [breakName,region]=heat.runs?['Wave Pool','California']:BREAK_NAMES[heat.breakId].split(' · ');
    const venue=root.querySelector<HTMLElement>('.versus-location')!;
    venue.dataset.break=heat.breakId;venue.dataset.short=String(breakName.length<7);
    const title=venue.querySelector('.versus-location-name')!;title.replaceChildren();title.setAttribute('aria-label',breakName);
    [...breakName].forEach((letter,i)=>{const span=document.createElement('span');span.textContent=letter===' '?'\u00a0':letter;span.setAttribute('aria-hidden','true');span.style.setProperty('--letter',String(i));title.append(span);});
    venue.querySelector('.versus-location-country')!.textContent=region;
+   // (A pool-runs heat has no clock: its waves each in the clock's place, and its own rules line.)
+   root.querySelector('.versus-heat strong')!.textContent=heat.runs?`${heat.runs} WAVES`:'03:00';
+   root.querySelector('.versus-rules b')!.textContent=heat.runs?`${heat.runs} WAVES EACH.`:'3 MINUTES.';
+   {const rules=root.querySelector('.versus-rules b')!.nextSibling;if(rules&&rules.nodeType===3)rules.textContent=heat.runs?' BEST TWO COUNT. ONE WINNER.':' TWO WAVES. ONE WINNER.';}
 
    root.querySelector('.versus-extra')!.textContent=extra.length?`ALSO IN THIS HEAT · ${extra.map(e=>e.name).join(' + ')}`:'';
    root.dataset.running='false';root.dataset.age='0';root.dataset.heatElapsed=String(heat.elapsed);root.dataset.audioVariant=options.finals?'final':'standard';root.style.setProperty('--versus-progress','0');

@@ -153,3 +153,90 @@ body{margin:0;background:#03101f;color:var(--sm-cream,#f4eee6);font:500 13px/1.5
 }
 /* The STAB logo in the masthead, the same size as the menus' header logo. */
 .tour-brand .stab-logo{height:15px!important;display:block;margin-bottom:9px}
+
+/* ---- The broadcast look (the user, Nov 25 2026: the "same broadcast style for heat draw and any results screens"), as the
+   score reveal's (score-reveal.css) and the Live Rankings': flat white panels and navy bars, upright condensed capitals,
+   aqua rules, the player in yellow. Over the rules above, which stay as the pages' layout. ---- */
+.tour-results{--bc-font:"Barlow Semi Condensed","Avenir Next Condensed","Arial Narrow",Arial,sans-serif;--bc-navy:#081a3d;--bc-aqua:#2bb6e6;--bc-yellow:#ffe23d}
+.tour-results .tour-mast{padding:10px 18px;background:var(--bc-navy);border-bottom:3px solid var(--bc-aqua)}
+.tour-results .tour-mast nav{font:700 13px var(--bc-font);letter-spacing:.18em;gap:22px}
+.tour-results .tour-mast nav>a{color:#ffffffb8}.tour-results .tour-mast nav>a:hover,.tour-results .tour-mast [aria-current=page]{color:#fff}
+.tour-results .tour-mast [aria-current=page]{box-shadow:0 3px 0 var(--bc-yellow)}
+.tour-results .tour-mast select{font:700 13px var(--bc-font);letter-spacing:.12em}
+.tour-results .tour-notice{font:600 13px var(--bc-font);letter-spacing:.14em}
+/* The surfer and what's next: a white name panel over a navy one. */
+.tour-results .tour-hero{gap:6px;margin-top:3vh;padding-bottom:0;border-bottom:0;align-items:stretch}
+.tour-results .tour-identity{justify-content:flex-start;background:#fff;color:var(--bc-navy);border-left:16px solid var(--bc-yellow);padding:14px 22px}
+.tour-results .tour-name{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 16px;text-align:left}
+.tour-results .tour-name>span{font:700 13px var(--bc-font);letter-spacing:.16em;color:#081a3dc4}
+.tour-results .tour-name img{width:30px;height:20px;opacity:1;border-radius:0;box-shadow:0 0 0 1px #081a3d22}
+.tour-results .tour-name h1{font:800 clamp(28px,4.6vh,46px)/1 var(--bc-font);letter-spacing:.01em;margin:0}
+.tour-results .tour-name strong{font-weight:800;margin-left:.28em}
+.tour-results .tour-name p{flex-basis:100%;font:700 12px var(--bc-font);letter-spacing:.2em;color:#081a3d99}
+.tour-results .tour-overview{max-width:none;align-items:flex-start;text-align:left;gap:10px;padding:16px 22px 18px;background:#081a3df2}
+.tour-results .tour-eyebrow{margin:0;font:700 12px var(--bc-font);letter-spacing:.22em;color:#7fe9f2}
+.tour-results .draw-headline{font:800 clamp(26px,4.4vh,44px)/1 var(--bc-font);letter-spacing:.02em;margin:0}
+.tour-results .tour-outlook,.tour-results .tour-rule{margin:0;font:600 15px/1.4 var(--bc-font);letter-spacing:.04em;color:#ffffffd6;text-align:left;max-width:none}
+.tour-results .tour-rule{font-size:13px;color:#ffffff9c}
+.tour-results .tour-primary{padding:11px 22px;background:var(--bc-yellow);color:var(--bc-navy);font:800 16px var(--bc-font);letter-spacing:.14em;gap:10px;border:0;cursor:pointer}
+.tour-results .tour-primary b{font-weight:800;color:var(--bc-navy);letter-spacing:.14em;opacity:.7}
+.tour-results .tour-primary::before{content:none}
+.tour-results .tour-position{justify-content:flex-start}.tour-results .tour-position>div{align-items:flex-start;padding:0 26px 0 0}.tour-results .tour-position>div+div{padding-left:26px;border-left:2px solid #ffffff2e}
+.tour-results .tour-position>div>span,.tour-results .tour-points>span{font:700 12px var(--bc-font);letter-spacing:.2em;color:#7fe9f2}
+.tour-results .tour-position strong,.tour-results .tour-points b{font:800 40px/1 var(--bc-font);letter-spacing:0}
+/* Section bars. */
+.tour-results .tour-section-head{align-items:center;padding:8px 16px;background:var(--bc-navy);border-bottom:3px solid var(--bc-aqua)}
+.tour-results .tour-section-head h2{font:700 14px var(--bc-font);letter-spacing:.2em}
+.tour-results .tour-section-head>span{font:700 11px var(--bc-font);letter-spacing:.18em;color:#7fe9f2}
+/* The run so far. */
+.tour-results .draw-path{margin-top:3vh}
+.tour-results .draw-path-items{gap:3px;margin-top:3px}
+.tour-results .draw-path-items>div{gap:5px;padding:12px 16px;background:#fff;color:var(--bc-navy)}
+.tour-results .draw-path-items span{font:700 11px var(--bc-font);letter-spacing:.18em;color:#081a3d99}
+.tour-results .draw-path-items b{font:800 19px var(--bc-font);letter-spacing:.02em}
+.tour-results .draw-path-items small{font:600 14px var(--bc-font);letter-spacing:.04em;color:#081a3dc4}
+/* The bracket: each heat a white card under its own navy strip, two surfers and their totals. */
+.tour-results .draw-bracket{gap:14px;margin-top:3vh}
+.tour-results .draw-round-matches{gap:10px;padding-top:6px}
+.tour-results .draw-match{opacity:1;gap:2px}
+.tour-results .draw-match header{position:static;margin:0;padding:5px 10px;background:#081a3dd9;align-items:center}
+.tour-results .draw-match header b{font:700 12px var(--bc-font);letter-spacing:.16em}
+.tour-results .draw-match header span{font:700 10px var(--bc-font);letter-spacing:.16em;color:#ffffffb0}
+.tour-results .draw-match.draw-current header{background:var(--bc-aqua);color:var(--bc-navy)}.tour-results .draw-match.draw-current header span{color:var(--bc-navy)}
+.tour-results .draw-entrant{display:grid;grid-template-columns:auto minmax(0,1fr) 64px;align-items:center;gap:10px;min-height:38px;padding:0 0 0 10px;background:#fff;color:var(--bc-navy);border:0;opacity:1}
+.tour-results .draw-entrant img{width:27px;height:18px;object-fit:cover;box-shadow:0 0 0 1px #081a3d22;opacity:1}
+.tour-results .draw-entrant span{font:800 17px var(--bc-font);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:inherit}
+.tour-results .draw-entrant span small{margin-left:8px;padding:1px 5px;background:var(--bc-yellow);color:var(--bc-navy);font:800 10px var(--bc-font);letter-spacing:.12em}
+.tour-results .draw-entrant>b{align-self:stretch;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;background:var(--bc-navy);color:#fff;font:800 17px var(--bc-font);font-variant-numeric:tabular-nums}
+.tour-results .draw-entrant.draw-winner>b{background:var(--bc-yellow);color:var(--bc-navy)}
+.tour-results .draw-entrant .draw-undecided{font-weight:600;color:#081a3d8c;text-transform:uppercase}
+.tour-results .draw-entrant:has(.draw-undecided){grid-template-columns:minmax(0,1fr) 64px;background:#ffffffb0}
+.tour-results .draw-match details{background:#081a3dd9;padding:4px 10px;font:600 13px var(--bc-font);letter-spacing:.06em}
+/* The season: its record, its table, its stops. */
+.tour-results .tour-record-strip{gap:3px;padding:3vh 0 0;border-bottom:0}
+.tour-results .tour-record-strip>div{padding:12px 8px;background:var(--bc-navy);border:0}.tour-results .tour-record-strip>div+div{border-left:0}
+.tour-results .tour-record-strip span{font:700 11px var(--bc-font);letter-spacing:.18em;color:#7fe9f2}
+.tour-results .tour-record-strip b{font:800 28px var(--bc-font);letter-spacing:0}
+.tour-results .season-field{margin-top:3vh}
+.tour-results .season-table{border-collapse:separate;border-spacing:0 3px;margin-top:0}
+.tour-results .season-table thead th{height:30px;background:#081a3dd9;color:#ffffffc4;font:700 11px var(--bc-font);letter-spacing:.16em;border:0}
+.tour-results .season-table tbody th,.tour-results .season-table tbody td{height:40px;background:#fff;color:var(--bc-navy);border:0}
+.tour-results .season-table tbody th{font:800 17px var(--bc-font);letter-spacing:.02em;padding-left:0}
+.tour-results .season-table th i{align-self:stretch;width:46px;margin-right:12px;padding:11px 0;text-align:center;background:var(--bc-navy);color:#fff;font:800 17px var(--bc-font);letter-spacing:0}
+.tour-results .season-table .you th i{background:var(--bc-yellow);color:var(--bc-navy)}.tour-results .season-table .you th i::before{content:none}
+.tour-results .season-table small{font:700 10px var(--bc-font);letter-spacing:.12em;color:#081a3d8c}
+.tour-results .season-table td{font:700 15px var(--bc-font);letter-spacing:.02em;color:var(--bc-navy)}
+.tour-results .season-table td:last-child{background:var(--bc-navy);color:#fff;font:800 18px var(--bc-font)}
+.tour-results .season-table .you td:last-child{color:var(--bc-yellow)}
+.tour-results .season-table tr:not(.you){opacity:1}
+.tour-results .season-table caption{font:500 12px/1.6 var(--bc-font);letter-spacing:.04em;color:#ffffffb0}
+.tour-results .tour-stops{margin-top:3vh}
+.tour-results .tour-stops ol{display:grid;gap:3px;margin-top:3px}
+.tour-results .tour-stops li{min-height:46px;padding:0 14px;background:#fff;color:var(--bc-navy);border:0;opacity:1;font:700 15px var(--bc-font);letter-spacing:.04em}
+.tour-results .tour-stops li:not(.scored){background:#ffffffb0}
+.tour-results .tour-stops li *{color:inherit;font-family:var(--bc-font)}
+.tour-results .tour-footer{font:600 12px var(--bc-font);letter-spacing:.14em}
+/* (Dark type on the white panels: none of the page's soft shade under it.) */
+.tour-results .tour-identity,.tour-results .draw-path-items>div,.tour-results .draw-entrant,.tour-results .season-table tbody,.tour-results .tour-stops li,.tour-results .tour-primary{text-shadow:none}
+.tour-results .draw-entrant>b,.tour-results .season-table td:last-child,.tour-results .season-table th i{text-shadow:none}
+.tour-results .tour-stops li *{letter-spacing:.06em;opacity:1}

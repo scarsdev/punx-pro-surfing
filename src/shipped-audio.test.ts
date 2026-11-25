@@ -23,5 +23,13 @@ test('the shipped audio names nobody else\'s work and points at no borrowed file
  const lower=text.toLowerCase();
  for(const word of words)assert.ok(!lower.includes(word),`"${word}" is from a borrowed track`);
  const urls=[...Object.values(shipped.EXTRA_AUDIO_URLS),...Object.values(shipped.ARCADE_AUDIO_URLS),...shipped.SOUNDTRACK.map(t=>t.url),...shipped.MAIN_MENU_TRACKS.map(t=>t.url)];
- for(const url of urls)assert.ok(url==='/audio/silence.mp3'||/^\/audio\/arcade\/(action\/superman-air|menu\/credit-confirm|ui\/game-over-confirm)\.mp3$/.test(url),url);
+ for(const url of urls)assert.ok(url==='/audio/silence.mp3'||/^\/audio\/soundtrack\/[a-z0-9-]+\.mp3$/.test(url)||/^\/audio\/arcade\/(action\/superman-air|menu\/credit-confirm|ui\/game-over-confirm)\.mp3$/.test(url),url);
+});
+
+test('the sold game has its own soundtrack: every song is a file in public/audio/soundtrack',async()=>{
+ const {existsSync}=await import('node:fs');
+ const songs=[...shipped.SOUNDTRACK,...shipped.MAIN_MENU_TRACKS,...shipped.FREE_SURF_TRACKS,...shipped.KANZUKI_BEACH_TRACKS];
+ assert.equal(shipped.SOUNDTRACK.length,33,'twelve songs and the 21 Deep Ark cuts');
+ assert.deepEqual(shipped.MAIN_MENU_TRACKS.map(t=>t.url).sort(),shipped.SOUNDTRACK.map(t=>t.url).sort(),'any song can play anywhere');assert.equal(new Set(shipped.SOUNDTRACK.map(t=>t.url)).size,shipped.SOUNDTRACK.length);
+ for(const t of songs){assert.match(t.url,/^\/audio\/soundtrack\//);assert.ok(existsSync('public'+t.url),t.url);assert.ok(t.title.length>2);}
 });

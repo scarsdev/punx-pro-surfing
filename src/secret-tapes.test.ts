@@ -9,7 +9,7 @@ const rider=(over:Partial<TapeRider>={}):TapeRider=>({x:0,u:.2,grounded:true,air
 test('a secret tape at every stop of the career, the barrelling breaks in the tube, the air breaks up top, Waimea in its closeout',()=>{
  assert.equal(SECRET_TAPES.length,LADDER_TIERS.reduce((n,t)=>n+TIERS[t].venues.length,0));
  assert.equal(new Set(SECRET_TAPES.map(t=>t.id)).size,SECRET_TAPES.length);
- assert.equal(tapeAt('ripper','snapper')?.hide,'deep-tube');assert.equal(tapeAt('ct','snapper')?.hide,'super-air','a second visit hides it the other way');
+ assert.equal(tapeAt('qs','snapper')?.hide,'deep-tube');assert.equal(tapeAt('ct','snapper')?.hide,'super-air','a second visit hides it the other way');
  assert.equal(tapeAt('grom','lowers')?.hide,'super-air');assert.equal(tapeAt('ct','waimea')?.hide,'closeout-tube');
  assert.equal(tapeAt('ct','teahupoo')?.hide,'deep-tube');
 });
@@ -25,7 +25,7 @@ test('laid in the hardest place the wave has: its last barrel, its last air sect
 });
 
 test('very hard to take: the deep tube only after holding the barrel, deep; up top only in a super air',()=>{
- const deep=placeTape(tapeAt('ripper','jbay')!,{startX:0,endX:500,barrel:[300],barrels:true});
+ const deep=placeTape(tapeAt('qs','jbay')!,{startX:0,endX:500,barrel:[300],barrels:true});
  assert(tapeHit(deep,rider({x:302,u:.19,inBarrel:true,tubeTime:SECRET_TAPE.tubeSeconds+.1})));
  assert(!tapeHit(deep,rider({x:302,u:.19,inBarrel:true,tubeTime:1})),'just ducking in');
  assert(!tapeHit(deep,rider({x:302,u:.23,inBarrel:true,tubeTime:4})),'up by the lip, not deep');

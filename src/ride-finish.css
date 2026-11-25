@@ -189,3 +189,73 @@
 body.ride-finale aside,body.ride-finale header,body.ride-finale footer,body.ride-finale #aerial-hud,body.ride-finale #surf-score-hud,body.ride-finale #surf-combo-hud,body.ride-finale #barrel-hud,body.ride-finale #boost-hud{visibility:hidden}
 #finish-invite{position:fixed;z-index:60;left:50%;top:45%;transform:translate(-50%,-50%);padding:24px 32px;border:1px solid #86d9d3;background:#102e40f0;color:#fff7dc;text-align:center;border-radius:12px;box-shadow:0 16px 50px #002b4480}#finish-invite button{background:#bafee0;color:#07333a;font-weight:800;padding:14px 22px}#finish-invite button:disabled{opacity:.5;cursor:wait}
 #ride-finish-cut{position:fixed;inset:0;background:#041b25;z-index:100;pointer-events:none}
+
+/* ---- The broadcast look (the user, Nov 25 2026: the "same broadcast style for heat draw and any results screens"), as the
+   score reveal's (score-reveal.css): flat white panels and navy bars, upright condensed capitals, aqua rules, yellow for
+   the score and the player. Over the rules above, which stay as the layout. ---- */
+:is(#ride-finish,#heat-waves-hud){--bc-font:"Barlow Semi Condensed","Avenir Next Condensed","Arial Narrow",Arial,sans-serif;--bc-navy:#081a3d;--bc-aqua:#2bb6e6;--bc-yellow:#ffe23d;font-family:var(--bc-font);text-shadow:none}
+:is(#ride-finish,#heat-waves-hud) .finish-kana{display:none}
+:is(#ride-finish,#heat-waves-hud) .finish-event{align-items:center;padding:8px 14px;background:var(--bc-navy);border-bottom:3px solid var(--bc-aqua)}
+:is(#ride-finish,#heat-waves-hud) .finish-brand{font:800 15px var(--bc-font);letter-spacing:.2em}
+:is(#ride-finish,#heat-waves-hud) :is(.finish-kicker,.finish-sheet-label,.finish-sheet-status){font:700 12px var(--bc-font);letter-spacing:.18em;color:#7fe9f2}
+:is(#ride-finish,#heat-waves-hud) .finish-title-line{align-items:center;margin-top:8px}
+:is(#ride-finish,#heat-waves-hud) :is(h1,h2){font:800 clamp(26px,4.4vh,40px)/1 var(--bc-font);letter-spacing:.02em}
+:is(#ride-finish,#heat-waves-hud) :is(.finish-session,.finish-sheet-count){padding:5px 10px;background:var(--bc-navy);color:#fff;font:700 12px var(--bc-font);letter-spacing:.16em;box-shadow:none}
+#ride-finish[data-complete=true] .finish-session{background:var(--bc-yellow);color:var(--bc-navy);box-shadow:none}
+:is(#ride-finish,#heat-waves-hud) .finish-sheet-toggle{font:700 13px var(--bc-font);letter-spacing:.16em;color:#fff}
+:is(#ride-finish,#heat-waves-hud) .finish-sheet-toggle::before{content:none}
+#ride-finish .finish-report-body{margin-top:10px}
+#ride-finish .finish-wave-rider{padding:10px 14px;background:#fff;color:var(--bc-navy);border:0;border-left:14px solid var(--bc-yellow);font:800 20px var(--bc-font);letter-spacing:.02em;text-transform:uppercase}
+#ride-finish .finish-rider-name::before{content:none}
+#ride-finish .finish-wave-number{font:700 12px var(--bc-font);letter-spacing:.18em;color:#081a3d99}
+#ride-finish .finish-score-strip{grid-template-columns:auto 1fr;gap:4px;padding:4px 0 0;border:0;align-items:stretch}
+#ride-finish .finish-wave{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:150px;padding:8px 16px;background:var(--bc-yellow);color:var(--bc-navy)}
+#ride-finish .finish-wave>span{font:700 11px var(--bc-font);letter-spacing:.2em;color:var(--bc-navy)}
+#ride-finish .finish-wave strong{font:800 58px/.95 var(--bc-font);letter-spacing:0;font-variant-numeric:tabular-nums}
+#ride-finish .finish-wave small{font:700 14px var(--bc-font);color:#081a3d99}
+#ride-finish .finish-wave em,#ride-finish[data-complete=true] .finish-wave em,#ride-finish .finish-wave em:not(:empty){justify-self:center;padding:0;font:700 10px var(--bc-font);letter-spacing:.18em;color:#081a3dc4}
+#ride-finish .finish-judges{gap:4px}
+#ride-finish .finish-judges>div{justify-content:center;gap:4px;padding:8px 2px;background:#ffffff26;border:0}
+#ride-finish .finish-judges>div+div{border-left:0}
+#ride-finish .finish-judges>div.is-revealed{background:#fff;color:var(--bc-navy)}
+#ride-finish .finish-judges>div.is-dropped{background:#ffffff40;color:#ffffffb0}
+#ride-finish .finish-judge-nation{flex-direction:row;gap:6px}
+#ride-finish .finish-judge-nation img{width:21px;height:14px;opacity:1;border-radius:0}
+#ride-finish .finish-judge-nation small{font:700 10px var(--bc-font);letter-spacing:.12em;color:inherit;opacity:.7}
+#ride-finish .finish-judges strong,#ride-finish .finish-judges .is-revealed strong{font:800 26px/1 var(--bc-font);color:inherit;font-variant-numeric:tabular-nums}
+#ride-finish .finish-judges .is-dropped strong{color:inherit;text-decoration:none}
+#ride-finish .finish-judges em,#ride-finish .finish-judges .is-dropped em{font:700 9px var(--bc-font);letter-spacing:.16em;color:inherit;opacity:.7}
+#ride-finish .finish-calculation{margin-top:6px;font:600 11px var(--bc-font);letter-spacing:.16em;color:#ffffffb0}
+/* The heat board. */
+#ride-finish .finish-heat{margin-top:12px}
+#ride-finish .finish-heat-heading{align-items:center;padding:8px 14px;background:var(--bc-navy);border-bottom:3px solid var(--bc-aqua)}
+#ride-finish .finish-heat-heading b{font:700 14px var(--bc-font);letter-spacing:.2em}
+#ride-finish .finish-heat-heading>span{font:700 11px var(--bc-font);letter-spacing:.16em;color:#7fe9f2}
+#ride-finish .finish-heat table{border-collapse:separate;border-spacing:0 3px}
+#ride-finish .finish-heat thead th{padding:4px 10px 2px;font:700 10px var(--bc-font);letter-spacing:.16em;color:#ffffffc4}
+#ride-finish .finish-heat tbody tr{border:0}
+#ride-finish .finish-heat tbody :is(th,td){background:#fff;color:var(--bc-navy)}
+#ride-finish .finish-heat tbody .is-player{background:none;box-shadow:none}
+#ride-finish .finish-heat tbody th{padding:8px 0 8px 10px;border-left:10px solid var(--bc-aqua)}
+#ride-finish .finish-heat tbody .is-player th{border-left-color:var(--bc-yellow)}
+#ride-finish .finish-heat td{padding:8px 10px;font:700 18px var(--bc-font);color:var(--bc-navy);font-variant-numeric:tabular-nums}
+#ride-finish .finish-heat td:last-child{background:var(--bc-navy);color:#fff;font:800 22px var(--bc-font)}
+#ride-finish .finish-heat .is-player td:last-child{color:var(--bc-yellow)}
+#ride-finish .finish-surfer i{font:800 18px var(--bc-font)}
+#ride-finish .finish-surfer img{width:27px;height:18px;opacity:1;border-radius:0;box-shadow:0 0 0 1px #081a3d22}
+#ride-finish .finish-surfer b{font:800 19px var(--bc-font);letter-spacing:.02em}
+#ride-finish .finish-surfer small{padding:1px 5px;background:#081a3d14;font:800 10px var(--bc-font);letter-spacing:.12em;color:#081a3dc4}
+#ride-finish .finish-heat .is-player .finish-surfer small{background:var(--bc-yellow);color:var(--bc-navy)}
+#ride-finish .finish-highlight-details{border-top:0;padding-top:8px}
+#ride-finish .finish-highlight-details>summary{font:700 13px var(--bc-font);letter-spacing:.16em;color:#fff}
+#ride-finish .finish-highlight-details>summary::before{content:none}
+/* Points, and the way on. */
+#ride-finish .finish-arcade{margin-top:10px;padding:10px 14px;background:#081a3df2;border:0}
+#ride-finish .finish-arcade :is(small,span,p){font-family:var(--bc-font);letter-spacing:.16em}
+#ride-finish .finish-points-value b{font:800 34px/1 var(--bc-font);letter-spacing:0}
+#ride-finish .finish-actions{margin-top:10px}
+#ride-finish .finish-next{display:inline-flex;align-items:center;padding:12px 26px;background:var(--bc-yellow);color:var(--bc-navy);font:800 17px var(--bc-font);letter-spacing:.14em;text-transform:uppercase}
+#ride-finish .finish-next::before,#ride-finish .finish-career a::before{content:none}
+#ride-finish .finish-next:focus-visible{outline:3px solid #fff;outline-offset:3px;text-decoration:none;color:var(--bc-navy)}
+#ride-finish .finish-career{gap:6px;margin-top:8px}
+#ride-finish .finish-career a{padding:9px 16px;background:#fff;color:var(--bc-navy);font:800 14px var(--bc-font);letter-spacing:.14em;text-transform:uppercase}

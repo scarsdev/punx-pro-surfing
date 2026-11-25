@@ -37,7 +37,7 @@ export function createBeachStageResults(host:HTMLElement,position:T.Vector3){
  // Identity and labels come from the fixed roster; all stored content uses textContent.
  function el<K extends keyof HTMLElementTagNameMap>(tag:K,text:string,parent:HTMLElement,className=''){const n=document.createElement(tag);n.textContent=text;n.className=className;parent.append(n);return n;}
  const top=el('div','',panel,'stage-results-top');el('b','',top).innerHTML=`${stabLogoMarkup()}  /  PRO TOUR`;el('span',source,top,'stage-results-source');
- el('p',BREAK_NAMES[heat.breakId],panel,'stage-results-venue');
+ el('p',heat.runs?'Wave Pool · California':BREAK_NAMES[heat.breakId],panel,'stage-results-venue');
  const identity=el('div','',panel,'stage-results-identity');const flag=el('img','',identity);flag.src=`/flags/${profile.flag}.svg`;flag.alt=profile.country;
  el('h1',profile.name,identity);el('p',outcome.toUpperCase(),panel,'stage-results-outcome');
  const score=el('div','',panel,'stage-results-scores');const total=el('div','',score);el('small','HEAT TOTAL',total);el('strong',player.total.toFixed(2),total);el('span',' / 20',total);

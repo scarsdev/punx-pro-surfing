@@ -17,7 +17,7 @@ const boost=(tier:LadderTier,venue:LadderVenue,value:BoostValue,followers:number
 /** One a stop, bigger as the career climbs: the slabs and the Eddie hold the biggest. */
 export const IG_BOOSTS:readonly IgBoost[]=[
  boost('grom','wave-pool','1K',1_000),boost('grom','duranbah','2.5K',2_500),boost('grom','lowers','5K',5_000),
- boost('ripper','snapper','10K',10_000),boost('ripper','jbay','25K',25_000),boost('ripper','macaronis','50K',50_000),
+ boost('qs','snapper','10K',10_000),boost('qs','jbay','25K',25_000),boost('qs','macaronis','50K',50_000),
  boost('qs','g-land','100K',100_000),boost('qs','beran','250K',250_000),
  boost('ct','teahupoo','500K',500_000),boost('ct','waimea','1M',1_000_000),
 ];

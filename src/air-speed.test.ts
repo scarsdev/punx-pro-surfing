@@ -6,8 +6,10 @@ import {LADDER_TIERS} from './career-ladder';
 import {AIR_CLOCK,AIR_MOVE_TIME_SCALE,airHang,airLanding,airMoveTimeScale,createCarveTimeScale,setAirMoveTimeScale} from './surf-carve-time';
 
 // (The user, Oct 19 2026: "Groms should start on 75% Rippers 85% QS 92.5% and CT should be 100%".)
-test('air speed climbs with the career: grom 75, ripper 85, QS 92.5, CT 100',()=>{
- assert.deepEqual(LADDER_TIERS.map(t=>AIR_SPEED_BY_TIER[t]),[.75,.85,.925,1]);
+// (No RIPPER tier in the career since Nov 24 2026: RIPPER85 stays an air speed between the GROM's and the QS's.)
+test('air speed climbs with the career: grom 75, QS 92.5, CT 100, with RIPPER85 kept as a speed between',()=>{
+ assert.deepEqual(LADDER_TIERS.map(t=>AIR_SPEED_BY_TIER[t]),[.75,.925,1]);
+ assert.equal(AIR_SPEED_BY_TIER.ripper,.85);assert.equal(airSpeedTier(.85),'ripper');assert.ok(!(LADDER_TIERS as readonly string[]).includes('ripper'));
  assert.deepEqual(AIR_SPEED_OPTIONS.map(airSpeedNumber),['75','85','92','100','110','125','150']);
  assert.deepEqual(AIR_SPEED_OPTIONS.map(airSpeedLabel),['GROM75','RIPPER85','QS92','CT100','CHAMP110','ICON125','LEGEND150'],'what the badge reads');
  assert.equal(nearestAirSpeed(.9),.925);assert.equal(nearestAirSpeed(.8),.85);assert.equal(nearestAirSpeed(1),1);

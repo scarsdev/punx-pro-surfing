@@ -1,6 +1,6 @@
 import {HEAT_SECONDS,heatStandings,scoreNeededToLead,type HeatState} from './surf-heat';
 import {stabLogoMarkup} from './stab-logo';
-import {eventTopWaves,heatBoardName,heatNews,heatRoundLabel,type HeatBoardEvent} from './heat-board';
+import {eventTopWaves,heatBoardName,heatNews,heatRunsView,heatRoundLabel,type HeatBoardEvent} from './heat-board';
 import './surf-heat-hud.css';
 
 export function heatSurferColor(id:string){return ({player:'#ef615b','cpu-0':'#59b4ed','cpu-1':'#f4ca60','cpu-2':'#e9f1ef'} as Record<string,string>)[id]??'#b9e9e0';}
@@ -28,6 +28,7 @@ export function createSurfHeatHud(){
   * the clock's place (the waves of a showdown, a tape's goals) and its own news on the status bar. */
  return {setEvent,update(heat:HeatState,active:boolean,paused:boolean,waveComplete=false,riding=false,view?:{clock:string;status:string}){
   root.hidden=!active;if(!active)return;
+  view??=heatRunsView(heat);
   const seconds=view?-1:Math.ceil(Math.max(0,HEAT_SECONDS-heat.elapsed)),priority=heat.priority;
   // News only, as on the broadcast: the clock and the board say the rest.
   const status=heatNews(heat,seconds,paused,waveComplete,view);

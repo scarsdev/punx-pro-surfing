@@ -14,7 +14,7 @@ import {FORK_WARNING} from './wave-fork';
  * total, so they survive a scoring change; the gates' heats and duels go through whichever judge is live.
  * Design: BreakwaterOPUS/design/tiered-career/GOAL-TAPE-LADDER.md.
  */
-export const LADDER_TIERS=['grom','ripper','qs','ct'] as const;
+export const LADDER_TIERS=['grom','qs','ct'] as const;
 export type LadderTier=typeof LADDER_TIERS[number];
 export type LadderVenue=BreakId|'wave-pool';
 
@@ -23,6 +23,8 @@ export interface TapeGoal {
  /** The button, said the way the player presses it ('✕ at the lip'), when the goal is a move. */button?:string;
  /** One of the tier's key goals (the user's spec): all of them are needed to open the gate. */key?:boolean;
  /** The tape's hidden goal: shown as ◎ until it is found. */hidden?:boolean;
+ /** A hidden goal's clue: cryptic on purpose (the user, Nov 25 2026: an Indy would be "like the sun in the sky"), never the
+  * move's name. Shown once the tape's own goals are made (hiddenClue). */riddle?:string;
  target:number;unit?:string;
  /** wave: the best single wave's value counts. collect: distinct values over the waves (both sides of the peak). */
  mode:'wave'|'collect';
@@ -47,6 +49,7 @@ export interface TierInfo {
  /** Swell (free-surf-height.ts) for venues that differ from the tier's: the big-wave days. */venueHeights?:Partial<Record<LadderVenue,number>>;
  /** A board lent for a venue whatever the player has earned (the QS's big-wave days on a gun). */loans?:Partial<Record<LadderVenue,BoardId>>;
  reward:BoardId;
+ /** A second board the tier's win hands over (the QS's step-up, the RIPPER tier's before that tier went). */extra?:BoardId;
  /** Air assists the tier forces on (surf-air-controls.ts): the forgiving window of the early tiers. */
  assists:{autoCatch:boolean;carry:boolean};
 }
@@ -74,7 +77,7 @@ export function localWaves(v:LadderVenue):JudgedWave[]{
 export const bestTwo=(scores:readonly number[])=>Math.round([...scores].sort((a,b)=>b-a).slice(0,2).reduce((t,x)=>t+x,0)*100)/100;
 /** The local's heat total to beat at their break. */
 export function localMark(v:LadderVenue){return bestTwo(localWaves(v).map(w=>w.score));}
-/** The best local and their total: the RIPPER FINAL's mark (theirs in only TIERS.ripper.gate.waves waves of yours). */
+/** The best local and their total: the RIPPER FINAL's mark (the shelved RIPPER FINAL beat it in three waves). */
 export function localsBest(){
  let best={venue:'' as LadderVenue|'',name:'',mark:0};
  for(const [v,l] of Object.entries(LOCALS) as [LadderVenue,NonNullable<typeof LOCALS[LadderVenue]>][])if(localMark(v)>best.mark)best={venue:v,name:l.name,mark:localMark(v)};
@@ -98,7 +101,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'pool-rail',label:'Rail to rail: bottom turn into a top turn, three times in one wave',target:3,mode:'wave',read:railTransfers},
   {id:'pool-reentry',label:'Re-entry in the PERFECT window',button:'□ at the lip',target:1,mode:'wave',read:r=>has(r,'re-entry').some(m=>m.timing==='perfect'||m.execution==='perfect')?1:0},
   {id:'pool-cutback',label:'Cutback to the curl and keep the wave',button:'○ on the face',target:1,mode:'wave',read:r=>r.moves.some((m,i)=>(m.maneuver==='cutback'||m.maneuver==='roundhouse')&&(i<r.moves.length-1||r.end!=='wipeout'))?1:0},
-  {id:'pool-centre',label:'Hit a hold gauge dead centre',hidden:true,target:1,mode:'wave',read:r=>r.deadCentres},
+  {id:'pool-centre',label:'Hit a hold gauge dead centre',hidden:true,riddle:"The needle has a home. Let go when it is asleep in the middle",target:1,mode:'wave',read:r=>r.deadCentres},
  ],
  // The wedge: an A-frame over sand with an air section and a quick pocket tube.
  duranbah:[
@@ -107,7 +110,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'dbah-combo',label:'3-section combo: a move in three sections in a row, no fall',key:true,target:3,unit:'sections',mode:'wave',read:r=>r.sectionChain},
   {id:'dbah-sides',label:'Go left and go right off the peak',button:'steer to a shoulder as you paddle',target:2,unit:'ways',mode:'collect',read:r=>r.distance>=30&&r.end!=='wipeout'?r.side:''},
   {id:'dbah-indy',label:'Grab an Indy',button:'○ in the air',target:1,mode:'wave',read:r=>airs(r).some(m=>m.grabs.includes('indy'))?1:0},
-  {id:'dbah-height',label:'Boost a 1.5 m air',hidden:true,target:1.5,unit:'m',mode:'wave',read:r=>Math.max(0,...airs(r).map(m=>m.airHeight))},
+  {id:'dbah-height',label:'Boost a 1.5 m air',hidden:true,riddle:"Leave the water by more than a grom stands tall",target:1.5,unit:'m',mode:'wave',read:r=>Math.max(0,...airs(r).map(m=>m.airHeight))},
  ],
  // Performance walls: turns and airs, no tube, a quick cover-up on one wave in eight.
  lowers:[
@@ -116,7 +119,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'lowers-variety',label:'Cutback, re-entry and an air in one wave',target:1,mode:'wave',read:r=>has(r,'cutback','roundhouse').length&&has(r,'re-entry').length&&airs(r).length?1:0},
   {id:'lowers-grab',label:'Hold a grab for half a second',button:'○ held in the air',target:.5,unit:'s',mode:'wave',read:r=>Math.max(0,...airs(r).filter(m=>m.grabs.length).map(m=>m.held))},
   {id:'lowers-perfects',label:'Three PERFECT gauges in one wave',target:3,mode:'wave',read:r=>r.perfects},
-  {id:'lowers-coverup',label:'Find the Lowers cover-up and come out of it',hidden:true,target:1,mode:'wave',read:r=>r.tubes.length},
+  {id:'lowers-coverup',label:'Find the Lowers cover-up and come out of it',hidden:true,riddle:"One wave in eight wears a hat here. Get under it",target:1,mode:'wave',read:r=>r.tubes.length},
  ],
  // The rock and the Superbank: a fast, wide opening tube behind the rock, then the sand point's turns and sections.
  snapper:[
@@ -126,7 +129,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'snapper-backdoor',label:'Backdoor a section: drive in under its lip from behind the peak',target:1,mode:'wave',read:r=>r.tubes.some(t=>t.backdoor)?1:0},
   // (A rider left alone rides the point out: the goal is surfing it all the way.)
   {id:'snapper-point',label:'Rock to the end of the point, with five moves on the way',target:1,mode:'wave',read:r=>r.end==='made'&&r.moves.length>=5?1:0},
-  {id:'snapper-drive',label:'Tube drive: pump inside a 3-second tube',hidden:true,target:1,mode:'wave',read:r=>r.tubes.some(t=>t.time>=3&&t.pumps>=1)?1:0},
+  {id:'snapper-drive',label:'Tube drive: pump inside a 3-second tube',hidden:true,riddle:"Three heartbeats in the dark, and still rowing",target:1,mode:'wave',read:r=>r.tubes.some(t=>t.time>=3&&t.pumps>=1)?1:0},
  ],
  // Long walls that change their mind: wedges, mushy patches and racing walls, then the Impossibles.
  jbay:[
@@ -136,7 +139,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'jbay-impossibles',label:'The Impossibles: two moves in it, and make it out',target:1,mode:'wave',read:r=>zone(r,'stretch','Impossibles').some(z=>z.made&&z.moves.length>=2)?1:0},
   {id:'jbay-race',label:'Racing wall: hit it and still make it',target:1,mode:'wave',read:r=>zone(r,'race').some(z=>z.made&&z.moves.length>=1)?1:0},
   {id:'jbay-mush',label:'Mushy section: cut back to the power',button:'○ on the face',target:1,mode:'wave',read:r=>zone(r,'mush').some(z=>z.moves.some(m=>['cutback','roundhouse','power-carve'].includes(m)))?1:0},
-  {id:'jbay-impossible-reverse',label:'Air reverse in the Impossibles',hidden:true,target:1,mode:'wave',read:r=>zone(r,'stretch','Impossibles').some(z=>z.moves.includes('air-reverse'))?1:0},
+  {id:'jbay-impossible-reverse',label:'Air reverse in the Impossibles',hidden:true,riddle:"Where they say it cannot be done, leave facing east and land facing west",target:1,mode:'wave',read:r=>zone(r,'stretch','Impossibles').some(z=>z.moves.includes('air-reverse'))?1:0},
  ],
  // The reef intro: a ledgy peak into the opening tube, a third of the waves perfect.
  macaronis:[
@@ -145,7 +148,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'macas-tubes',label:'Two tubes in one wave',target:2,unit:'tubes',mode:'wave',read:r=>r.tubes.length},
   {id:'macas-stance',label:'Tube stance: tuck or pigdog in the tube and come out',button:'R3 (N) in the tube',target:1,mode:'wave',read:r=>r.tubes.some(t=>!!t.stance)?1:0},
   {id:'macas-inside-air',label:'Air on the inside shoulder',button:'✕ released at the lip',target:1,mode:'wave',read:r=>zone(r,'stretch','Inside shoulder').some(z=>z.moves.some(m=>m.includes('air')))?1:0},
-  {id:'macas-three',label:'Three tubes in one wave',hidden:true,target:3,unit:'tubes',mode:'wave',read:r=>r.tubes.length},
+  {id:'macas-three',label:'Three tubes in one wave',hidden:true,riddle:"One wave, three doors. Walk through them all",target:3,unit:'tubes',mode:'wave',read:r=>r.tubes.length},
  ],
  // QS (the Qualifying Series): heats at Sunset, G-Land, Nias and HT's (their goals come from heat waves and heat
  // results), and a big-wave day on a lent gun at the Beran slab.
@@ -155,7 +158,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'sunset-west',label:'West peak: come out of the takeoff barrel',target:1,mode:'wave',read:r=>zone(r,'stretch','West peak').some(z=>z.tubed&&z.made)?1:0},
   {id:'sunset-wall',label:'Outside wall: two big turns on the slow, wonky wall',target:2,unit:'turns',mode:'wave',read:r=>Math.max(0,...zone(r,'stretch','Outside wall').map(z=>z.moves.filter(m=>!m.includes('air')&&m!=='barrel').length))},
   {id:'sunset-bowl',label:'Inside bowl: a mega-wide barrel, ridden out',target:1,mode:'wave',read:r=>zone(r,'stretch','Inside bowl').some(z=>z.tubed&&z.made)?1:0},
-  {id:'sunset-margin',label:'Win a heat by five points or more',hidden:true,target:5,unit:'points',mode:'wave',readHeat:h=>h.won?h.margin:0},
+  {id:'sunset-margin',label:'Win a heat by five points or more',hidden:true,riddle:"Do not just win. Leave a full hand of daylight",target:5,unit:'points',mode:'wave',readHeat:h=>h.won?h.margin:0},
  ],
  'g-land':[
   {id:'gland-first',label:'Career first: a deep barrel or an air reverse in a heat',key:true,target:1,mode:'wave',read:r=>r.inHeat&&(r.tubes.some(t=>t.depth>=.65)||has(r,'air-reverse').length)?1:0},
@@ -163,7 +166,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'gland-trees',label:'Money Trees: in the tube and out',target:1,mode:'wave',read:r=>zone(r,'stretch','Money Trees').some(z=>z.tubed&&z.made)?1:0},
   {id:'gland-pad',label:'Launching Pad: an air off it',button:'✕ released at the lip',target:1,mode:'wave',read:r=>zone(r,'stretch','Launching Pad').some(z=>z.moves.some(m=>m.includes('air')))?1:0},
   {id:'gland-speedies',label:'Speedies: barrelled and out the end',target:1,mode:'wave',read:r=>zone(r,'stretch','Speedies').some(z=>z.tubed&&z.made)?1:0},
-  {id:'gland-all',label:'Kongs to Speedies: all four on one wave',hidden:true,target:1,mode:'wave',read:r=>zone(r,'stretch','Kongs').some(z=>z.moves.length>0)&&zone(r,'stretch','Money Trees').some(z=>z.tubed)&&zone(r,'stretch','Launching Pad').some(z=>z.moves.some(m=>m.includes('air')))&&zone(r,'stretch','Speedies').some(z=>z.tubed&&z.made)?1:0},
+  {id:'gland-all',label:'Kongs to Speedies: all four on one wave',hidden:true,riddle:"The ape, the money, the pad and the speed: call on all four without getting off",target:1,mode:'wave',read:r=>zone(r,'stretch','Kongs').some(z=>z.moves.length>0)&&zone(r,'stretch','Money Trees').some(z=>z.tubed)&&zone(r,'stretch','Launching Pad').some(z=>z.moves.some(m=>m.includes('air')))&&zone(r,'stretch','Speedies').some(z=>z.tubed&&z.made)?1:0},
  ],
  nias:[
   {id:'nias-holddown',label:'Hold-down: wipe out heavy, breathe through it, then score a 4 on your next wave',button:'✕ in time with the pulse',key:true,target:1,mode:'wave',read:r=>r.afterHoldDown&&r.score>=4?1:0},
@@ -171,7 +174,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'nias-barrel',label:'The Nias barrel: stay deep and come out',target:1,mode:'wave',read:r=>zone(r,'stretch','The Nias barrel').some(z=>z.tubed&&z.made)&&r.tubes.some(t=>t.depth>=.65)?1:0},
   {id:'nias-heat',label:'Win a heat at Nias',target:1,mode:'wave',readHeat:h=>h.won?1:0},
   {id:'nias-almond',label:'Almond wall: three moves on it',target:3,unit:'moves',mode:'wave',read:r=>Math.max(0,...zone(r,'stretch','Almond wall').map(z=>z.moves.length))},
-  {id:'nias-both',label:'The wedge and the Nias barrel on one wave',hidden:true,target:1,mode:'wave',read:r=>zone(r,'stretch','Double-up wedge').some(z=>z.tubed)&&zone(r,'stretch','The Nias barrel').some(z=>z.tubed&&z.made)?1:0},
+  {id:'nias-both',label:'The wedge and the Nias barrel on one wave',hidden:true,riddle:"The wedge is the key, the barrel is the lock. One wave opens both",target:1,mode:'wave',read:r=>zone(r,'stretch','Double-up wedge').some(z=>z.tubed)&&zone(r,'stretch','The Nias barrel').some(z=>z.tubed&&z.made)?1:0},
  ],
  hts:[
   {id:'hts-heat',label:'Win a heat at HT’s',target:1,mode:'wave',readHeat:h=>h.won?1:0},
@@ -179,7 +182,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'hts-race',label:'Racing wall: hit it and still make it',target:1,mode:'wave',read:r=>zone(r,'race').some(z=>z.made&&z.moves.length>=1)?1:0},
   {id:'hts-fat',label:'Fat section: cut back to the power',button:'○ on the face',target:1,mode:'wave',read:r=>zone(r,'fat').some(z=>z.moves.some(m=>['cutback','roundhouse','power-carve'].includes(m)))?1:0},
   {id:'hts-very-good',label:'A 6.5 in a heat',target:6.5,unit:'/ 10',mode:'wave',read:r=>r.inHeat?r.score:0},
-  {id:'hts-excellent',label:'An excellent wave: an 8 in a heat',hidden:true,target:8,unit:'/ 10',mode:'wave',read:r=>r.inHeat?r.score:0},
+  {id:'hts-excellent',label:'An excellent wave: an 8 in a heat',hidden:true,riddle:"The judges have a word for eight. Make them say it with a jersey on",target:8,unit:'/ 10',mode:'wave',read:r=>r.inHeat?r.score:0},
  ],
  // Waimea is the CT's (user, Oct 2026: "waimea is for CT only"): its tape waits for the CT tier, on the gun the QS won.
  waimea:[
@@ -188,7 +191,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'waimea-shorey',label:'The shorebreak: out before it closes',target:1,mode:'wave',read:r=>r.end==='shorey'?1:0},
   {id:'waimea-holddown',label:'Hold-down: wipe out heavy and breathe through it',button:'✕ in time with the pulse',target:1,mode:'wave',read:r=>r.wipeout&&r.wipeout.severity>.55&&r.wipeout.breath>=.6?1:0},
   {id:'waimea-eddie',label:'The Eddie: a 6 at the Bay on a day it goes',target:6,unit:'/ 10',mode:'wave',read:r=>r.eddie&&r.end!=='wipeout'?r.score:0},
-  {id:'waimea-both',label:'The mega barrel and the shorebreak on one wave',hidden:true,target:1,mode:'wave',read:r=>r.end==='shorey'&&zone(r,'stretch','Mega barrel').some(z=>z.tubed)?1:0},
+  {id:'waimea-both',label:'The mega barrel and the shorebreak on one wave',hidden:true,riddle:"Down the giant's throat, then let the sand swallow you too",target:1,mode:'wave',read:r=>r.end==='shorey'&&zone(r,'stretch','Mega barrel').some(z=>z.tubed)?1:0},
  ],
  // The QS's big-wave day: the Beran slab on a gun lent for the day.
  beran:[
@@ -197,7 +200,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'beran-trench',label:'The trench: tube through it with the next wave stacking on',target:1,mode:'wave',read:r=>zone(r,'stretch','The trench').some(z=>z.tubed&&z.made)?1:0},
   {id:'beran-closeout',label:'Ride out a closeout clean',target:1,mode:'wave',read:r=>r.end==='closeout'?1:0},
   {id:'beran-reef',label:'Down the reef: two moves on the shallow coral',target:2,unit:'moves',mode:'wave',read:r=>Math.max(0,...zone(r,'stretch','Down the reef').map(z=>z.moves.length))},
-  {id:'beran-run',label:'The pass, Kirra and the trench on one wave',hidden:true,target:1,mode:'wave',read:r=>['The pass','Running like Kirra','The trench'].every(l=>zone(r,'stretch',l).some(z=>z.tubed&&z.made))?1:0},
+  {id:'beran-run',label:'The pass, Kirra and the trench on one wave',hidden:true,riddle:"Three rooms in a row. Do not step outside between them",target:1,mode:'wave',read:r=>['The pass','Running like Kirra','The trench'].every(l=>zone(r,'stretch',l).some(z=>z.tubed&&z.made))?1:0},
  ],
 };
 
@@ -210,7 +213,7 @@ function ctTape(v:LadderVenue,stop:string,record:Omit<TapeGoal,'mode'>&{mode?:Ta
   {mode:'wave',...record},
   {id:`ct-${v}-eight`,label:`An excellent wave: an 8 in a heat at ${stop}`,target:8,unit:'/ 10',mode:'wave',read:r=>r.inHeat?r.score:0},
   big,
-  {id:`ct-${v}-ten`,label:`A perfect 10 at ${stop}`,hidden:true,target:10,unit:'/ 10',mode:'wave',read:r=>r.inHeat?r.score:0},
+  {id:`ct-${v}-ten`,label:`A perfect 10 at ${stop}`,hidden:true,riddle:"The judges only have ten fingers. Use them all",target:10,unit:'/ 10',mode:'wave',read:r=>r.inHeat?r.score:0},
  ];
 }
 const unbroken=(r:RideSummary,moves=8)=>r.end!=='wipeout'&&r.moves.length>=moves&&r.moveChain===r.moves.length;
@@ -228,20 +231,27 @@ export const TIER_TAPES:Partial<Record<LadderTier,Partial<Record<LadderVenue,rea
  },
 };
 
+/** The CT's other stops (every location is on the CT): the same tape, their record a wave of eight moves never broken. */
+const CT_STOP_NAMES:Partial<Record<LadderVenue,string>>={duranbah:'Duranbah',angourie:'Angourie',lowers:'Lowers','skeleton-bay':'Skeleton Bay',macaronis:'Macaronis',hts:'HT’s',nias:'Nias','desert-point':'Desert Point',sunset:'Sunset',beran:'Beran',temae:'Temae'};
+for(const [v,stop] of Object.entries(CT_STOP_NAMES) as [LadderVenue,string][])(TIER_TAPES.ct as Partial<Record<LadderVenue,readonly TapeGoal[]>>)[v]=ctTape(v,stop,{id:`ct-${v}-combo`,label:`${stop} in one combo: eight moves on one wave, never broken`,target:1,read:r=>unbroken(r)?1:0});
 /** The Eddie's holding period (the CT's Waimea): it goes on about one day in six, the same day for everyone (UTC). */
 export function eddieDay(now=Date.now()){const day=Math.floor(now/86400000);return ((Math.imul(day,2654435761)>>>0)%6)===0;}
 
+/** The QS's eight events, in order, and the CT's: every location but Waimea, its big-wave day (user, Nov 24 2026). */
+const QS_EVENTS:readonly LadderVenue[]=['snapper','jbay','macaronis','sunset','g-land','nias','hts','beran'];
+const CT_EVENTS:readonly LadderVenue[]=['snapper','duranbah','angourie','lowers','jbay','skeleton-bay','macaronis','hts','nias','desert-point','g-land','sunset','beran','temae','cloudbreak','teahupoo','pipeline'];
 export const TIERS:Record<LadderTier,TierInfo>={
  grom:{name:'GROM',title:'Local grom',teaches:'Pump for speed · rail to rail · read the sections',venues:['wave-pool','duranbah','lowers'],height:2,goalsToGate:10,
-  gate:{label:'GROM COMP',venue:'duranbah',detail:'Win a heat at Duranbah',kind:'contest'},reward:'fish',assists:{autoCatch:true,carry:true}},
- ripper:{name:'RIPPER',title:'Regional ripper',teaches:'Pick your line · stall for the tube · risk or reward',venues:['snapper','jbay','macaronis'],height:3,goalsToGate:10,
-  gate:{label:'RIPPER FINAL',venue:'snapper',detail:'Three waves at Snapper to beat the best local',kind:'showdown',waves:3},reward:'stepup',assists:{autoCatch:true,carry:true}},
- qs:{name:'QS',title:'Qualifying Series',teaches:'Wave selection under priority · big-wave commitment',venues:['sunset','g-land','nias','hts','beran'],height:4,goalsToGate:0,
-  gate:{label:'QS SERIES',venue:'sunset',detail:'Finish the series ranked first',kind:'series',events:['sunset','g-land','nias','hts']},reward:'gun',assists:{autoCatch:false,carry:false},
-  venueHeights:{beran:5},loans:{beran:'gun'}},
- ct:{name:'CT',title:'Championship Tour',teaches:'Nothing new: mastery, records and the world title',venues:['snapper','jbay','g-land','teahupoo','cloudbreak','pipeline','waimea'],height:4,goalsToGate:0,
-  gate:{label:'WORLD TITLE',venue:'pipeline',detail:'Finish the season ranked first',kind:'series',events:['snapper','jbay','g-land','teahupoo','cloudbreak','pipeline']},reward:'longboard',assists:{autoCatch:false,carry:false},
-  venueHeights:{teahupoo:5,pipeline:5,waimea:6}},
+  // (The wave pool is the series' last event, the user, Nov 25 2026: a proper event, surfed as pool runs, surf-heat.ts POOL_RUNS.)
+  gate:{label:'GROM SERIES',venue:'duranbah',detail:'Finish the series ranked first',kind:'series',events:['duranbah','lowers','wave-pool']},reward:'fish',assists:{autoCatch:true,carry:true}},
+ // (No RIPPER tier since Nov 24 2026, the user: "remove ripper · give QS 8 events · give pro all locations except …
+ // WAIMEA kept as big wave event". Its three stops open the QS.)
+ qs:{name:'QS',title:'Qualifying Series',teaches:'Pick your line · wave selection under priority · big-wave commitment',venues:[...QS_EVENTS],height:4,goalsToGate:0,
+  gate:{label:'QS SERIES',venue:'snapper',detail:'Finish the series ranked first',kind:'series',events:QS_EVENTS},reward:'gun',extra:'stepup',assists:{autoCatch:false,carry:false},
+  venueHeights:{snapper:3,jbay:3,macaronis:3,beran:5},loans:{beran:'gun'}},
+ ct:{name:'CT',title:'Championship Tour',teaches:'Nothing new: mastery, records and the world title',venues:[...CT_EVENTS,'waimea'],height:4,goalsToGate:0,
+  gate:{label:'WORLD TITLE',venue:'pipeline',detail:'Finish the season ranked first',kind:'series',events:CT_EVENTS},reward:'longboard',assists:{autoCatch:false,carry:false},
+  venueHeights:{duranbah:3,lowers:3,teahupoo:5,beran:5,pipeline:5,waimea:6}},
 };
 
 export interface GoalState {value:number;tokens?:string[];done:boolean}
@@ -268,6 +278,12 @@ export function tapeFor(v:LadderVenue,tier:LadderTier|undefined=venueTier(v)):re
  if(!tape){const hidden=goals.findIndex(g=>g.hidden),letters=lettersGoal(v,tier);tape=hidden<0?[...goals,letters]:[...goals.slice(0,hidden),letters,...goals.slice(hidden)];tapes.set(key,tape);}
  return tape;
 }
+/** The hidden goal's clue, once it has been earned: every other goal of the tape's own made (C-O-M-B-O, on every tape
+ * and the hardest, isn't asked for). Undefined before that, with no hidden goal left to find, or with no riddle written. */
+export function hiddenClue(tape:readonly TapeGoal[],goals:Readonly<Record<string,GoalState|undefined>>):string|undefined{
+ const secret=tape.find(g=>g.hidden&&!goals[g.id]?.done);
+ return secret?.riddle&&tape.every(g=>g.hidden||g.id.startsWith('letters-')||goals[g.id]?.done)?secret.riddle:undefined;
+}
 export const tierGoals=(t:LadderTier)=>TIERS[t].venues.flatMap(v=>tapeFor(v,t));
 export function tierProgress(l:Ladder,t:LadderTier){
  const goals=tierGoals(t),done=goals.filter(g=>l.goals[g.id]?.done),keys=goals.filter(g=>g.key);
@@ -276,6 +292,16 @@ export function tierProgress(l:Ladder,t:LadderTier){
  // required.)
  const series=TIERS[t].gate.kind==='series';
  return {done:done.length,total:goals.length,keysDone,keys:keys.length,gateOpen:tierOpen(l,t)&&!l.won.includes(t)&&(series||done.length>=TIERS[t].goalsToGate&&keysDone===keys.length),won:l.won.includes(t)};
+}
+/** The warm-up before a stop's event (user, Nov 24 2026: every tour stop is a contest event, and its Goal Tape session
+ * comes first: "Goal tape is non-skippable its essential"). The event opens once WARM_UP_GOALS goals are made on the
+ * stop's tape in a session there: the tape the session carries (the venue's own tier's), counting only goals a
+ * session's wave can make (not a heat's or an event's, nor the hidden one). A short tape asks for half of what it has. */
+export const WARM_UP_GOALS=3;
+export function warmUp(l:Ladder,venue:LadderVenue){
+ const open=tapeFor(venue).filter(g=>!!g.read&&!g.hidden&&!/\b(heat|final)\b/i.test(g.label));
+ const need=Math.min(WARM_UP_GOALS,Math.max(1,Math.floor(open.length/2))),done=open.filter(g=>l.goals[g.id]?.done).length;
+ return {need:open.length?need:0,done,ready:!open.length||done>=need};
 }
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 /** A finished wave at a venue: every goal on its tape it moved on, and the ones it completed. Waves at a venue whose
@@ -306,6 +332,8 @@ export function winTierGate(l:Ladder,t:LadderTier):{ladder:Ladder;reward?:BoardI
 export function readLadder(storage:Pick<Storage,'getItem'>|undefined,id:SurferId):Ladder{
  try{
   const raw=JSON.parse(storage?.getItem(LADDER_KEY(id))??'null') as Ladder|null;
+  // (A save from before the RIPPER tier went: its win is dropped, the tiers either side kept.)
+  if(raw&&Array.isArray(raw.won))raw.won=raw.won.filter(t=>(t as string)!=='ripper');
   if(!raw||raw.version!==1||raw.surferId!==id||!Array.isArray(raw.won)||!raw.won.every(t=>LADDER_TIERS.includes(t))||!Array.isArray(raw.rides)||!raw.rides.every(x=>typeof x==='string')||!raw.goals||typeof raw.goals!=='object')return newLadder(id);
   const goals:Record<string,GoalState>={};
   for(const [k,g] of Object.entries(raw.goals)){if(!g||!finite(g.value)||g.value<0||typeof g.done!=='boolean'||g.tokens!==undefined&&!(Array.isArray(g.tokens)&&g.tokens.every(x=>typeof x==='string')))return newLadder(id);goals[k]={value:g.value,done:g.done,...(g.tokens?{tokens:[...g.tokens]}:{})};}

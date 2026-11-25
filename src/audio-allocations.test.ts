@@ -107,3 +107,27 @@ test('a locked surfer slot has its own sound, falling back to the shared one lik
  assert.ok(e);assert.equal(e!.category,'Menus & buttons');assert.match(e!.note??'',/still locked/);assert.equal(e!.defaultClip,undefined);
  assert.ok(!AUDIO_EVENTS.some(e=>e.id.startsWith('ui:locked-')));
 });
+test('one song through every menu: with the All menus playlist, or when no menu screen has its own',async()=>{
+ const {menusShareMusic,MENUS_MUSIC_EVENT}=await import('./audio-allocations');
+ const e=AUDIO_EVENTS.find(e=>e.id===MENUS_MUSIC_EVENT);assert.ok(e?.playlist);assert.match(e!.note??'',/carries on from screen to screen/);
+ const has=(...ids:string[])=>(id:string)=>ids.includes(id);
+ assert.equal(menusShareMusic(has()),true,'nothing assigned: the sold game');
+ assert.equal(menusShareMusic(has('screen:main-menu','screen:free-surf')),false,'a playlist per screen');
+ assert.equal(menusShareMusic(has('screen:menus','screen:main-menu','screen:free-surf')),true,'the All menus playlist wins');
+ assert.equal(menusShareMusic(has('screen:gameplay')),true,'only the surf has music of its own');
+});
+test('each main-menu and map option has its own highlight click and its own press sound',async()=>{
+ const {MENU_HIGHLIGHTS,menuHighlightEvent}=await import('./audio-allocations');
+ assert.deepEqual(Object.keys(MENU_HIGHLIGHTS),['go-tour','go-wotd','go-free','go-settings','surf-here','run-here','nominator-here']);
+ for(const id of Object.keys(MENU_HIGHLIGHTS)){
+  const h=AUDIO_EVENTS.find(e=>e.id===menuHighlightEvent(id));assert.ok(h,id);assert.match(h!.name,/^Highlight · /);assert.equal(h!.defaultClip,undefined);
+  assert.ok(AUDIO_EVENTS.some(e=>e.id==='ui:'+id),'press: '+id);
+ }
+});
+test('confirming a board or a wave height calls its name: a slot for each, apart from the landing call',async()=>{
+ const {boardConfirmEvent,boardSelectEvent,freeSurfHeightConfirmEvent,freeSurfHeightEvent}=await import('./audio-allocations');
+ const {BOARD_IDS}=await import('./surf-quiver'),{FREE_SURF_HEIGHTS}=await import('./free-surf-height');
+ for(const id of BOARD_IDS){const e=AUDIO_EVENTS.find(e=>e.id===boardConfirmEvent(id));assert.ok(e,id);assert.match(e!.name,/^Board confirmed · /);assert.notEqual(e!.id,boardSelectEvent(id));}
+ for(const h of FREE_SURF_HEIGHTS){const e=AUDIO_EVENTS.find(e=>e.id===freeSurfHeightConfirmEvent(h));assert.ok(e,String(h));assert.match(e!.name,/^Wave height confirmed · /);assert.notEqual(e!.id,freeSurfHeightEvent(h));}
+ assert.ok(AUDIO_EVENTS.some(e=>e.id==='ui:wave-height-confirm'),'the shared confirm sound stays');
+});

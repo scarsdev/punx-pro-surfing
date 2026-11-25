@@ -10,13 +10,19 @@ import type {PaddleEntry} from './surf-takeoff';
 
 export const HEAT_SECONDS=180;
 export const HEAT_WAVE_LIMIT=10;
+/** The wave pool's heat (the user, Nov 25 2026: "pool runs, best two"): no clock and no priority, as a pool contest is run.
+ * Each surfer takes POOL_RUNS waves in turn and the best two count; the rival's wave is scored as the player's ends. */
+export const POOL_RUNS=4;
 export type OpponentCount=1|2|3;
 export interface HeatHighlight {name:string;points:number}
 export interface HeatWave extends JudgedWave {id:string;number:number}
 interface Entrant {id:string;surferId:SurferId;name:string;computer:boolean;waves:HeatWave[]}
 export interface HeatState {version:2;priority?:HeatPriority;breakId:BreakId;seed:number;opponents:OpponentCount;elapsed:number;finished:boolean;entrants:Entrant[];bestMove:HeatHighlight|null;bestCombo:HeatHighlight|null;/** Challenger learner heats use a separate scoring calibration. */difficulty?:ContestDifficulty;
  /** The GROM COMP's field (surf-roster.ts GROM_FIELD): every surfer but the player is a grom. */field?:'groms';
- /** Interferences (drop-ins without priority) by entrant (heatInterferenceTotal). */interference?:Record<string,number>}
+ /** Interferences (drop-ins without priority) by entrant (heatInterferenceTotal). */interference?:Record<string,number>;
+ /** A pool-runs heat (POOL_RUNS): the waves each surfer gets. It ends on the player's last, with `elapsed` set to the
+  * clock's end so a finished heat reads the same everywhere. */runs?:number;
+ /** An entrant who is an event's wildcard (tour-career.ts WILDCARDS): the NPC's name, worn over a roster surfer's slot. */npc?:{entrant:string;name:string}}
 export interface HeatStanding extends Entrant {best:HeatWave[];total:number;rank:number}
 export interface HeatSnapshot {judges:JudgeCountry[];remaining:number;complete:boolean;standings:HeatStanding[];bestMove:HeatHighlight|null;bestCombo:HeatHighlight|null}
 export function newSurfHeat(breakId:BreakId,opponents:OpponentCount=1,seed=1,playerSurferId:SurferId='cletus-rawlins',difficulty:ContestDifficulty='tour'):HeatState{
@@ -63,6 +69,7 @@ export function simulateOpponentWave(seed:number,round:number,index:number,diffi
 }
 /** CPU rides run on the heat clock, independently of player wipeouts and wave count. */
 export function advanceSurfHeat(heat:HeatState,dt:number){
+ if(heat.runs)return;
  if(heat.finished||!Number.isFinite(dt)||dt<=0)return;
  const previousTime=heat.elapsed;
  heat.elapsed=Math.min(HEAT_SECONDS,heat.elapsed+dt);
@@ -95,8 +102,17 @@ export function sealSurfHeat(heat:HeatState):boolean{
 export function recordHeatWave(heat:HeatState,wave:JudgedWave,id:string,highlights:{move?:HeatHighlight;combo?:HeatHighlight}={},final=false):boolean{
  if(heat.finished)return false;
  const player=heat.entrants[0];
- if(player.waves.length>=HEAT_WAVE_LIMIT)return false;
+ if(player.waves.length>=(heat.runs??HEAT_WAVE_LIMIT))return false;
  if(player.waves.some(w=>w.id===id))return false;
+ if(heat.runs){
+  // A pool run: the player's wave, then each rival's answer to it (seeded: the same heat scores the same).
+  player.waves.push({...averageJudgeCards(wave.cards),...(validJudgeCriteria(wave.criteria)?{criteria:{...wave.criteria}}:{}),id,number:player.waves.length+1});
+  const n=player.waves.length;
+  heat.entrants.slice(1).forEach((e,i)=>{if(e.waves.length<n)e.waves.push({...simulateOpponentWave(heat.seed,n,i,heat.difficulty??'tour'),id:`run-${i}-${n}`,number:n});});
+  for(const key of ['move','combo'] as const){const value=highlights[key],target=key==='move'?'bestMove':'bestCombo';if(value&&Number.isFinite(value.points)&&value.points>0&&value.points>(heat[target]?.points??0))heat[target]={...value};}
+  if(n>=heat.runs){heat.finished=true;heat.elapsed=HEAT_SECONDS;}
+  return true;
+ }
  const claim=heat.priority?.riding.player;
  if(heat.priority&&(!claim||claim.waveId!==id||claim.recorded||heat.priority.claims[claim.waveId]!=='player'||player.waves.length>=heat.priority.limit))return false;
  player.waves.push({...averageJudgeCards(wave.cards),...(validJudgeCriteria(wave.criteria)?{criteria:{...wave.criteria}}:{}),id,number:player.waves.length+1});
@@ -111,12 +127,14 @@ export function restoreSurfHeat(raw:string|null):HeatState|null{
   if(h?.version!==2||!isBreakId(h.breakId)||![1,2,3].includes(h.opponents)||h.difficulty!==undefined&&!['tour','challenger','qs'].includes(h.difficulty)||!Number.isInteger(h.seed)||!Number.isFinite(h.elapsed)||h.elapsed<0||h.elapsed>HEAT_SECONDS||typeof h.finished!=='boolean'||h.finished&&h.elapsed<HEAT_SECONDS||!Array.isArray(h.entrants)||h.entrants.length!==h.opponents+1)return null;
   const playerId=h.entrants[0]?.surferId;if(playerId!==undefined&&!isSurferId(playerId))return null;
   const restored=newSurfHeat(h.breakId,h.opponents,h.seed,playerId??surferForName(h.entrants[0]?.name)?.id,h.difficulty??'tour');restored.elapsed=h.elapsed;restored.finished=h.finished;if(h.field==='groms')restored.field='groms';
+  if(h.runs!==undefined){if(!Number.isInteger(h.runs)||h.runs<1||h.runs>HEAT_WAVE_LIMIT||h.priority!==undefined)return null;restored.runs=h.runs;}
   h.entrants.forEach((e:Entrant,i:number)=>{
    if(e.surferId!==undefined){if(!isSurferId(e.surferId))throw new Error('Invalid surfer');const identity=surferProfile(e.surferId);restored.entrants[i].surferId=identity.id;restored.entrants[i].name=h.field==='groms'&&restored.entrants[i].id!=='player'?GROM_FIELD[identity.id].name:identity.name;}
    if(!Array.isArray(e.waves)||e.waves.length>1000||new Set(e.waves.map(w=>w.id)).size!==e.waves.length)throw new Error('Invalid heat');
    restored.entrants[i].waves=e.waves.map((w,n)=>{if(typeof w.id!=='string'||!Array.isArray(w.cards)||w.cards.length!==5)throw new Error('Invalid wave');return {...averageJudgeCards(w.cards as JudgeCards),...(validJudgeCriteria(w.criteria)?{criteria:{...w.criteria}}:{}),id:w.id,number:n+1};});
   });
   if(new Set(restored.entrants.map(e=>e.surferId)).size!==restored.entrants.length)return null;
+  if(h.npc&&typeof h.npc.name==='string'&&h.npc.name.length>0&&h.npc.name.length<=40){const worn=restored.entrants.find(e=>e.id===h.npc.entrant);if(worn){worn.name=h.npc.name;restored.npc={entrant:worn.id,name:h.npc.name};}}
   if(h.interference&&typeof h.interference==='object'&&!Array.isArray(h.interference))for(const [id,n] of Object.entries(h.interference as Record<string,unknown>))
    if(restored.entrants.some(e=>e.id===id)&&Number.isInteger(n)&&(n as number)>0&&(n as number)<=INTERFERENCE.max)restored.interference={...restored.interference,[id]:n as number};
   for(const key of ['bestMove','bestCombo'] as const){const v=h[key];if(v&&typeof v.name==='string'&&Number.isFinite(v.points)&&v.points>=0)restored[key]={name:v.name,points:v.points};}
@@ -140,6 +158,8 @@ export function competitionRideAction(heat:HeatState,state:{waveEnded:boolean;fa
 }
 
 export function enableHeatPriority(heat:HeatState){
+ // (A pool-runs heat has no priority: the surfers take their waves in turn.)
+ if(heat.runs)return undefined;
  if(!heat.priority){
   const p=createHeatPriority(heat.entrants.map(e=>e.id));
   // Migrating a legacy in-progress heat must retain already used attempts.

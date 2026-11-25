@@ -3,15 +3,18 @@
 .sm-stops.is-tiers{grid-template-columns:repeat(4,minmax(0,1fr));width:min(760px,92vw)}
 /* A series tier's events along the bottom (the QS's four, the CT's six), as the tour hub's stops. */
 .sm-stops.is-events{grid-template-columns:repeat(var(--strip-columns,6),minmax(0,1fr));width:min(1000px,92vw)}
+/* A long tour's stops run to two or three rows: closer together, each stop's lines tighter. */
+.sm-stops.is-events{row-gap:12px}.sm-stops.is-events.is-rows{padding-top:10px;row-gap:9px}.sm-stops.is-events.is-rows li{gap:3px}
+.sm-stops.is-events.is-dense{padding-top:8px;row-gap:7px}.sm-stops.is-events.is-dense li{gap:2px}.sm-ladder:has(.is-dense) .sm-stats{margin:1.5vh 0 1vh}.sm-ladder:has(.is-dense) .sm-list{margin-top:1.5vh}
 /* The tape under the heading takes room the tour hub doesn't need: everything sits a little closer. */
 .sm-hub.sm-ladder{padding-top:5vh}.sm-ladder .sm-hub-head{margin-top:2.5vh;gap:9px}.sm-hub.sm-ladder .sm-list{margin-top:2.5vh}.sm-ladder .sm-stats{margin:2.5vh 0 2vh}
-.sm-tape{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:3px;width:min(560px,88vw);
- font:400 12px/1.45 var(--sm-ui);letter-spacing:.06em;color:var(--sm-cream-2);text-shadow:0 1px 10px rgba(3,14,30,.8)}
-.sm-tape li{display:grid;grid-template-columns:18px 1fr auto;column-gap:10px;align-items:baseline}
+.sm-tape{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:5px;width:min(900px,92vw);
+ font:400 18px/1.45 var(--sm-ui);letter-spacing:.06em;color:var(--sm-cream-2);text-shadow:0 1px 10px rgba(3,14,30,.8)}
+.sm-tape li{display:grid;grid-template-columns:26px 1fr auto;column-gap:14px;align-items:baseline}
 .sm-tape li i{font-style:normal;text-align:center;color:var(--sm-cream-3)}
 .sm-tape li span,.sm-tape li small{white-space:nowrap}
-.sm-tape li small{font:500 9px/1.4 var(--sm-ui);letter-spacing:.2em;text-transform:uppercase;color:var(--sm-cream-3);text-align:right}
+.sm-tape li small{font:500 14px/1.4 var(--sm-ui);letter-spacing:.16em;text-transform:uppercase;color:var(--sm-cream-3);text-align:right}
 .sm-tape li[data-done=true]{opacity:.62}
 .sm-tape li[data-done=true] i{color:var(--sm-cream)}
 @media (max-width:720px){.sm-stops.is-tiers,.sm-stops.is-events{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px}
- .sm-tape li{grid-template-columns:18px 1fr}.sm-tape li small{grid-column:2;text-align:left}}
+ .sm-tape{font-size:14px}.sm-tape li{grid-template-columns:20px 1fr}.sm-tape li small{font-size:11px}.sm-tape li small{grid-column:2;text-align:left}}

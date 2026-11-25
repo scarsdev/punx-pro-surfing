@@ -1,6 +1,6 @@
 import {FINISH_VENUES} from './finish-venue-profile';
 import {FINISH_REVEAL_START,FINISH_CARD_INTERVAL,FINISH_RESULTS_SECONDS,type RideFinish} from './ride-finish';
-import {judgePanelForHeat} from './surf-judge-panel';
+import {judgePanelForHeat,judgeSpread} from './surf-judge-panel';
 import {createRideFinishAudio,finishHeatOutcome,FINISH_SOUNDS} from './ride-finish-audio';
 import './ride-finish.css';
 import {heatSurferColor} from './surf-heat-hud';
@@ -61,6 +61,7 @@ export function createRideFinishHud(restart:()=>void,careerLinks?:()=>{draw:stri
  }
  audioFrame=requestAnimationFrame(tickAudio);
  const judgeEls=Array.from(root.querySelectorAll<HTMLElement>('.finish-score-strip .finish-judges > div'));
+ let spreadFor:object|undefined,spread:number[]=[0,0,0,0,0];
  function renderStandings(f:RideFinish){
   const heat=f.summary?.heat,container=root.querySelector<HTMLElement>('.finish-heat')!;container.hidden=!heat;if(!heat)return;
   ledger.update(heat);
@@ -104,7 +105,11 @@ export function createRideFinishHud(restart:()=>void,careerLinks?:()=>{draw:stri
   root.style.setProperty('--rider-color',player?heatSurferColor(player.id):'#80d9e8');
   root.querySelector('.finish-wave em')!.textContent=allIn?'CONFIRMED':'AWAITING JUDGES';
   root.dataset.complete=String(!!s.heat?.complete);
-  judgeEls.forEach((el,i)=>{el.querySelector('strong')!.textContent=f.age>=FINISH_REVEAL_START+i*FINISH_CARD_INTERVAL?s.cards[i].toFixed(1):'—';const dropped=allIn&&s.judging.dropped.includes(i);el.classList.toggle('is-dropped',dropped);el.classList.toggle('is-revealed',f.age>=FINISH_REVEAL_START+i*FINISH_CARD_INTERVAL);el.querySelector('em')!.textContent=allIn?(dropped?'DROP':'COUNT'):'';});
+  // The five scores as a panel gives them (surf-judge-panel.ts judgeSpread: each within 15% of the wave's, the same five
+  // for this wave every frame); the high and the low are the dropped ones.
+  if(spreadFor!==s){spreadFor=s;spread=judgeSpread(s.judging.score,Math.round(s.total),s.count);}
+  const high=spread.indexOf(Math.max(...spread)),low=spread.lastIndexOf(Math.min(...spread));
+  judgeEls.forEach((el,i)=>{el.querySelector('strong')!.textContent=f.age>=FINISH_REVEAL_START+i*FINISH_CARD_INTERVAL?spread[i].toFixed(1):'—';const dropped=allIn&&(i===high||i===low);el.classList.toggle('is-dropped',dropped);el.classList.toggle('is-revealed',f.age>=FINISH_REVEAL_START+i*FINISH_CARD_INTERVAL);el.querySelector('em')!.textContent=allIn?(dropped?'DROP':'COUNT'):'';});
   root.querySelector('.finish-wave strong')!.textContent=allIn?s.judging.score.toFixed(2):'—';
   root.querySelector<HTMLElement>('.finish-heat')!.hidden=!allIn||!s.heat;
   const pointsText=s.total.toLocaleString();root.querySelector('.finish-total b')!.textContent=pointsText;root.querySelector('.finish-points-value')!.classList.toggle('is-long',pointsText.length>8);const best=root.querySelector<HTMLElement>('.finish-best')!;best.textContent=s.best;best.hidden=!!s.heat||!s.best;

@@ -15,8 +15,9 @@ export function nextObjective(tape:readonly TapeGoal[],goals:Goals,inHeat=false)
 
 /** A goal's label as a title and a task: 'Pump for speed: six pumps in one wave' is PUMP FOR SPEED, to do six pumps in
  * one wave. A label with no short title before a colon is all task. */
-export function objectiveText(g:TapeGoal):{title:string;task:string}{
- if(g.hidden)return {title:'Hidden objective',task:'Find the hidden objective'};
+export function objectiveText(g:TapeGoal,clue?:string):{title:string;task:string}{
+ // (A hidden goal reads as its riddle once that is earned, career-ladder.ts hiddenClue; never its own label.)
+ if(g.hidden)return {title:'Hidden objective',task:clue??'Find the hidden objective'};
  const i=g.label.indexOf(': ');
  if(i<1||i>34)return {title:'',task:g.label};
  const task=g.label.slice(i+2);

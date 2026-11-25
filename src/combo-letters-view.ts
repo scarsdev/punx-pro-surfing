@@ -12,8 +12,8 @@ export const COMBO_LETTER_LOOK={height:1.55,lift:{face:.9,lip:1,critical:1,float
  /** Turned back and forth this far (radians) either side of facing the camera. */wobble:.5,sparkles:5,
  /** Not drawn past this far down the line from the rider (m). */range:220} as const;
 /** The glow and twinkles: warm gold round the letters; acid round a stat point's coin; the IG gradient's pink round
- * an IG boost's phone; a cold cyan round a secret tape. */
-const PALETTES={gold:{glow:'#ffbf3a',spark:'#fff2c0'},stat:{glow:'#c8ff3a',spark:'#f6ffd0'},ig:{glow:'#ff3f9e',spark:'#ffd6ef'},tape:{glow:'#5fe3ff',spark:'#e0fbff'}} as const;
+ * an IG boost's phone; a cold cyan round a secret tape; yellow round a Gilgamesh statue (hueys.ts). */
+const PALETTES={gold:{glow:'#ffbf3a',spark:'#fff2c0'},stat:{glow:'#c8ff3a',spark:'#f6ffd0'},ig:{glow:'#ff3f9e',spark:'#ffd6ef'},tape:{glow:'#5fe3ff',spark:'#e0fbff'},statue:{glow:'#ffe45c',spark:'#fff7c8'}} as const;
 export type MarkerPalette=keyof typeof PALETTES;
 
 /** A four-pointed twinkle. */

@@ -10,7 +10,7 @@
  *   and the player's own Apple Music subscription. */
 export const MUSICKIT_SCRIPT='https://js-cdn.music.apple.com/musickit/v3/musickit.js';
 export const MUSICKIT_TOKEN_PATH='/api/musickit-token';
-export const APPLE_MUSIC_APP={name:'PUNX Pro Tour',build:'1.0.0'};
+export const APPLE_MUSIC_APP={name:'PUNX Pro Surfing',build:'1.0.0'};
 
 /** The slice of MusicKit v3 the game uses. */
 export interface MusicKitArtwork {url:string;width?:number;height?:number}

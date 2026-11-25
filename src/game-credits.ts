@@ -46,6 +46,7 @@ export const GAME_CREDITS:readonly CreditGroup[]=[
   {name:'Caveat',by:'© 2014 The Caveat Project Authors',licence:OFL,use:'The brush-painted page titles.'},
   {name:'Montserrat',by:'© 2011 The Montserrat Project Authors',licence:OFL,use:'The settings pages.'},
   {name:'Barlow',by:'© 2017 The Barlow Project Authors',licence:OFL,use:'The collectible letters.'},
+  {name:'Kanit',by:'© 2020 The Kanit Project Authors',licence:OFL,use:'The letters of the PUNX logo.'},
  ]},
 ];
 /** The credits as a tab's rows: each one can be highlighted (so a pad scrolls the list), with what it is used for in

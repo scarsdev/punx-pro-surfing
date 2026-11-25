@@ -1,0 +1,72 @@
+/* The judges' score, revealed (score-reveal.ts): a contest broadcast's score graphic over the stopped game. Flat panels,
+   upright condensed capitals, white on navy with a jersey colour per surfer; no red (HUD palette, Nov 13 2026). */
+#score-reveal{position:fixed;inset:0;z-index:95;display:grid;place-items:center;color:#fff;
+ font-family:var(--bug-font,var(--obj-font,"Barlow Semi Condensed","Avenir Next Condensed","Arial Narrow",Arial,sans-serif));
+ background:linear-gradient(#030b22b8,#030b22e0);backdrop-filter:blur(6px);animation:sr-in .35s ease both}
+#score-reveal .sr-board{display:flex;flex-direction:column;gap:6px;width:min(900px,92vw);animation:sr-up .45s cubic-bezier(.2,.9,.3,1) both}
+/* (The game's own page styles place headers, footers and buttons: none of that here.) */
+#score-reveal .sr-board>*,#score-reveal .sr-next{position:static;inset:auto;float:none;transform:none;width:auto;height:auto;max-width:none;box-shadow:none;border-radius:0;text-shadow:none}
+#score-reveal .sr-next{appearance:none;min-width:0;min-height:0;line-height:1.2;text-transform:none}
+#score-reveal small{font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+/* The top line. */
+#score-reveal .sr-bar{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;background:#081a3d;border-bottom:3px solid #2bb6e6;font-weight:700;font-size:clamp(12px,1.7vh,15px);letter-spacing:.22em}
+#score-reveal .sr-wave{color:#7fe9f2}
+/* The surfer and his wave score. */
+#score-reveal .sr-top{display:grid;grid-template-columns:1fr auto;gap:6px}
+#score-reveal .sr-who{display:flex;align-items:center;gap:16px;min-width:0;padding:0 20px 0 0;background:#fff;color:#081a3d}
+#score-reveal .sr-jersey{align-self:stretch;width:18px;flex:none}
+#score-reveal .sr-flag{height:clamp(22px,3.4vh,32px);width:auto;flex:none;box-shadow:0 0 0 1px #081a3d22}
+#score-reveal .sr-name{margin:0;font-weight:800;font-size:clamp(28px,5.4vh,54px);line-height:1;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#score-reveal .sr-score{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:clamp(190px,24vw,270px);padding:10px 22px;background:#081a3d}
+#score-reveal .sr-score small{font-size:clamp(10px,1.4vh,12px);color:#7fe9f2}
+#score-reveal .sr-score strong{font-weight:800;font-size:clamp(64px,12vh,116px);line-height:.92;font-variant-numeric:tabular-nums;opacity:.16}
+#score-reveal:not([data-stage=judges]) .sr-score strong{opacity:1}
+#score-reveal .sr-score[data-rolling=true] strong{color:#ffffffb8}
+#score-reveal .sr-score[data-landed=true]{background:#ffe23d}
+#score-reveal .sr-score[data-landed=true] strong{color:#081a3d;animation:sr-slam .36s cubic-bezier(.2,1.6,.4,1) both}
+#score-reveal .sr-score[data-landed=true] small{color:#081a3d}
+/* The judges' five scores. */
+#score-reveal .sr-judging{display:flex;align-items:center;gap:16px;padding:10px 16px;background:#081a3df2}
+#score-reveal .sr-judging>small{font-size:clamp(10px,1.4vh,12px);color:#ffffffb0;flex:none}
+#score-reveal .sr-judges{list-style:none;display:flex;gap:6px;margin:0;padding:0;flex:1}
+#score-reveal .sr-judge{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;align-items:center;justify-content:center;column-gap:7px;row-gap:3px;flex:1;padding:7px 4px 8px;background:#ffffff1c}
+#score-reveal .sr-judge>*{opacity:0}
+#score-reveal .sr-judge[data-shown=true]>*{opacity:1}
+#score-reveal .sr-judge img{height:14px;width:auto;box-shadow:0 0 0 1px #081a3d22}
+#score-reveal .sr-judge b{grid-column:1/-1;text-align:center}
+/* The last scores drop into place. */
+#score-reveal .sr-judge[data-late=true][data-shown=true]{animation:sr-drop .34s cubic-bezier(.2,1.5,.4,1) both}
+#score-reveal .sr-judge[data-shown=true]{background:#fff;color:#081a3d}
+#score-reveal .sr-judge small{font-size:10px;letter-spacing:.12em;opacity:.55}
+#score-reveal .sr-judge b{font-weight:800;font-size:clamp(20px,3.4vh,32px);line-height:1;font-variant-numeric:tabular-nums}
+#score-reveal:not([data-stage=judges]) .sr-judge[data-dropped=true]{background:#ffffff2e;color:#ffffff8c}
+#score-reveal .sr-word{flex:none;min-width:118px;text-align:center;font-weight:800;font-size:clamp(13px,2vh,18px);letter-spacing:.16em;padding:6px 12px;background:#2bb6e6;color:#081a3d;opacity:0;transition:.25s}
+#score-reveal .sr-word[data-excellent=true]{background:#ffe23d}
+#score-reveal:not([data-stage=judges]):not([data-stage=score]) .sr-word,#score-reveal[data-stage=score] .sr-score[data-landed=true]~* .sr-word{opacity:1}
+/* The heat board. */
+#score-reveal .sr-standings{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px;opacity:0;transform:translateY(10px);transition:.3s}
+#score-reveal .sr-standings li{display:grid;grid-template-columns:34px minmax(0,1fr) auto 104px 170px;align-items:center;gap:12px;padding:0 0 0 0;background:#fff;color:#081a3d;border-left:14px solid var(--jersey,#fff)}
+#score-reveal .sr-standings li.sr-head{background:#081a3d;color:#ffffffb0;border-left-color:#081a3d;font-size:11px;padding:4px 0}
+#score-reveal .sr-standings li.sr-head *{font-weight:700;font-size:11px;letter-spacing:.2em;background:none;color:inherit;padding:0}
+#score-reveal .sr-standings span{font-weight:800;font-size:20px;text-align:center}
+#score-reveal .sr-standings em{font-style:normal;font-weight:800;font-size:clamp(18px,2.9vh,26px);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#score-reveal .sr-standings small{display:flex;gap:4px;letter-spacing:0;justify-content:flex-end}
+#score-reveal .sr-standings small i{font-style:normal;font-weight:700;font-size:16px;min-width:54px;text-align:center;padding:5px 6px;background:#081a3d14;font-variant-numeric:tabular-nums}
+#score-reveal .sr-standings small i[data-fresh=true]{background:#2bb6e6;color:#081a3d}
+#score-reveal .sr-standings b{font-weight:800;font-size:clamp(24px,3.8vh,34px);text-align:right;font-variant-numeric:tabular-nums}
+#score-reveal .sr-standings u{text-decoration:none;align-self:stretch;display:flex;align-items:center;justify-content:center;padding:10px 8px;background:#081a3d;color:#fff;font-weight:700;font-size:13px;letter-spacing:.14em;white-space:nowrap}
+#score-reveal .sr-standings li[data-you=true] u{color:#ffe23d}
+#score-reveal .sr-versus{display:flex;justify-content:flex-end;align-items:baseline;gap:12px;margin:0;min-height:26px;font-weight:700;font-size:13px;letter-spacing:.2em;color:#ffffffc4;opacity:0;transition:.3s}
+#score-reveal .sr-versus b{font-weight:800;font-size:20px;letter-spacing:0;color:#7fe9f2;font-variant-numeric:tabular-nums}
+#score-reveal[data-stage=rival] .sr-versus,#score-reveal[data-stage=done] .sr-versus,#score-reveal[data-stage=rival] .sr-standings,#score-reveal[data-stage=done] .sr-standings{opacity:1;transform:none}
+#score-reveal .sr-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:4px;opacity:0;transition:.3s}
+#score-reveal[data-stage=done] .sr-foot{opacity:1}
+#score-reveal .sr-standing{margin:0;font-weight:800;font-size:clamp(22px,3.6vh,34px);letter-spacing:.08em;color:#7fe9f2}
+#score-reveal .sr-standing[data-won=true]{color:#ffe23d}
+#score-reveal .sr-next{margin-left:auto;padding:12px 28px;border:0;background:#fff;color:#081a3d;font:800 17px var(--bug-font,var(--obj-font,"Arial Narrow",Arial,sans-serif));letter-spacing:.16em;cursor:pointer}
+#score-reveal .sr-next:focus-visible{outline:3px solid #ffe23d;outline-offset:3px}
+@keyframes sr-in{from{opacity:0}to{opacity:1}}
+@keyframes sr-up{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+@keyframes sr-drop{from{transform:translateY(-34px);opacity:0}to{transform:none;opacity:1}}
+@keyframes sr-slam{from{transform:scale(1.35)}to{transform:none}}
+@media(max-width:760px){#score-reveal .sr-standings li{grid-template-columns:26px minmax(0,1fr) auto 76px}#score-reveal .sr-standings u{display:none}#score-reveal .sr-judging>small{display:none}}

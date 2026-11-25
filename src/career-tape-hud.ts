@@ -1,5 +1,5 @@
 import './career-tape-hud.css';
-import type {GoalState,TapeGoal} from './career-ladder';
+import {hiddenClue,type GoalState,type TapeGoal} from './career-ladder';
 import {hintParts,nextObjective,objectiveCount,objectiveShare,objectiveText} from './objectives';
 
 /** The World Tour career in the water (career-ladder.ts) on an open-world objectives HUD (the user, Oct 28 2026, from
@@ -37,15 +37,15 @@ export function createCareerTapeHud(parent:HTMLElement=document.body){
  const advance=()=>{if(queue.length)show(queue.shift()!);else{banner.hidden=true;bannerOn=false;}};
  banner.addEventListener('animationend',e=>{if(e.target===banner&&(e.animationName==='ob-swipe'||e.animationName==='ob-fade'))advance();});
  const restart=(el:HTMLElement,cls:string)=>{el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);};
- /** The bar's title: NEXT OBJECTIVE while it's new, then the objective's own title where it has one. */
- const paintHead=()=>{const t=onBar?objectiveText(onBar).title:'',want=barAge<NEXT_SECONDS||!t?'Next objective':t;if(head.textContent!==want){head.textContent=want;restart(head,'flip');}};
+ /** The bar's title: NEXT OBJECTIVE while it's new, then its number on the tape and its own title (GOAL 1 · FIRST AIR). */
+ const paintHead=()=>{const t=onBar?objectiveText(onBar).title:'',n=onBar?tape.findIndex(g=>g.id===onBar!.id)+1:0,goal=n?`Goal ${n}`:'Current goal',want=barAge<NEXT_SECONDS?'Next objective':t?`${goal} · ${t}`:goal;if(head.textContent!==want){head.textContent=want;restart(head,'flip');}};
  const paintCount=(bump:boolean)=>{
   if(!onBar)return;const s=goals[onBar.id],c=objectiveCount(onBar,s);
   count.textContent=c;share.style.setProperty('--share',String(objectiveShare(onBar,s)));
   if(bump&&c!==lastCount)restart(bar.querySelector('.obj-goal')!,'bump');lastCount=c;
  };
  const paintBar=(g:TapeGoal)=>{
-  onBar=g;barAge=0;task.textContent=objectiveText(g).task;
+  onBar=g;barAge=0;task.textContent=objectiveText(g,hiddenClue(tape,goals)).task;
   hint.replaceChildren(...(g.hidden?[]:hintParts(g.button??'')).map(p=>{
    if('text' in p)return document.createTextNode(p.text);
    const chip=document.createElement('kbd');chip.className=p.kind;if(p.face)chip.dataset.face=p.face;chip.textContent=p.glyph;return chip;
@@ -53,13 +53,13 @@ export function createCareerTapeHud(parent:HTMLElement=document.body){
   hint.hidden=!hint.childNodes.length;lastCount='';paintCount(false);paintHead();
  };
  const paintList=()=>{
-  const done=tape.filter(g=>goals[g.id]?.done).length,next=nextObjective(tape,goals,inHeat)?.id;
+  const done=tape.filter(g=>goals[g.id]?.done).length,next=nextObjective(tape,goals,inHeat)?.id,clue=hiddenClue(tape,goals);
   list.querySelector('.objl-head b')!.textContent=venue;list.querySelector('.objl-head span')!.textContent=`Goal tape · ${done}/${tape.length}`;
   rows.replaceChildren(...tape.map((g,i)=>{
    const s=goals[g.id],li=document.createElement('li'),secret=g.hidden&&!s?.done;
    li.dataset.done=String(!!s?.done);li.dataset.kind=g.hidden?'hidden':g.key?'key':'goal';li.dataset.next=String(g.id===next);li.style.setProperty('--i',String(i));
    li.innerHTML='<i></i><span class="objl-label"></span>';
-   li.querySelector('.objl-label')!.textContent=secret?'Hidden objective · find it':g.label;
+   li.querySelector('.objl-label')!.textContent=secret?`Hidden objective · ${clue??'clear the goals above for a clue'}`:g.label;
    const c=s?.done||secret?'':objectiveCount(g,s);if(c){const em=document.createElement('em');em.textContent=c;li.append(em);}
    if(g.key&&!s?.done){const tag=document.createElement('small');tag.textContent='KEY';li.append(tag);}
    return li;

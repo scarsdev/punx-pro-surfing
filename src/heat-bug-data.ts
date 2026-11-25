@@ -1,6 +1,7 @@
 import {heatStandings,scoreNeededToLead,type HeatState,type HeatStanding} from './surf-heat';
 import {heatRoundLabel,type HeatBoardEvent} from './heat-board';
 import {GROM_FIELD,SURFERS,surferProfile} from './surf-roster';
+import {WILDCARDS} from './tour-career';
 import {LOCALS} from './career-ladder';
 
 /** What the heat's score bug shows (heat-bug.ts), apart from the page: who is in each slot, their headshot's crop,
@@ -14,9 +15,11 @@ export const HEADSHOTS:readonly Crop[]=[[18,90,734,420,1536,1024],[782,110,736,4
 const OWN_PORTRAIT:Crop=[11,30,490,280,512,512];
 export interface BugSide {name:string;abbr:string;flag?:string;accent:string;portrait?:{url:string;crop:Crop};initials:string}
 /** Who's in a heat's slot: a pro with their headshot, a grom, or a career local (initials, no art yet; their break's flag). */
-export function bugSide(heat:Pick<HeatState,'field'>,e:Pick<HeatStanding,'surferId'|'name'|'computer'>):BugSide{
+export function bugSide(heat:Pick<HeatState,'field'|'npc'>,e:Pick<HeatStanding,'surferId'|'name'|'computer'>&{id?:string}):BugSide{
  const last=(name:string)=>name.trim().split(/\s+/).at(-1)??name,abbr=(name:string)=>last(name).replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase();
  const initials=(name:string)=>name.trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+ // (An event's wildcard, tour-career.ts WILDCARDS: his own name and flag, initials for a face.)
+ if(heat.npc&&heat.npc.entrant===e.id){const name=heat.npc.name;return {name,abbr:abbr(name),flag:WILDCARDS.find(w=>w.name===name)?.flag,accent:'#ffe45c',initials:initials(name)};}
  if(heat.field==='groms'&&e.computer){const g=GROM_FIELD[e.surferId];return {name:g.name,abbr:abbr(g.name),flag:g.flag,accent:'#ffe45c',initials:g.initials};}
  const p=surferProfile(e.surferId);
  if(e.computer&&p.name!==e.name)return {name:e.name,abbr:abbr(e.name),flag:Object.values(LOCALS).find(l=>l?.name===e.name)?.flag,accent:'#ffe45c',initials:initials(e.name)};

@@ -607,6 +607,8 @@ let closeoutUp:number[]|undefined;
   setKit(color:number,board:number){kitColor=color;boardVisual.setFinish(board);applyKit();},
   /** Dress the rider as the picked surfer: his hair and boardshorts, as at player select. */
   setSurfer(id:RiderId){look=surferLook(id);applyLook();setNativeModel(riderProfile(id).nativeModel??baseNativeUrl);},
+  /** Dress the rider in a look of its own, not a roster surfer's: an NPC's (npc.ts). */
+  setLook(next:SurferLook){look=next;applyLook();},
   get secondaryMotion(){return secondaryEnabled;},set secondaryMotion(value:boolean){secondaryEnabled=value;secondaryPose?.clear();},
   get outfit(){return outfit;},set outfit(value:SurferOutfit){outfit=value;if(human?.clothing)human.clothing.outfit=value;},
   focusSubjects:[boardGroup,rider.root],

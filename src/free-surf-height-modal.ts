@@ -1,4 +1,4 @@
-import {createAssignedCues,freeSurfHeightEvent} from './audio-allocations';
+import {createAssignedCues,freeSurfHeightEvent,freeSurfHeightConfirmEvent} from './audio-allocations';
 import {DEFAULT_FREE_SURF_HEIGHT,freeSurfHeightName,POPULAR_FREE_SURF_HEIGHT,stepFreeSurfHeight} from './free-surf-height';
 import {freeSurfHeightWave} from './free-surf-height-wave';
 import {menuMotionEnabled} from './menu-loop-backdrop';
@@ -16,6 +16,8 @@ export function createFreeSurfHeightModal(){
  const heightAudio=createAssignedCues();
  // The size's own call ("6 metres!"), on a second voice so the up/down sound isn't cut off.
  const sizeAudio=createAssignedCues();
+ // The confirmed size's name, on a third voice: it plays on after the picker has closed.
+ const confirmAudio=createAssignedCues();
  const callSize=()=>{try{sizeAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}sizeAudio.setHidden(document.hidden);sizeAudio.play(freeSurfHeightEvent(height));};
  const visibility=()=>{heightAudio.setHidden(document.hidden);sizeAudio.setHidden(document.hidden);};document.addEventListener('visibilitychange',visibility);
  const pad=createSelectPadInput({repeatDirections:false});
@@ -23,7 +25,7 @@ export function createFreeSurfHeightModal(){
  function paint(){root.querySelector('output b')!.textContent=freeSurfHeightName(height);root.dataset.height=String(height);root.classList.toggle('today',height===today);root.classList.toggle('popular',height===POPULAR_FREE_SURF_HEIGHT&&height!==today);root.style.setProperty('--wave-size-y',String(.52+(height-2)*.17));root.style.setProperty('--wave-size-x',String(.74+(height-2)*.075));down.disabled=height===2;up.disabled=height===6;}
  function step(direction:number){const previous=height;height=stepFreeSurfHeight(height,direction);paint();if(height===previous)return;try{heightAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}heightAudio.setHidden(document.hidden);heightAudio.play(height>previous?'ui:wave-height-up':'ui:wave-height-down','ui:default');callSize();}
  function close(){heightAudio.stop();sizeAudio.stop();if(!root.open)return;root.close();done=undefined;previousFocus?.focus({preventScroll:true});}
- function commit(){if(!root.open)return;const callback=done,value=height;close();try{heightAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}heightAudio.setHidden(document.hidden);heightAudio.play('ui:wave-height-confirm','ui:default');callback?.(value);}
+ function commit(){if(!root.open)return;const callback=done,value=height;close();try{heightAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}heightAudio.setHidden(document.hidden);heightAudio.play('ui:wave-height-confirm','ui:default');try{confirmAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}confirmAudio.setHidden(document.hidden);confirmAudio.play(freeSurfHeightConfirmEvent(value));callback?.(value);}
  down.onclick=()=>step(-1);up.onclick=()=>step(1);confirm.onclick=commit;root.querySelector<HTMLButtonElement>('.wave-height-back')!.onclick=close;
  root.addEventListener('cancel',event=>{event.preventDefault();close();});
  root.addEventListener('keydown',event=>{

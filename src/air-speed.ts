@@ -1,4 +1,6 @@
-import type {LadderTier} from './career-ladder';
+/** The air-speed levels: the career's tiers and RIPPER85, which stays an air speed though the career's RIPPER tier went
+ * (Nov 24 2026). */
+type LadderTier='grom'|'ripper'|'qs'|'ct';
 
 /** AIR SPEED: how fast airs play (the game clock while airborne; surf-carve-time.ts). The user, Oct 19 2026, after trying
  * airs at full speed: "Groms should start on 75% Rippers 85% QS 92.5% and CT should be 100%", and in Free Surf a pause

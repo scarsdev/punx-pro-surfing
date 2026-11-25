@@ -1,0 +1,52 @@
+/* HUEYS (huey-hud.ts): the continues in hand as a row of Poseidon heads, top right under the gravity (air speed) badge (user, Nov 24 2026), with the wave of the stage's set you are on; and
+   the CONTINUE? and GAME OVER screens. Navy, yellow, aqua and white: no red, no black. Clear of the flow meter (left
+   edge) and the Barrel Rockets tag (bottom left). */
+.huey-icon{height:40px;width:auto;display:block;overflow:visible}
+.huey-icon .hi-hair{fill:#ffffff59;stroke:#0b1f3a;stroke-width:.9;stroke-linejoin:round;paint-order:stroke}
+.huey-icon .hi-face{fill:#ffffff80;stroke:#0b1f3a;stroke-width:.9;stroke-linejoin:round;paint-order:stroke}
+.huey-icon .hi-crown{fill:#ffffff80;stroke:#0b1f3a;stroke-width:.9;stroke-linejoin:round;paint-order:stroke}
+.huey-icon .hi-eye{fill:none;stroke:#0b1f3a;stroke-width:1;stroke-linecap:round}
+.huey-icon .hi-line{fill:none;stroke:#0b1f3a;stroke-width:.9;stroke-linecap:round}
+.huey-icon.on .hi-hair{fill:#7fe9ff}
+.huey-icon.on .hi-face{fill:#ffe45c}
+.huey-icon.on .hi-crown{fill:#ffe45c}
+
+#huey-hud{position:fixed;right:22px;top:112px;z-index:34;pointer-events:none;display:flex;align-items:center;gap:12px;
+ font-family:system-ui,sans-serif;color:#fff;filter:drop-shadow(0 1px 2px #06142acc) drop-shadow(0 0 10px #06142a80)}
+#huey-hud[hidden]{display:none}
+#huey-hud .hh-row{display:flex;gap:7px;align-items:flex-end}
+/* The wave of the set you are on (1ST / 10), top left under the location tag. Always the navy tag (the user: "wave count
+   looked better blue"); the last wave only brightens its words. */
+#huey-waves{position:fixed;left:26px;top:54px;z-index:34;pointer-events:none;display:flex;align-items:center;gap:6px;background:#0b1f3a;color:#fff;padding:4px 12px 4px 9px;
+ font:900 13px/1.2 system-ui,sans-serif;letter-spacing:.12em;clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+#huey-waves[hidden]{display:none}
+#huey-waves .huey-wave{height:11px;width:auto;fill:#7fe9ff}
+#huey-waves b{font-weight:900;min-width:1ch}
+#huey-waves b small{font-size:10px;letter-spacing:.1em;opacity:.7}
+#huey-waves.low b{color:#7fe9ff}
+#huey-hud.spent .hh-row{animation:huey-spent .6s ease-out}
+#huey-hud.found .hh-row{animation:huey-found .7s cubic-bezier(.2,.8,.2,1)}
+#huey-hud[data-place="menu"]{z-index:60;top:calc(max(26px,env(safe-area-inset-top)) + 46px);right:max(38px,env(safe-area-inset-right))}
+#huey-hud[data-place="menu"]::before{content:'HUEYS';font:900 11px/1 system-ui,sans-serif;letter-spacing:.2em;color:#fff;opacity:.85}
+@keyframes huey-spent{0%{transform:scale(1.3);filter:brightness(2)}100%{transform:none;filter:none}}
+@keyframes huey-found{0%{transform:scale(1.6) translateY(4px)}100%{transform:none}}
+/* (The replay, the photo and fly-around views show the wave clean.) */
+body.ride-finale #huey-hud[data-place="surf"],body.ride-finale #huey-waves,body.hud-hidden #huey-hud,body.hud-hidden #huey-waves{display:none}
+
+#huey-screen{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;font-family:system-ui,sans-serif;color:#fff;
+ background:radial-gradient(120% 90% at 50% 40%,#12356ee0,#081a36f2 62%,#06142afa);animation:hs-in .35s ease-out}
+#huey-screen .hs-panel{display:grid;justify-items:center;gap:16px;text-align:center;padding:24px;max-width:min(680px,92vw)}
+#huey-screen .hs-eyebrow{font:900 13px/1 system-ui,sans-serif;letter-spacing:.3em;color:#7fe9ff}
+#huey-screen h2{margin:0;font:italic 900 clamp(54px,11vw,128px)/.9 "Arial Black",Impact,system-ui,sans-serif;letter-spacing:-.02em;color:#ffe45c;text-shadow:0 5px 0 #0b1f3a,0 0 46px #2f7bff88}
+#huey-screen[data-kind="game-over"] h2{color:#fff;text-shadow:0 5px 0 #0b1f3a,0 0 46px #7fe9ff66}
+#huey-screen .hs-row{display:flex;gap:12px;align-items:flex-end;margin:6px 0}
+#huey-screen .hs-row .huey-icon{height:84px}
+#huey-screen .hs-goal{margin:0;font:800 15px/1.4 system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#fff;opacity:.92}
+#huey-screen .hs-choices{display:grid;gap:10px;width:min(420px,84vw);margin-top:8px}
+#huey-screen .hs-choice{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:3px;padding:13px 22px;text-align:left;background:#0b1f3acc;border-left:5px solid #ffffff38;
+ clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%);transition:background .12s,transform .12s}
+#huey-screen .hs-choice b{font:900 21px/1 system-ui,sans-serif;letter-spacing:.14em}
+#huey-screen .hs-choice small{font:700 11px/1.2 system-ui,sans-serif;letter-spacing:.16em;opacity:.8}
+#huey-screen .hs-choice.on{background:#ffe45c;color:#0b1f3a;border-left-color:#7fe9ff;transform:translateX(8px)}
+#huey-screen .hs-keys{margin:6px 0 0;font:700 11px/1 system-ui,sans-serif;letter-spacing:.2em;color:#fff;opacity:.6}
+@keyframes hs-in{from{opacity:0}}

@@ -1,9 +1,11 @@
-import {boardSelectEvent,createAssignedCues} from './audio-allocations';
+import {boardConfirmEvent,boardSelectEvent,createAssignedCues} from './audio-allocations';
 import {FREE_SURF_BOARD_FEEL,freeSurfBoardFit,freeSurfBoardMadeFor,freeSurfBoardName,freeSurfBoardOutline,freeSurfBoardStats,stepFreeSurfBoard} from './free-surf-board';
 import {freeSurfHeightName} from './free-surf-height';
 import {menuMotionEnabled} from './menu-loop-backdrop';
 import {createSelectPadInput} from './player-select-input';
 import {QUIVER_ORDER,recommendedBoard,type BoardId} from './surf-quiver';
+import {boardItem,lockInfo} from './ownership';
+import {paintLock,pressBuy} from './ownership-lock';
 import './free-surf-board-modal.css';
 
 /** Free Surf's board select, after the wave height (free-surf-board.ts), in the wave height picker's quiet type
@@ -16,7 +18,7 @@ export function createFreeSurfBoardModal(){
  root.innerHTML=`<div class="board-select-card"><span class="board-select-kicker">CHOOSE YOUR BOARD  ·  ボード</span><p class="board-select-location"></p><h2 id="board-select-title">BOARD</h2>
   <div class="board-select-picker"><button type="button" data-board-prev aria-label="Smaller board">‹</button><output aria-live="polite" aria-atomic="true"><span class="board-select-fit"></span><b></b><small class="board-select-made"></small></output><button type="button" data-board-next aria-label="Bigger board">›</button></div>
   <div class="board-select-scene" aria-hidden="true"><svg class="board-select-art" viewBox="0 0 600 130"><path class="board-select-shape"/><path class="board-select-stringer"/><path class="board-select-fins"/></svg></div>
-  <p class="board-select-feel"></p>
+  <p class="board-select-feel"></p><div class="board-select-lock" data-own-lock hidden></div>
   <dl class="board-select-stats"><div><dt>DRIVE</dt><dd><i data-stat="drive"></i></dd></div><div><dt>TURN</dt><dd><i data-stat="turn"></i></dd></div><div><dt>AIR SPIN</dt><dd><i data-stat="spin"></i></dd></div></dl>
   <p id="board-select-help">← / →  CHOOSE YOUR BOARD</p><button type="button" class="board-select-confirm">×  PADDLE OUT</button><button type="button" class="board-select-back">○  BACK TO THE SWELL</button></div>`;
  document.body.append(root);
@@ -25,6 +27,8 @@ export function createFreeSurfBoardModal(){
  // Each board's own call ("Step-up!"), as the swell picker calls each size.
  const boardAudio=createAssignedCues(),navAudio=createAssignedCues();
  const muted=()=>{try{return localStorage.getItem('breakwater-versus-muted')==='true';}catch{return false;}};
+ // The confirmed board's name, on its own voice: it plays on after the select has closed.
+ const confirmAudio=createAssignedCues();
  const callBoard=()=>{boardAudio.setMuted(muted());boardAudio.setHidden(document.hidden);boardAudio.play(boardSelectEvent(board));};
  const visibility=()=>{boardAudio.setHidden(document.hidden);navAudio.setHidden(document.hidden);};document.addEventListener('visibilitychange',visibility);
  const pad=createSelectPadInput({repeatDirections:false});
@@ -38,13 +42,15 @@ export function createFreeSurfBoardModal(){
   // (aria-disabled, not disabled: a disabled button drops the focus out of the dialog and its keys with it.)
   confirm.setAttribute('aria-disabled',String(locked));confirm.textContent=locked?'LOCKED':'×  PADDLE OUT';
   root.querySelector('.board-select-feel')!.textContent=FREE_SURF_BOARD_FEEL[board];
+  // How it is earned, and the buy line (ownership.ts; a placeholder until there is a store).
+  paintLock(root.querySelector<HTMLElement>('.board-select-lock'),locked?lockInfo((()=>{try{return localStorage;}catch{return undefined;}})(),boardItem(board)):undefined);
   shape.setAttribute('d',art.outline);stringer.setAttribute('d',art.stringer);fins.setAttribute('d',art.fins);
   for(const [k,v] of Object.entries(stats))root.querySelector<HTMLElement>(`[data-stat="${k}"]`)!.style.setProperty('--stat',String(v));
   prev.disabled=board===stepFreeSurfBoard(board,-1);next.disabled=board===stepFreeSurfBoard(board,1);
  }
  function step(direction:number){const previous=board;board=stepFreeSurfBoard(board,direction);paint();if(board===previous)return;navAudio.setMuted(muted());navAudio.setHidden(document.hidden);navAudio.play('ui:default');callBoard();}
  function close(){boardAudio.stop();navAudio.stop();if(!root.open)return;root.close();done=undefined;previousFocus?.focus({preventScroll:true});}
- function commit(){if(!root.open||!unlocked.has(board))return;const callback=done,value=board;close();callback?.(value);}
+ function commit(){if(!root.open)return;if(!unlocked.has(board)){pressBuy(root,boardItem(board));return;}const callback=done,value=board;close();confirmAudio.setMuted(muted());confirmAudio.setHidden(document.hidden);confirmAudio.play(boardConfirmEvent(value));callback?.(value);}
  function goBack(){if(!root.open)return;const callback=back;close();callback?.();}
  prev.onclick=()=>step(-1);next.onclick=()=>step(1);confirm.onclick=commit;root.querySelector<HTMLButtonElement>('.board-select-back')!.onclick=goBack;
  root.addEventListener('cancel',event=>{event.preventDefault();goBack();});

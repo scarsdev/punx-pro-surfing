@@ -16,9 +16,8 @@ export interface SecretTape {readonly id:string;readonly tier:LadderTier;readonl
 /** How each stop hides its tape (the barrelling breaks in the tube, the air breaks up top). */
 const HIDES:Readonly<Record<LadderTier,Partial<Record<LadderVenue,TapeHide>>>>={
  grom:{'wave-pool':'super-air',duranbah:'super-air',lowers:'super-air'},
- ripper:{snapper:'deep-tube',jbay:'deep-tube',macaronis:'deep-tube'},
- qs:{sunset:'deep-tube','g-land':'deep-tube',nias:'deep-tube',hts:'deep-tube',beran:'deep-tube'},
- ct:{snapper:'super-air',jbay:'super-air','g-land':'super-air',teahupoo:'deep-tube',cloudbreak:'deep-tube',pipeline:'deep-tube',waimea:'closeout-tube'},
+ qs:{snapper:'deep-tube',jbay:'deep-tube',macaronis:'deep-tube',sunset:'deep-tube','g-land':'deep-tube',nias:'deep-tube',hts:'deep-tube',beran:'deep-tube'},
+ ct:{duranbah:'deep-tube',snapper:'super-air',jbay:'super-air','g-land':'super-air',teahupoo:'deep-tube',cloudbreak:'deep-tube',pipeline:'deep-tube',waimea:'closeout-tube'},
 };
 export const SECRET_TAPES:readonly SecretTape[]=LADDER_TIERS.flatMap(tier=>TIERS[tier].venues.map(venue=>({id:`${tier}:${venue}`,tier,venue,hide:HIDES[tier][venue]??'super-air'})));
 export const tapeAt=(tier:LadderTier|undefined,venue:LadderVenue|undefined)=>SECRET_TAPES.find(t=>t.tier===tier&&t.venue===venue);
@@ -57,7 +56,8 @@ function readAll(storage:Store|undefined):Partial<Record<RiderId,string[]>>{
  try{
   const raw=JSON.parse(storage?.getItem(SECRET_TAPES_KEY)??'{}'),out:Partial<Record<RiderId,string[]>>={};
   if(raw&&typeof raw==='object'&&!Array.isArray(raw))for(const [id,list] of Object.entries(raw)){
-   if(isRiderId(id)&&Array.isArray(list))out[id]=[...new Set(list.filter((t:unknown)=>SECRET_TAPES.some(x=>x.id===t)))] as string[];
+   // (A tape found at a RIPPER stop, before that tier went: its stop is the QS's now.)
+   if(isRiderId(id)&&Array.isArray(list))out[id]=[...new Set(list.map((t:unknown)=>typeof t==='string'?t.replace(/^ripper:/,'qs:'):t).filter((t:unknown)=>SECRET_TAPES.some(x=>x.id===t)))] as string[];
   }
   return out;
  }catch{return {};}

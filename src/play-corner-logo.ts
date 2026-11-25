@@ -10,7 +10,7 @@ export const locationTagText=(name:string)=>name.replace(/\s*\([^)]*\)/g,'').tri
  * location's name (the user, Oct 28 2026, after Days Gone's objective tag): a black plate with the letters cut out of
  * it, the scene showing through them. */
 export function mountPlayCornerLogo(location=''){
- const logo=document.createElement('img');logo.className='play-corner-logo';logo.src='/assets/brand/punx-logo-black.svg';logo.alt='PUNX Pro Tour';
+ const logo=document.createElement('img');logo.className='play-corner-logo';logo.src='/assets/brand/punx-logo-black.svg';logo.alt='PUNX Pro Surfing';
  document.body.append(logo);
  const text=locationTagText(location),tag=text?locationTag(text):undefined,detail=locationDetail('play-location-detail','--location-detail-height');
  // The surf's conditions: bottom centre as the first wave rolls in, a few seconds, then gone (the user, Nov 13 2026:

@@ -13,3 +13,17 @@
 .stage-results-music{border-top:1px solid #ffffff20;padding-top:.7cqw;margin-top:.35cqw}.stage-results button{font-size:.73cqw;padding:.4cqw .65cqw;background:#ffffff0c;border-color:#ffffff40}.stage-results input{width:8cqw;accent-color:#ffe390;cursor:pointer}
 .stage-surfer-label{position:absolute;left:23%;top:78%;width:17%;margin:0;text-align:center;font-size:1.15cqw;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:white;text-shadow:0 2px 3px #153e47;background:linear-gradient(90deg,transparent,#123a4780,transparent);padding:.4cqw;pointer-events:none}
 @media(max-width:700px){.stage-results{width:40%;right:2%;top:3%;font-size:1.2cqw}.stage-results button,.stage-results summary,.stage-results-links{font-size:1.1cqw}.stage-results-source,.stage-results-top,.stage-results .stage-results-venue{font-size:.85cqw}}
+/* The broadcast look (the user, Nov 25 2026), as the score reveal's: a flat navy board, white name panel, yellow score. */
+.stage-results{font-family:"Barlow Semi Condensed","Avenir Next Condensed","Arial Narrow",Arial,sans-serif;background:#081a3df2;border-top:.3cqw solid #2bb6e6;box-shadow:none;color:#fff}
+.stage-results-top{font-weight:700;letter-spacing:.18em}.stage-results-source{color:#7fe9f2}
+.stage-results .stage-results-venue{font-weight:700;letter-spacing:.2em;color:#7fe9f2}
+.stage-results-identity{padding:.6cqw .9cqw;background:#fff;color:#081a3d;border-left:.9cqw solid #ffe23d}
+.stage-results h1{font-weight:800;letter-spacing:.01em;text-transform:uppercase}
+.stage-results .stage-results-outcome{display:inline-block;padding:.25cqw .7cqw;background:#ffe23d;color:#081a3d;font-weight:800;letter-spacing:.16em}
+.stage-results-scores{border-bottom:0;gap:.3cqw}.stage-results-scores>*{padding:.6cqw .7cqw;background:#ffffff14}
+.stage-results-scores small{font-weight:700;letter-spacing:.16em;color:#7fe9f2}.stage-results-scores strong{font-weight:800;color:#ffe23d}
+.stage-results-rivals>div{margin-bottom:.25cqw;padding:.45cqw .7cqw;background:#fff;color:#081a3d;font-weight:800;text-transform:uppercase}
+.stage-results details{border-top:0}.stage-results summary{font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#fff}
+.stage-results-waves span{background:#fff;color:#081a3d;font-weight:700}
+.stage-results a{color:#fff;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.stage-results-music{border-top:0}.stage-results button{background:#fff;color:#081a3d;border:0;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.stage-results input{accent-color:#ffe23d}

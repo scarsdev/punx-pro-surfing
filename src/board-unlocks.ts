@@ -1,4 +1,5 @@
-import {QUIVER_ORDER,isBoardId,type BoardId} from './surf-quiver';
+import {QUIVER_ORDER,type BoardId} from './surf-quiver';
+import {boardItem,grantEarned,ownedBoards} from './ownership';
 
 /**
  * Which boards a player has (user, Oct 2026: "lets have longboard, gun, step-up and fish as unlocks only. Obv as dev
@@ -15,14 +16,13 @@ export function boardsDevOpen(query?:URLSearchParams){
  const dev=(import.meta as unknown as {env?:{DEV?:boolean}}).env?.DEV===true;
  return dev&&query?.get('boards')!=='locked';
 }
-/** The boards the player has: the shortboard and any earned (saved), or all in a dev build. */
+/** The boards the player has: the shortboard and any earned, bought or kept (ownership.ts, where every lock is decided;
+ * a board saved under BOARD_UNLOCKS_KEY before then is kept), or all in a dev build. */
 export function unlockedBoards(storage?:Pick<Storage,'getItem'>,devOpen=false):ReadonlySet<BoardId>{
  if(devOpen)return new Set(QUIVER_ORDER);
- let saved:BoardId[]=[];try{const raw=JSON.parse(storage?.getItem(BOARD_UNLOCKS_KEY)??'[]');if(Array.isArray(raw))saved=raw.filter(isBoardId);}catch{/* none saved */}
- return new Set<BoardId>(['shortboard',...saved]);
+ return ownedBoards(storage);
 }
-/** Earn a board: kept from now on. (For the unlocks, when they are defined.) */
+/** Earn a board: kept from now on (a tier's board, handed over as its gate is won). */
 export function unlockBoard(storage:Pick<Storage,'getItem'|'setItem'>|undefined,id:BoardId){
- const open=new Set(unlockedBoards(storage));if(open.has(id))return;open.add(id);
- try{storage?.setItem(BOARD_UNLOCKS_KEY,JSON.stringify([...open]));}catch{/* kept for this visit only */}
+ grantEarned(storage,boardItem(id));
 }
