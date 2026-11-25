@@ -151,7 +151,7 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
  beran:{
   name:'Beran Island',region:'Ailinglaplap',country:'Marshall Islands',hand:-1,archetype:'reef',substrate:'coral',length:600,minLength:240,maxLength:900,recommendedHeight:5,
   intent:'Out of the pass it stands up thick and square: draw like Teahupoʻo, then run the tube down the reef like Kirra.',lon:168.684,lat:7.476,offset:[52,-38],swell:'N–NE groundswell, trade winds',
-  description:'A private 45-acre islet of coconut palms on the north rim of Ailinglaplap Atoll: a heavy right out of a deep reef pass, running down the shallow rim, a wide reef flat and a calm lagoon behind. Natural Selection Surf’s first season stop (2025).',source:'https://www.beranisland.com/',clarity:.96,fog:0x2b6c93,
+  description:'A private 45-acre islet of coconut palms on the north rim of Ailinglaplap Atoll: a heavy right out of a deep reef pass, running down the shallow rim, a wide reef flat and a calm lagoon behind. Wilderness Surfboards’ first tour stop.',source:'https://www.beranisland.com/',clarity:.96,fog:0x2b6c93,
   coast:{shore:270,curve:18,slope:.5,beach:22,hill:4,vegetation:.9,palms:1,houses:6,seed:1911,sand:0xe9e2cf,green:0x2c4f26},
   sections:[section(0,'The pass · out of deep water it stands up square',[1.12,1.2,1,1,1.75,.98,1,.8],'barrel'),section(.14,'Running like Kirra · the long tube in front of the island',[1.38,1.1,1,1,1.6,1,1,.6],'barrel'),section(.5,'Double-section · a second barrel stacks up',[1.2,1.3,1,1,1.85,1,1,.75],'barrel'),section(.72,'Down the reef · it keeps running over shallow coral',[1.32,1,.95,.97,1.35,.9,.95,.4],'barrel'),section(.96,'Inside · it closes down on the flat',[1.4,.95,.85,.9,1.1,.6,.75,.2])],
  },
