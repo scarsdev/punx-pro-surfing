@@ -33,3 +33,11 @@ body.replay-studio-active>#app>:not(#viewport),body.replay-studio-active>:not(#a
 #replay-studio[data-clean="true"] .studio-header,#replay-studio[data-clean="true"] .studio-library,#replay-studio[data-clean="true"] .studio-inspector,#replay-studio[data-clean="true"] .studio-editor,
 #replay-studio[data-clean="true"] .studio-view-label,#replay-studio[data-clean="true"] .studio-camera-tip,#replay-studio[data-clean="true"] .studio-crosshair{visibility:hidden}
 #replay-studio[data-clean="true"] .studio-view{position:fixed;inset:0;z-index:1}
+
+/* Each clip's date under its name; a clip from an older version of the game that can no longer play is dimmed. */
+.studio-clip-caption time{display:block;margin-top:2px;font-size:10px;letter-spacing:.04em;color:#fff2bdcc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-clip[data-old=true]{opacity:.5}.studio-clip[data-old=true] img{filter:grayscale(1)}
+#replay-studio [data-action=clear-old]{display:block;width:100%;margin:0 0 10px;text-align:left}#replay-studio [data-action=clear-old][hidden]{display:none}
+/* A delete button pressed once: it asks to be pressed again. */
+#replay-studio button[data-armed=true]{background:#ffe23d!important;color:#072533!important;border-color:#ffe23d!important}
+#replay-studio button[data-armed=true]::after{content:" · PRESS AGAIN"}

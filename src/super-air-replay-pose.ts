@@ -9,7 +9,26 @@ export function createReplayPose(subjects:readonly Object3D[]){
  const chaseInput:SurfCameraInput={rider:new Vector3(),crest:new Vector3(),ahead:new Vector3(),height:0,speed:0,course:0,airHeight:0,airborne:true,superAir:true,airOrientation:new Quaternion(),airBounds:bounds,handedness:1,aspect:1,fov:45};
  const morphCounts=nodes.map(node=>(node as Object3D&{morphTargetInfluences?:number[]}).morphTargetInfluences?.length??0);
  const size=nodes.reduce((n,_,i)=>n+11+morphCounts[i],0);
+ // Each part by name (and how many of that name came before it), so a pose recorded on one rig can be read on another:
+ // the surfer's parts change as looks, boards and the model itself do, and a saved clip must outlive that.
+ const seen=new Map<string,number>();
+ const keys:readonly string[]=nodes.map((node,i)=>{const base=`${node.name||node.type}~${morphCounts[i]}`,n=seen.get(base)??0;seen.set(base,n+1);return `${base}#${n}`;});
+ const offsets:number[]=[];{let o=0;nodes.forEach((_,i)=>{offsets.push(o);o+=11+morphCounts[i];});}
  return {
+  keys,size,
+  /** Reads poses recorded on another rig (`theirs`: its keys, in its order) as this rig's: each part by its name; a part
+   * the other rig never had keeps `base`'s. Undefined where the two rigs are the same, part for part. */
+  adapter(theirs:readonly string[]){
+   if(theirs.length===keys.length&&theirs.every((k,i)=>k===keys[i]))return undefined;
+   const at=new Map<string,number>();let o=0;for(const key of theirs){at.set(key,o);o+=11+(Number(key.slice(key.indexOf('~')+1,key.lastIndexOf('#')))||0);}
+   const total=o,from=keys.map(key=>at.get(key)??-1),done=new WeakMap<Float32Array,Float32Array>();
+   return (pose:Float32Array,base:Float32Array)=>{
+    if(pose.length!==total)return base;
+    let out=done.get(pose);if(out)return out;
+    out=base.slice();for(let i=0;i<from.length;i++)if(from[i]>=0)out.set(pose.subarray(from[i],from[i]+11+morphCounts[i]),offsets[i]);
+    done.set(pose,out);return out;
+   };
+  },
   capture(){const data=new Float32Array(size);let offset=0;nodes.forEach((node,i)=>{
    node.position.toArray(data,offset);node.quaternion.toArray(data,offset+3);node.scale.toArray(data,offset+7);data[offset+10]=Number(node.visible);offset+=11;
    const morphs=(node as Object3D&{morphTargetInfluences?:number[]}).morphTargetInfluences;
