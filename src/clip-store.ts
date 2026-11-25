@@ -6,7 +6,8 @@ export type ReplayCameraMode='drone'|'water'|'jetski'|'free'|'fly';
  * looks (world x, y, z, yaw, pitch), the move recorded as it flew (flat keys of clip time, x, y, z, yaw, pitch),
  * and whether it keeps the rider in the middle of the frame wherever it is. */
 export interface ReplayFlyCamera {pose:[number,number,number,number,number];path?:number[];track:boolean}
-export interface ReplayCameraOptions {mode:ReplayCameraMode;fov:number;shake:number;yaw:number;pitch:number;distance:number;pan:[number,number,number];fly?:ReplayFlyCamera}
+export interface ReplayCameraOptions {mode:ReplayCameraMode;fov:number;shake:number;yaw:number;pitch:number;distance:number;pan:[number,number,number];fly?:ReplayFlyCamera;
+ /** Depth of field: the background behind the rider thrown out of focus, as a long lens does. On unless false. */dof?:boolean}
 export const DEFAULT_REPLAY_CAMERA:ReplayCameraOptions={mode:'jetski',fov:48,shake:0,yaw:.55,pitch:.25,distance:10,pan:[0,0,0]};
 /** `sound`: the game sound heard under the clip (game-audio-tape.ts); clips saved before it was recorded have none. */
 /** `rig`: the names of the surfer's parts its poses were recorded on (super-air-replay-pose.ts), so it still plays after

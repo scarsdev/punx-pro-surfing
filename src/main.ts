@@ -1669,15 +1669,18 @@ const setTrickBlur=(enabled:boolean)=>{trickBlur.enabled=enabled;saveTrickBlur(t
 let filmGrain=readLensEffect(trickBlurStorage,'grain'),depthOfField=readLensEffect(trickBlurStorage,'dof');
 // Fly Around's own lens, FILM or CLEAR (cine-lens.ts, FLY_LOOK), whatever those two say.
 let flyLook=readFlyLook(trickBlurStorage);const flyLens=createCineLens();
-/** The wave pool's long lens in a replay (pool-lens.ts), focused on the rider as replayed (his board, as the replay
- * camera frames him), minding Film Grain and Depth Of Field; none away from the pool. */
-const replayLens=createCineLens();
+/** A replay's long lens (pool-lens.ts), focused on the rider as replayed (his board, as the replay camera frames him):
+ * the background behind him out of focus. At every break (the user, Nov 25 2026: "add DOF to replays"; it was the wave
+ * pool's alone): the instant replay minds the pause menu's Depth Of Field, a cutting-room shot its own tick. The pool's
+ * grain stays the pool's, minding Film Grain. */
+const replayLens=createCineLens();let studioDof=true;
 function poolReplayLens(){
  // (And V6 · Reef's grade, at every break: reef-look.ts.)
  replayLens.grade=reefLook?1:0;
- if(!isWavePool)return reefLook?replayLens:undefined;
+ const dof=studio?.active?studioDof:depthOfField;
+ if(!isWavePool&&!dof){replayLens.dof=0;replayLens.grainAll=0;return reefLook?replayLens:undefined;}
  camera.updateMatrixWorld();surferLab.focusSubjects[0].getWorldPosition(cineFocusPoint);cineFocusPoint.y+=.6;
- return holdPoolLens(replayLens,-cineFocusPoint.applyMatrix4(camera.matrixWorldInverse).z,filmGrain,depthOfField);
+ return holdPoolLens(replayLens,-cineFocusPoint.applyMatrix4(camera.matrixWorldInverse).z,isWavePool&&filmGrain,dof);
 }
 const setFlyLook=(look:FlyLook)=>{flyLook=look;saveFlyLook(trickBlurStorage,look);};
 if(import.meta.hot)import.meta.hot.dispose(()=>trickBlur.dispose());
@@ -5480,7 +5483,7 @@ studio=createReplayStudio({canvas:renderer.domElement,rig:()=>studioPose?.keys,p
   // before clips kept them plays only if the rig has not changed since.
   let poseA=sample.a.pose,poseB=sample.b.pose;
   if(rig){if(!studioFits.has(rig))studioFits.set(rig,studioPose.adapter(rig));const fit=studioFits.get(rig);if(fit){poseA=fit(poseA,studioSaved.pose);poseB=fit(poseB,studioSaved.pose);}}
-  if(poseA.length!==studioSaved.pose.length)throw Error('it was saved with an older version of the game, on a surfer model that has since changed.');const world=sample.a.world as typeof studioWorld;studioWorld=world;surferLab.setReplayBoard(world?.settings.equipment,world?.flex,world?boardLength(world.settings.equipment,world.settings.height):undefined);if(world?.settings){Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,world.settings);if(settings.profile&&settings.waveVariant!==undefined)setBreakVariant(settings.profile,settings.waveVariant);}if(world?.handedness){handedness=world.handedness;waveWorld.scale.x=handedness;}if(world?.weather){weatherSelection=world.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;}if(world?.sky)lighting.weatherSky.value.fromArray(world.sky);if(world?.sun!==undefined)lighting.weatherSun.value=world.sun;if(world?.outfit)surferLab.outfit=world.outfit;studioPose.apply(poseA,poseB,sample.mix);applyStudioCamera(camera,sample,options);breakEnvironment.followCamera(camera);const live=time;try{time=sample.worldTime;updateWave(false);}finally{time=live;}
+  if(poseA.length!==studioSaved.pose.length)throw Error('it was saved with an older version of the game, on a surfer model that has since changed.');const world=sample.a.world as typeof studioWorld;studioWorld=world;surferLab.setReplayBoard(world?.settings.equipment,world?.flex,world?boardLength(world.settings.equipment,world.settings.height):undefined);if(world?.settings){Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,world.settings);if(settings.profile&&settings.waveVariant!==undefined)setBreakVariant(settings.profile,settings.waveVariant);}if(world?.handedness){handedness=world.handedness;waveWorld.scale.x=handedness;}if(world?.weather){weatherSelection=world.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;}if(world?.sky)lighting.weatherSky.value.fromArray(world.sky);if(world?.sun!==undefined)lighting.weatherSun.value=world.sun;if(world?.outfit)surferLab.outfit=world.outfit;studioPose.apply(poseA,poseB,sample.mix);applyStudioCamera(camera,sample,options);studioDof=options.dof!==false;breakEnvironment.followCamera(camera);const live=time;try{time=sample.worldTime;updateWave(false);}finally{time=live;}
   // The clip's own kayakers, hurdles and animals where and as they were (a clip saved before they were recorded: none),
   // never the live wave's.
   wildlifeView.group.visible=false;hazardFaceMark.clear();{const wave=studioWorld?.settings??rideWaveSettings();replayWildlife.replay(readWildlifeFrame(sample.a.world),readWildlifeFrame(sample.b.world),sample.mix,(x,u)=>sampleTravellingWave(x,u,sample.worldTime,wave),sample.worldTime);}
