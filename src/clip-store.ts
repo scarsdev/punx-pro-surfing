@@ -47,7 +47,7 @@ export function prepareLibrary(library:ClipLibrary):ClipLibrary {
 }
 export function makeStoredClip(frames:SessionReplayFrame[],label:string,kind:HighlightKind,thumbnail?:string,sound?:ClipSound):StoredClip {return {id:replayId(),created:Date.now(),label:label.slice(0,80),kind,frames,in:frames[0].time,out:frames[frames.length-1].time,thumbnail,...(sound?{sound}:{}),bytes:frames.reduce((n,f)=>n+replayFrameBytes(f),0)+(thumbnail?.length??0)+(sound?.pcm.size??0)};}
 export function addStoredClip(library:ClipLibrary,clip:StoredClip):ClipLibrary {
- if(library.clips.length>=CLIP_LIMIT)throw new Error(`Clip library is full (${CLIP_LIMIT}). Delete an unused clip to save another.`);
+ if(library.clips.length>=CLIP_LIMIT)throw new Error(`Clip roll full (${CLIP_LIMIT}) · delete a clip to save another`);
  if(libraryBytes(library)+clip.bytes>LIBRARY_BYTE_LIMIT)throw new Error('Clip library reached 180 MB. Delete unused clips or project music to make room.');
  return {...library,clips:[clip,...library.clips]};
 }
