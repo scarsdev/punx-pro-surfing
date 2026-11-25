@@ -4,6 +4,8 @@ export interface Sponsor {id:string;name:string;
  /** Wide lockup, for "Presented by". */lockup:string;
  /** Compact mark, for the "Brought to you by our sponsors" row. */mark:string}
 export const SPONSORS:readonly Sponsor[]=[
- {id:'natural-selection',name:'Natural Selection',lockup:'/assets/sponsors/natural-selection.png',mark:'/assets/sponsors/natural-selection-nst.png'},
+ // (Wilderness: the user's own wordmark, Nov 25 2026, in place of the Natural Selection marks. It has no compact mark,
+ // so the sponsors row shows the wordmark too, on a canvas the row can size by height. A black copy is beside them.)
+ {id:'wilderness',name:'Wilderness',lockup:'/assets/sponsors/wilderness.png',mark:'/assets/sponsors/wilderness-mark.png'},
 ];
 export const PRESENTING_SPONSOR:Sponsor=SPONSORS[0];
