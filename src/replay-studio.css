@@ -41,3 +41,6 @@ body.replay-studio-active>#app>:not(#viewport),body.replay-studio-active>:not(#a
 /* A delete button pressed once: it asks to be pressed again. */
 #replay-studio button[data-armed=true]{background:#ffe23d!important;color:#072533!important;border-color:#ffe23d!important}
 #replay-studio button[data-armed=true]::after{content:" · PRESS AGAIN"}
+/* After a clip is recorded for Instagram: the way there, and the share sheet where the browser has one. */
+#replay-studio [data-role=instagram]{color:#072533;background:#ffe23d;padding:8px 12px;font-weight:800;text-decoration:none;white-space:nowrap}
+#replay-studio [data-role=instagram][hidden],#replay-studio [data-action=share-film][hidden]{display:none}

@@ -5,6 +5,9 @@ export interface ReplayExportRequest {
  music?:Blob;musicOffset?:number;musicVolume?:number;progress?:(seconds:number)=>void;
  /** The clips' own game sound, laid on the timeline (replay-sound.ts), at `volume` (0-1). */
  sound?:{segments:readonly ScheduledSound[];volume:number};
+ /** Drawn over every frame of the film (the player's username plate): the film is then recorded off a copy of the
+  * canvas with it on, as the page's own overlays are not part of the game's canvas. */
+ overlay?:(ctx:CanvasRenderingContext2D,width:number,height:number)=>void;
 }
 /** MP4 first (H.264 with AAC: every editor opens it), where the browser can record it; WebM otherwise. */
 const EXPORT_TYPES=['video/mp4;codecs=avc1.640033,mp4a.40.2','video/mp4;codecs=avc1.64002A,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
@@ -29,7 +32,10 @@ export async function exportReplayFilm(request:ReplayExportRequest):Promise<Blob
  let recorder:MediaRecorder|undefined,sources:AudioScheduledSourceNode[]=[];
  const sound=request.sound?.segments.length?request.sound:undefined;
  try{
-  request.render(0);stream=request.canvas.captureStream(60);
+  // (With an overlay, each frame is copied to a second canvas, the overlay drawn on it, and that one recorded.)
+  const film=request.overlay?document.createElement('canvas'):undefined,pen=film?.getContext('2d')??undefined;
+  const frame=(t:number)=>{request.render(t);if(film&&pen){if(film.width!==request.canvas.width||film.height!==request.canvas.height){film.width=request.canvas.width;film.height=request.canvas.height;}pen.drawImage(request.canvas,0,0);request.overlay!(pen,film.width,film.height);}};
+  frame(0);stream=(film&&pen?film:request.canvas).captureStream(60);
   let destination:MediaStreamAudioDestinationNode|undefined;
   if(request.music||sound){context=new AudioContext();await context.resume();destination=context.createMediaStreamDestination();}
   if(request.music){
@@ -70,7 +76,7 @@ export async function exportReplayFilm(request:ReplayExportRequest):Promise<Blob
     if(request.signal.aborted){abort();return;}
     try{
      const elapsed=audioClock?context!.currentTime-t0:(now-start)/1000;if(elapsed>=0)startMusic();
-     const t=Math.max(0,Math.min(request.duration,elapsed));request.render(t);request.progress?.(t);if(t>=request.duration){stop();return;}raf=requestAnimationFrame(tick);
+     const t=Math.max(0,Math.min(request.duration,elapsed));frame(t);request.progress?.(t);if(t>=request.duration){stop();return;}raf=requestAnimationFrame(tick);
     }catch(e){stop(e instanceof Error?e:new Error(String(e)));}
    };
    if(!audioClock)startMusic();

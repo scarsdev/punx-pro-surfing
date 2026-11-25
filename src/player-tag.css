@@ -1,0 +1,9 @@
+/* The player's username in the very bottom-right corner of the game screen (player-tag.ts): navy on a slanted yellow
+   plate, flush with both edges, small enough to sit under the HUD. */
+.player-tag{position:fixed;right:0;bottom:0;z-index:44;padding:4px 12px 4px 20px;background:#ffe23d;color:#081a3d;
+ font:italic 900 clamp(11px,1.5vh,14px)/1.2 var(--bug-font,var(--obj-font,"Barlow Semi Condensed","Avenir Next Condensed","Arial Narrow",Arial,sans-serif));
+ letter-spacing:.08em;text-transform:uppercase;clip-path:polygon(10px 0,100% 0,100% 100%,0 100%);pointer-events:none;user-select:none;animation:player-tag-in .5s cubic-bezier(.2,.9,.3,1) both}
+.player-tag[hidden]{display:none}
+@keyframes player-tag-in{from{transform:translateX(100%)}to{transform:none}}
+/* (Out of the way of the cutting room, which records its own.) */
+body.replay-studio-active .player-tag{display:none}

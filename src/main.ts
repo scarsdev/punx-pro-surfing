@@ -300,6 +300,7 @@ import {createRainbow,rainbowOverride,waveHasRainbow} from './rainbow';
 import {freeSurfBoardFromQuery} from './free-surf-board';
 import {boardsDevOpen,unlockBoard,unlockedBoards} from './board-unlocks';
 import {ownedBreaks,stageBreakAllowed,isOwnItem,lockInfo,type OwnItem} from './ownership';
+import {mountPlayerTag} from './player-tag';
 import {showUnlockBanner,watchUnlocks} from './unlock-celebration';
 import {QUIVER} from './surf-quiver';
 import {breakPacingLayout} from './break-profile';
@@ -5505,6 +5506,8 @@ sessionTools.querySelector<HTMLButtonElement>('[data-priority]')!.onclick=passWa
 sessionTools.querySelector<HTMLButtonElement>('[data-next-wave]')!.onclick=catchNextWave;
 window.addEventListener('keydown',e=>{if(e.repeat||(e.target as HTMLElement).closest('input,select,textarea,dialog')||studio?.active)return;if(e.code==='KeyP'){e.preventDefault();passWave();}});
 if(import.meta.hot)import.meta.hot.dispose(()=>{studio?.dispose();sessionDesk?.dispose();sessionCrowd.dispose();sessionTools.remove();lineupNotice.remove();expansionNotice.remove();});
+// The player's username, in the very bottom-right corner of the game screen (player-tag.ts).
+mountPlayerTag();
 const pauseNav=document.querySelector('.pause-lounge nav');
 // Clips are saved only here, by the player (the user, Nov 25 2026: "it only saves a clip if you pause and press save",
 // then "make it save 15/30/45 secs"): the last 15, 30 or 45 seconds of the surf, named for the break.
