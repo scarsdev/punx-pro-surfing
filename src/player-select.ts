@@ -77,7 +77,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  // More places in the lineup, still to be unlocked: they can be highlighted (LOCKED SURFER), never locked in.
  for(let i=0;i<LOCKED_SLOTS;i++){
   const n=SURFERS.length+i,button=document.createElement('button');button.type='button';button.className='select-tile is-locked';button.setAttribute('aria-label','Locked surfer');button.style.setProperty('--tile-index',String(n));
-  button.innerHTML=`<span class="select-number">${String(n+1).padStart(2,'0')}</span><span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span>`;
+  button.innerHTML=`<span class="select-number">${String(n+1).padStart(2,'0')}</span><span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span><span class="select-tile-lock" aria-hidden="true">LOCKED</span>`;
   button.onclick=()=>choose(n,true);button.onfocus=()=>{if(visible&&!locked)choose(n,false);};grid.append(button);buttons.push(button);
  }
  // Secret surfers (secret-surfers.ts: unlocked by cheat codes) have those places, first first: a dark silhouette and how
@@ -117,8 +117,8 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
    button.setAttribute('aria-label',surfer?surfer.name:shadow?'Locked secret surfer':'Locked surfer');button.style.setProperty('--tile-accent',(surfer??shadow)?.accent??'');
    const number=`<span class="select-number">${String(n+1).padStart(2,'0')}</span>`;
    button.innerHTML=surfer?`<span class="select-tile-art" aria-hidden="true"></span>${number}<span class="select-tile-name">${surfer.last.toUpperCase()}</span>`
-    :shadow?`<span class="select-tile-art select-tile-shadow" aria-hidden="true"></span>${number}<span class="select-tile-name">SECRET SURFER</span>`
-    :`${number}<span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span>`;
+    :shadow?`<span class="select-tile-art select-tile-shadow" aria-hidden="true"></span>${number}<span class="select-tile-name">SECRET SURFER</span><span class="select-tile-lock" aria-hidden="true">LOCKED</span>`
+    :`${number}<span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span><span class="select-tile-lock" aria-hidden="true">LOCKED</span>`;
    if(surfer){paintSurferPortrait(button.querySelector<HTMLElement>('.select-tile-art')!,surfer);const image=new Image();image.src=surfer.portrait;}
    if(shadow)paintSilhouette(button.querySelector<HTMLElement>('.select-tile-art')!,shadow);
   }
