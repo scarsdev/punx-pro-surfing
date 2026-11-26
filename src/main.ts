@@ -652,7 +652,7 @@ function hueyCue(id:'huey:spent'|'huey:found'|'huey:last-wave'){try{hueyCues.set
 const hueyTapeOpen=()=>!!ladder&&!!ladderVenue&&tapeFor(ladderVenue,ladderTier).some(g=>!!g.read&&!ladder!.goals[g.id]?.done);
 function paintHueys(){
  if(!hueyHud)return;
- if(hueyKind==='tape')hueyHud.set(hueysHeld,hueyStage&&hueyTapeOpen()?{left:wavesLeft(hueyStage),limit:hueyStage.limit,last:hueyLastWave,wave:Math.min(hueyStage.limit,hueyStage.used+(hueyOnWave?0:1))}:undefined);
+ if(hueyKind==='tape')hueyHud.set(hueysHeld,hueyStage&&hueyTapeOpen()?{left:wavesLeft(hueyStage),limit:hueyStage.limit,last:hueyLastWave,goal:true,wave:Math.max(1,Math.min(hueyStage.limit,hueyStage.used+(hueyOnWave?0:1)))}:undefined);
  else if(hueyKind==='showdown'&&showdown)hueyHud.set(hueysHeld,{left:Math.max(0,showdown.limit-showdown.waves),limit:showdown.limit,last:!showdown.over&&showdown.waves>=showdown.limit,wave:Math.min(showdown.limit,showdown.waves+(hueyOnWave?0:1))});
  else{const used=Math.max(heat.entrants[0].waves.length,heat.priority?.attempts.player??0);hueyHud.set(hueysHeld,{left:Math.max(0,HEAT_WAVE_LIMIT-used),limit:HEAT_WAVE_LIMIT,last:used>=HEAT_WAVE_LIMIT&&!heat.finished,wave:Math.min(HEAT_WAVE_LIMIT,heat.entrants[0].waves.length+1)});}
 }
@@ -666,7 +666,7 @@ function hueyWaveRidden(){
  if(hueyLastWave)hueyLastWaveCall();
 }
 /** A goal made on the tape: the full set of waves again. */
-function hueyGoalMade(){if(!hueyStage)return;refillWaves(hueyStage);writeHueyStage(hueySession,hueyStage);hueyLastWave=false;}
+function hueyGoalMade(){if(!hueyStage)return;refillWaves(hueyStage);writeHueyStage(hueySession,hueyStage);hueyLastWave=false;if(hueyTapeOpen())hueyHud?.fresh(hueyStage.limit);}
 /** Before a session's next wave: out of waves, the continue screen comes up instead. */
 function hueyGate(){
  if(hueyScreens.open)return true;

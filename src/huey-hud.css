@@ -22,6 +22,11 @@
 #huey-waves[hidden]{display:none}
 #huey-waves .huey-wave{height:11px;width:auto;fill:#7fe9ff}
 #huey-waves b{font-weight:900;min-width:1ch}
+#huey-waves i{font:700 9px/1 system-ui,sans-serif;letter-spacing:.16em;color:#7fe9ff;margin-left:4px}
+#huey-waves i:empty{display:none}
+#huey-waves.fresh{background:#ffe23d;color:#0b1f3a;animation:huey-fresh .5s ease-out}
+#huey-waves.fresh i,#huey-waves.fresh .huey-wave{color:#0b1f3a;fill:#0b1f3a}
+@keyframes huey-fresh{from{transform:scale(1.25)}to{transform:none}}
 #huey-waves b small{font-size:10px;letter-spacing:.1em;opacity:.7}
 #huey-waves.low b{color:#7fe9ff}
 #huey-hud.spent .hh-row{animation:huey-spent .6s ease-out}
