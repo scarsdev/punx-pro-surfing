@@ -19,12 +19,21 @@ export function createCareerTapeHud(parent:HTMLElement=document.body){
  list.innerHTML='<div class="objl-head"><b></b><span></span></div><ol></ol>';
  const banner=document.createElement('div');banner.id='objective-banner';banner.hidden=true;banner.setAttribute('role','status');
  banner.innerHTML='<strong></strong><div class="ob-detail"><b></b><small></small></div>';
- parent.append(bar,list,banner);
+ // The whole tape along the bottom of the screen while a wave is ridden (the user, Nov 26 2026: "goal list viewable
+ // at bottom of screen all times so user can see what few goals they want to try tick off per wave"): short names, a
+ // diamond each, ticked as made (the wave under way's at once). The full list at the left takes over between waves.
+ const strip=document.createElement('div');strip.id='objective-strip';strip.hidden=true;strip.setAttribute('role','region');strip.setAttribute('aria-label','Goals');
+ parent.append(bar,list,banner,strip);
  const head=bar.querySelector<HTMLElement>('.obj-head span')!,task=bar.querySelector<HTMLElement>('.obj-task')!,count=bar.querySelector<HTMLElement>('.obj-count')!,share=bar.querySelector<HTMLElement>('.obj-share')!,hint=bar.querySelector<HTMLElement>('.obj-hint')!;
  const rows=list.querySelector('ol')!;
  let venue='',tape:readonly TapeGoal[]=[],goals:Readonly<Record<string,GoalState|undefined>>={},inHeat=false;
+ // Goals the wave under way has already made (main.ts, from the ride so far): not saved or ticked until the wave ends,
+ // but the bar moves on to the next at once (the user, Nov 26 2026: "cycles to showing the next urgent goal to
+ // complete ... as soon as any goal is completed").
+ let madeNow:ReadonlySet<string>=new Set();
+ const upNext=()=>nextObjective(tape,madeNow.size?{...goals,...Object.fromEntries([...madeNow].map(id=>[id,{value:0,done:true}]))}:goals,inHeat);
  // The objective on the bar, how long it has been there (NEXT OBJECTIVE, then its own title), and what's shown.
- let onBar:TapeGoal|undefined,barAge=Infinity,barShown:boolean|undefined,listShown:boolean|undefined,lastCount='';
+ let onBar:TapeGoal|undefined,barAge=Infinity,barShown:boolean|undefined,listShown:boolean|undefined,stripShown:boolean|undefined,lastCount='';
  type Banner={kicker:string;label:string;detail:string;kind?:'mission'};
  // A banner ends with its swipe (the 3 s CSS animation), so a slow frame never holds it past what's seen; `age` (game
  // time) only backs that up.
@@ -52,6 +61,16 @@ export function createCareerTapeHud(parent:HTMLElement=document.body){
   }));
   hint.hidden=!hint.childNodes.length;lastCount='';paintCount(false);paintHead();
  };
+ const paintStrip=()=>{
+  const next=upNext()?.id;
+  strip.replaceChildren(...tape.map(g=>{
+   const s=goals[g.id],done=!!s?.done||madeNow.has(g.id),secret=g.hidden&&!done,el=document.createElement('span');
+   el.dataset.done=String(done);el.dataset.next=String(g.id===next);el.dataset.kind=g.hidden?'hidden':'goal';
+   const name=secret?'Hidden':objectiveText(g).title||g.label,c=done||secret?'':objectiveCount(g,s);
+   el.innerHTML='<i></i><b></b>';el.querySelector('b')!.textContent=name;if(c){const em=document.createElement('em');em.textContent=c;el.append(em);}
+   return el;
+  }));
+ };
  const paintList=()=>{
   const done=tape.filter(g=>goals[g.id]?.done).length,next=nextObjective(tape,goals,inHeat)?.id,clue=hiddenClue(tape,goals);
   list.querySelector('.objl-head b')!.textContent=venue;list.querySelector('.objl-head span')!.textContent=`Goal tape · ${done}/${tape.length}`;
@@ -68,9 +87,11 @@ export function createCareerTapeHud(parent:HTMLElement=document.body){
  return {
   /** The venue's tape and where each goal stands; `heat` when this session is a heat (its goals come into play). */
   render(name:string,next:readonly TapeGoal[],state:Readonly<Record<string,GoalState|undefined>>,heat=false){
-   venue=name;tape=next;goals=state;inHeat=heat;paintList();
-   if(onBar&&nextObjective(tape,goals,inHeat)?.id===onBar.id)paintCount(true);
+   venue=name;tape=next;goals=state;inHeat=heat;paintList();paintStrip();
+   if(onBar&&upNext()?.id===onBar.id)paintCount(true);
   },
+  /** The goals the wave being ridden has made so far (none: between waves). */
+  madeOnWave(ids:ReadonlySet<string>){madeNow=ids;paintStrip();},
   /** Goals made on the wave just finished: OBJECTIVE COMPLETE for each in turn, and MISSION COMPLETE if that was the
    * tape's last. */
   complete(made:readonly TapeGoal[],tally:string){
@@ -84,13 +105,16 @@ export function createCareerTapeHud(parent:HTMLElement=document.body){
   update(dt:number,between:boolean,hidden=false){
    if(bannerOn){age+=dt;if(age>BANNER_SECONDS+1.5)advance();}
    // The bar steps off for a banner and comes back with whatever is next (NEXT OBJECTIVE again if it changed).
-   const next=nextObjective(tape,goals,inHeat),want=!hidden&&!!next&&!bannerOn;
+   const next=upNext(),want=!hidden&&!!next&&!bannerOn;
    if(want&&next!==onBar){paintBar(next);restart(bar,'enter');}
    if(want!==barShown){bar.hidden=!want;barShown=want;if(want)restart(bar,'enter');}
    if(barAge<NEXT_SECONDS){barAge+=dt;if(barAge>=NEXT_SECONDS)paintHead();}
    const wantList=between&&!hidden&&tape.length>0;if(wantList!==listShown){list.hidden=!wantList;listShown=wantList;if(wantList)restart(list,'enter');}
+   const wantStrip=!between&&!hidden&&tape.length>0;if(wantStrip!==stripShown){strip.hidden=!wantStrip;stripShown=wantStrip;
+    // (Clear of the score bug along the bottom edge, where it is up.)
+    if(wantStrip){const bug=document.getElementById('heat-bug')?.getBoundingClientRect();strip.style.bottom=bug&&bug.height&&bug.top>window.innerHeight*.6?`${Math.round(window.innerHeight-bug.top+8)}px`:'';}}
   },
-  dispose(){bar.remove();list.remove();banner.remove();},
+  dispose(){bar.remove();list.remove();banner.remove();strip.remove();},
  };
 }
 export type CareerTapeHud=ReturnType<typeof createCareerTapeHud>;

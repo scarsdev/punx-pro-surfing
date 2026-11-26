@@ -124,3 +124,10 @@ test('rideZones lays out J-Bay\'s stretches, the Impossibles among them, in orde
  assert.ok(stretches.every((z,i)=>z.end>z.start&&(!i||z.start>=stretches[i-1].start)));
  assert.deepEqual(rideZones({...ridingDefaults}),[]);
 });
+
+test('peek reads the wave so far without ending it', () => {
+ const log=createRideLog();assert.equal(log.peek(),undefined);
+ log.begin(start());log.step({x:10,speed:8,riding:true},[]);
+ const so=log.peek()!;assert.equal(so.end,'wipeout','read as a fall now: only what is certain');assert.equal(so.distance,10);
+ assert.ok(log.active,'still under way');assert.equal(log.finish(5)!.end,'made');
+});

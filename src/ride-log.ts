@@ -148,6 +148,14 @@ export function createRideLog(){
    if(!ride)return;wipeout={reason,severity,breath};const s=current();if(s)s.wiped=true;breakRun();
    for(const z of zones)if(z.entered&&!z.log.made)z.log.wiped=true;
   },
+  /** The wave so far, still being ridden, read as if it ended in a fall now: what it has already made for certain
+   * (the next-objective bar moves on mid-wave: the user, Nov 26 2026). Nothing is ended. */
+  peek():RideSummary|undefined{
+   if(!ride)return;const r=ride;
+   return {id:r.id,breakId:r.breakId,side:r.side,board:r.board,height:r.height,perfectWave:!!r.perfectWave,
+    moves,bailed,lames,perfects,deadCentres,tubes,sections,sectionChain,moveChain,pumps,topSpeed,distance:Math.max(0,lastX-r.x),
+    end:'wipeout',fork,zones:zones.filter(z=>z.entered).map(z=>z.log),score:0};
+  },
   /** The wave is over: its summary, and the log stands idle until the next begin. */
   finish(score:number,reason?:string,severity=0,breath=0):RideSummary|undefined{
    if(!ride)return;

@@ -5,7 +5,8 @@ import type {LadderTier,LadderVenue} from './career-ladder';
  * goal and then they need to use a continue. 3 continues (maybe we call them HUEYS…) and your gameover"), named for
  * Huey, the surfers' god of surf. Pure rules and the save; the screens are huey-screens.ts, the HUD huey-hud.ts.
  *
- * - A tour stage gives HUEYS.waves waves to make its goal. A wave is used once it is being ridden (the pop-up made); a
+ * - A tour stage gives HUEYS.waves waves for all of its goals together (the user, Nov 26 2026: "10 waves per goal stage
+ *   ... users can learn to tick off 2-3-4 goals per wave"); a goal made hands none back. A wave is used once it is being ridden (the pop-up made); a
  *   missed paddle costs nothing.
  * - Out of waves without the goal: a HUEY buys another set at the same stage, or the run is given up.
  * - No HUEYS left, or the continue declined: game over. Back to the PRO TOUR with the stage not passed; the HUEYS in
@@ -89,7 +90,7 @@ export const newHueyStage=(id:string,limit:number=HUEYS.waves):HueyStage=>({id,l
 export const wavesLeft=(s:HueyStage)=>Math.max(0,s.limit-s.used);
 /** A wave is being ridden: one used. False when there was none left to use. */
 export function useWave(s:HueyStage){if(s.used>=s.limit)return false;s.used++;return true;}
-/** The goal made, or a HUEY spent: a fresh set of waves. */
+/** A HUEY spent: a fresh set of waves. */
 export function refillWaves(s:HueyStage){s.used=0;}
 /** Where a stage with its waves gone stands: the continue offered with a HUEY in hand, else game over. */
 export const stageVerdict=(s:HueyStage,held:number):'playing'|'continue'|'game-over'=>wavesLeft(s)>0?'playing':held>0?'continue':'game-over';

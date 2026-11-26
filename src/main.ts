@@ -597,6 +597,14 @@ function recordTapeEvent(){
  if(event&&place)tapeResult(recordLadderEvent(ladder,ladderVenue,{id:event.id,place},ladderTier));
 }
 /** Goals moved on the tape: saved, the tape and board repainted, and any made called out. */
+/** Mid-wave, a few times a second: the goals the ride so far has made for certain, so the bar shows the next one. */
+let tapeLiveAt=0,tapeLiveIds='';
+function tapeLive(now:number){
+ if(!careerTape||!ladder||!ladderVenue||now<tapeLiveAt)return;tapeLiveAt=now+250;
+ const peek=rideLog.peek();let made:string[]=[];
+ if(peek&&peek.breakId===ladderVenue){peek.letters=comboLetters.complete?5:0;made=recordLadderRide(ladder,ladderVenue,peek,ladderTier).completed.map(g=>g.id);}
+ const ids=made.join('|');if(ids!==tapeLiveIds){tapeLiveIds=ids;careerTape.madeOnWave(new Set(made));}
+}
 function tapeResult(result:{ladder:NonNullable<typeof ladder>;completed:import('./career-ladder').TapeGoal[]}){
  if(!ladderVenue||result.ladder===ladder)return;
  const warmedUp=!!ladder&&warmUp(ladder,ladderVenue).ready;
@@ -665,8 +673,8 @@ function hueyWaveRidden(){
  writeHueyStage(hueySession,hueyStage);hueyLastWave=wavesLeft(hueyStage)===0;
  if(hueyLastWave)hueyLastWaveCall();
 }
-/** A goal made on the tape: the full set of waves again. */
-function hueyGoalMade(){if(!hueyStage)return;refillWaves(hueyStage);writeHueyStage(hueySession,hueyStage);hueyLastWave=false;}
+/** A goal made on the tape. */
+function hueyGoalMade(){/* (No fresh waves for a goal made: the user, Nov 26 2026, the stage's ten are for all of its goals.) */}
 /** Before a session's next wave: out of waves, the continue screen comes up instead. */
 function hueyGate(){
  if(hueyScreens.open)return true;
@@ -5720,7 +5728,7 @@ function frame(now:number){
  crowdWarning=surfMotion?sessionCrowd.update(time,settings,surfMotion.x,surfMotion.u,sessionSetup.crowds&&!rideFinish.active):'';
  const cloudDrift=sessionSetup.weatherDrift?.12+.12*Math.sin(time/24+(settings.conditions?.seed??1)) :0;
  lighting.weatherSky.value.y=THREE.MathUtils.clamp(weatherConditions.cover+cloudDrift,0,1);lighting.weatherSky.value.z=THREE.MathUtils.clamp(weatherConditions.dark+cloudDrift*.6,0,1);lighting.weatherSun.value=weatherConditions.sun*(1-cloudDrift*.6);
- updateBoostFeedback(dt);superWedgeHud.update(paused?0:dt,!surferLab.enabled||rideFinish.active);careerTape?.update(paused?0:dt,!surfMotion||waveCloseout.active||isDynamic(surfMotion)&&surfMotion.takeoff?.phase==='paddling',!surferLab.enabled||rideFinish.active);socialHud.update(paused?0:dt);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();
+ updateBoostFeedback(dt);superWedgeHud.update(paused?0:dt,!surferLab.enabled||rideFinish.active);tapeLive(performance.now());careerTape?.update(paused?0:dt,!surfMotion||waveCloseout.active||isDynamic(surfMotion)&&surfMotion.takeoff?.phase==='paddling',!surferLab.enabled||rideFinish.active);socialHud.update(paused?0:dt);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();
  if(flyAround.active)flyAround.update(impactDt);else{updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);}
  // The filmed views draw from further out (game-camera.ts FILMED_NEAR): the far coast resolves without stripes.
  {const near=flyAround.active||povActive||!cineView?.1:filmedNear(camera.position,camera.getWorldDirection(filmedNearDirection),camera.fov,ocean.position.y,previousRider);

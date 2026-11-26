@@ -96,7 +96,7 @@ body:has(#recent-waves-hud:not([hidden])) #next-objective{top:calc(max(22px,env(
 @keyframes ob-fade{0%,100%{opacity:0}8%,92%{opacity:1}}
 :where(html.motion-reduced) :is(#next-objective.enter *,#next-objective .flip,#objective-list.enter,#objective-list.enter li){animation:none}
 
-body.super-air-replaying :is(#next-objective,#objective-list,#objective-banner){visibility:hidden!important}
+body.super-air-replaying :is(#next-objective,#objective-list,#objective-banner,#objective-strip){visibility:hidden!important}
 
 /* Short screens (a phone on its side): everything smaller, the list's rows tight, so it fits between the bar and the
    score bug. */
@@ -129,3 +129,20 @@ body.super-air-replaying :is(#next-objective,#objective-list,#objective-banner){
  #objective-banner strong{font-size:30px}
  #objective-banner .ob-detail{max-width:none;border-left:0;padding-left:0;text-align:center}
 }
+
+/* The tape along the bottom while a wave is ridden (career-tape-hud.ts). */
+#objective-strip{position:fixed;z-index:8;left:12vw;right:12vw;bottom:max(8px,env(safe-area-inset-bottom));box-sizing:border-box;
+ display:flex;flex-wrap:wrap;justify-content:center;gap:3px 6px;pointer-events:none;font:700 13px/1.2 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+#objective-strip[hidden]{display:none}
+#objective-strip span{display:flex;align-items:center;gap:6px;padding:4px 9px 4px 7px;background:#0b1f3ad9;color:#ffffffd0;white-space:nowrap;max-width:300px}
+#objective-strip b{font-weight:700;overflow:hidden;text-overflow:ellipsis}
+#objective-strip i{flex:none;width:8px;height:8px;transform:rotate(45deg);border:1.5px solid #ffffffd0;box-sizing:border-box}
+#objective-strip em{font-style:normal;color:#ffe23d;font-variant-numeric:tabular-nums}
+#objective-strip span[data-next=true]{color:#fff;box-shadow:inset 0 -2px #ffe23d}
+#objective-strip span[data-next=true] i{border-color:#ffe23d}
+#objective-strip span[data-done=true]{color:#ffffff75;background:#0b1f3a99}
+#objective-strip span[data-done=true] b{text-decoration:line-through}
+#objective-strip span[data-done=true] i{border-color:#ffe23d;background:#ffe23d}
+#objective-strip span[data-kind=hidden]:not([data-done=true]) i{border-style:dashed}
+body.hud-hidden #objective-strip,body.ride-finale #objective-strip{display:none}
+@media(max-width:900px){#objective-strip{left:3vw;right:3vw;font-size:9px}#objective-strip span{padding:3px 6px}}
