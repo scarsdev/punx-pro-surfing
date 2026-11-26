@@ -133,13 +133,3 @@ test('the HUD row shows every HUEY in hand, the spent ones of the three dimmed, 
 test('the HUEY sounds have Audio Settings slots, silent until assigned',()=>{
  for(const id of ['huey:spent','huey:found','huey:last-wave','screen:continue','screen:game-over']){const e=AUDIO_EVENTS.find(x=>x.id===id);assert(e,id);assert.equal((e as {defaultClip?:string}).defaultClip,undefined,id);}
 });
-
-test('the stage counts every wave ridden, through goals made and a reload', () => {
- const stage=newHueyStage('tape:a:grom:duranbah');
- for(let i=0;i<4;i++){useWave(stage);refillWaves(stage);}
- assert.equal(stage.ridden,4,'four waves that each made a goal');assert.equal(wavesLeft(stage),10);
- useWave(stage);useWave(stage);assert.equal(stage.ridden,6);assert.equal(wavesLeft(stage),8);
- const store={v:JSON.stringify(stage),getItem(){return this.v;}};
- assert.equal(readHueyStage(store,stage.id).ridden,6);
- assert.equal(readHueyStage({getItem:()=>JSON.stringify({id:stage.id,limit:10,used:3})},stage.id).ridden,3,'a save from before the count');
-});

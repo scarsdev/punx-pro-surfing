@@ -83,13 +83,12 @@ export function findStatue(storage:Store|undefined,statue:GilgameshStatue):{foun
 }
 
 /** A stage's wave budget. `id` names the stage (its address), so a reload mid-stage does not hand the waves back. */
-export interface HueyStage {id:string;limit:number;used:number;/** Every wave ridden at the stage, goals made or not: the count shown (the user, Nov 26 2026: "count the whole
- * stage"; the set of waves for a goal still starts again when it is made). */ridden?:number}
+export interface HueyStage {id:string;limit:number;used:number}
 export const STAGE_KEY='punx-huey-stage';
-export const newHueyStage=(id:string,limit:number=HUEYS.waves):HueyStage=>({id,limit,used:0,ridden:0});
+export const newHueyStage=(id:string,limit:number=HUEYS.waves):HueyStage=>({id,limit,used:0});
 export const wavesLeft=(s:HueyStage)=>Math.max(0,s.limit-s.used);
 /** A wave is being ridden: one used. False when there was none left to use. */
-export function useWave(s:HueyStage){if(s.used>=s.limit)return false;s.used++;s.ridden=(s.ridden??s.used-1)+1;return true;}
+export function useWave(s:HueyStage){if(s.used>=s.limit)return false;s.used++;return true;}
 /** The goal made, or a HUEY spent: a fresh set of waves. */
 export function refillWaves(s:HueyStage){s.used=0;}
 /** Where a stage with its waves gone stands: the continue offered with a HUEY in hand, else game over. */
@@ -97,7 +96,7 @@ export const stageVerdict=(s:HueyStage,held:number):'playing'|'continue'|'game-o
 export function readHueyStage(storage:ReadStore|undefined,id:string,limit:number=HUEYS.waves):HueyStage{
  try{
   const raw=JSON.parse(storage?.getItem(STAGE_KEY)??'null') as HueyStage|null;
-  if(raw&&raw.id===id&&Number.isInteger(raw.used)&&raw.used>=0)return {id,limit,used:Math.min(limit,raw.used),ridden:Number.isInteger(raw.ridden)&&raw.ridden!>=raw.used?raw.ridden:raw.used};
+  if(raw&&raw.id===id&&Number.isInteger(raw.used)&&raw.used>=0)return {id,limit,used:Math.min(limit,raw.used)};
  }catch{/* a new stage */}
  return newHueyStage(id,limit);
 }
