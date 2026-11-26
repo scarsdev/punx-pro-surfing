@@ -5,7 +5,6 @@ import {BarrelCameraRig} from './barrel-camera';
 import {createRiderMoonRim} from './rider-moon-rim';
 import {FACE_TRICKS,selectPoseTrick,type FaceTrickId,type PoseTrickFamily} from './surf-face-trick';
 import {ARC_MOVES,arcMoveRefusal,isArcMove,type ArcMoveId} from './surf-arc-moves';
-import {createSurfJudgingHud} from './surf-judging-hud';
 import {createHighScoreWatch,createSessionRecords} from './surf-session-records';
 import {createCommunityOutbox} from './surf-community-outbox';
 import {createSessionCrowd} from './surf-session-hazards';
@@ -829,7 +828,7 @@ let pendingFreeSurfConfirmOffset:number|undefined=(()=>{
 const arcHudProjection=new THREE.Vector3(),arcHudNose=new THREE.Vector3();
 const flowmeter=createFlowmeter(readFlowDifficulty()),flowHud=createFlowmeterHud({soundOffset:()=>audioEventOffset('sfx:orb-filling'),onCue:points=>actionAudio.orbFill(points),onFull:()=>actionAudio.flowFull(),onSpend:()=>actionAudio.useSuperAir()});
 const landingImpact=createSurfLandingImpact(document.getElementById('viewport'));
-const scoringRecords=createSessionRecords((()=>{try{return localStorage;}catch{return undefined;}})()),judgingHud=createSurfJudgingHud(),highScoreWatch=createHighScoreWatch();
+const scoringRecords=createSessionRecords((()=>{try{return localStorage;}catch{return undefined;}})()),highScoreWatch=createHighScoreWatch();
 let selectedControlPlan:ControlPlan=readControlPlan(new URLSearchParams(location.search),localStorage),activeControlPlan=selectedControlPlan;
 const flowPump=createFlowPump();
 const surfScoring=createSurfScoring(()=>settings.playstyle,()=>activeControlPlan==='flow'&&!carvingTest&&!superAirDemo&&!hiddenReplay,()=>flowmeter.multiplier),scoreHud=createSurfScoreHud(score=>{
@@ -5818,7 +5817,8 @@ function frame(now:number){
  }
  scoreHud.update(surfScoring,dt,!!surfMotion&&surferLab.enabled&&!waveCloseout.departing,paused||document.hidden,surferLab.wipeout.active,carvingTest||superAirDemo||hiddenReplay);
  recentWavesHud.update({visible:(minimalGameMode||competitionActive)&&!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,heat:competitionActive?heat:undefined,holdNewest:previousWaveHud.holding});
- judgingHud.update(surfScoring,dt,{visible:!!surfMotion&&surferLab.enabled&&!waveCloseout.departing&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,practice:tubePractice||carvingTest||superAirDemo||hiddenReplay||!isFreeSurf&&!competitionActive,heat:competitionActive&&!isFreeSurf,used:heat.entrants[0].waves.length,limit:heat.priority?.limit??10,best:scoringRecords.best,stack:stackBonus.lift});
+ // (No live judging panel: it showed the wave's score as it was surfed, and the judges' reveal after the wave had
+ // nothing left to tell. The user, Nov 26 2026: it "defeats the whole purpose and suspense of the judges scores".)
  {const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,phase=m?m.aerial.phase:'grounded',wiped=surferLab.wipeout.active&&surferLab.wipeout.impact;
   // Rings where the rider comes down on the water (harder the faster he falls) and where he wipes out.
   if(m&&phase==='landing'&&(ringAirPhase==='flight'||ringAirPhase==='launch'))impactRings.add(surferLab.root.localToWorld(impactAt.copy(surferLab.position)),'landing',time,.3+Math.max(0,-m.aerial.velocity[1])/10);
@@ -6059,7 +6059,7 @@ if((document as Document&{prerendering?:boolean}).prerendering){
 }
 if(import.meta.hot)import.meta.hot.dispose(()=>{shadowSun.dispose();environment?.dispose();skyBaker?.dispose();});
 if(import.meta.hot)import.meta.hot.dispose(()=>barrelHeartbeat.dispose());
-if(import.meta.hot)import.meta.hot.dispose(()=>{scoreHud.dispose();judgingHud.dispose();flowHud.dispose();landingImpact.dispose();});
+if(import.meta.hot)import.meta.hot.dispose(()=>{scoreHud.dispose();flowHud.dispose();landingImpact.dispose();});
 if(import.meta.hot)import.meta.hot.dispose(()=>{comboHud.dispose();stackHud.dispose();});
 if(import.meta.hot)import.meta.hot.dispose(()=>{slowMoHud.remove();cancelAnimationFrame(raf);document.removeEventListener('visibilitychange',resetFrameClock);window.removeEventListener('keydown',onRideKeyDown);window.removeEventListener('keyup',onRideKeyUp);window.removeEventListener('blur',clearRideKeys);document.removeEventListener('visibilitychange',clearRideKeys);window.removeEventListener('pointerdown',unlockBarrelAudio);window.removeEventListener('keydown',unlockBarrelAudio);barrelAudio.dispose();barrelHud.remove();barrelEdges.remove();impactWhitewater.dispose();mainWaveExterior.dispose();boostHud.remove();boostEdges.remove();arcadeCrest.dispose();surferLab.dispose();airLens.dispose();weatherRain.dispose();softParticles.dispose();orbit.dispose();renderer.dispose();});
 

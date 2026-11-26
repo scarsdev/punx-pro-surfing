@@ -318,7 +318,6 @@ body #surf-combo-timer[data-holding=true] .ct-seg.on{filter:drop-shadow(0 0 5px 
  width:210px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#fff;text-align:right;text-shadow:var(--hud-shadow);
  transform:perspective(900px) rotateY(-12deg) rotateZ(1.5deg);transform-origin:100% 100%}
 #boost-hud{--boost-lit:#5ff6e0}
-body:has(#surf-judging-hud[open]) #boost-hud#boost-hud#boost-hud{visibility:hidden}
 #boost-hud .boost-head{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0 0 6px}
 #boost-hud .boost-tag{padding:3px 11px 3px 8px;background:var(--hud-accent);color:var(--hud-ink);font:900 11px/1.2 system-ui,sans-serif;letter-spacing:.14em;
  text-shadow:none;clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%)}
