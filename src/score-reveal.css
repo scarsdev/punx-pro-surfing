@@ -1,6 +1,8 @@
 /* The judges' score, revealed (score-reveal.ts): a contest broadcast's score graphic over the stopped game. Flat panels,
    upright condensed capitals, white on navy with a jersey colour per surfer; no red (HUD palette, Nov 13 2026). */
-#score-reveal{position:fixed;inset:0;z-index:95;display:grid;place-items:center;color:#fff;
+/* (Above the wipeout's page wipe and the fade between waves, wave-closeout.css, both at 9000: the game stops under the
+   reveal with either still covering the screen, and the scores came up behind it, heard and not seen.) */
+#score-reveal{position:fixed;inset:0;z-index:9100;display:grid;place-items:center;color:#fff;
  font-family:var(--bug-font,var(--obj-font,"Barlow Semi Condensed","Avenir Next Condensed","Arial Narrow",Arial,sans-serif));
  background:linear-gradient(#030b22b8,#030b22e0);backdrop-filter:blur(6px);animation:sr-in .35s ease both}
 #score-reveal .sr-board{display:flex;flex-direction:column;gap:6px;width:min(900px,92vw);animation:sr-up .45s cubic-bezier(.2,.9,.3,1) both}
