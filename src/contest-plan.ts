@@ -10,14 +10,18 @@ const cache=new Map<string,ContestPlan>();
 /** Challenger opponents are deliberately readable learners. Scale their
  * single judged result once at the heat boundary; do not dampen a stored wave
  * again during frame advancement or restore. */
-export const CHALLENGER_SCORE_SCALE=.55;
+// (The user, Nov 26 2026: the contests' surfers "are too easy to beat ... can we make it harder": .55 → .8 here, the QS
+// .8 → .95, and the tour's own field scored up a fifth.)
+export const CHALLENGER_SCORE_SCALE=.8;
 /** The World Tour career's Qualifying Series (career-ladder.ts): a field between the learners and the tour's. */
-export const QS_SCORE_SCALE=.8;
+export const QS_SCORE_SCALE=.95;
+/** The tour's own field (the CT, the Pro Tour): its authored rides, marked up. */
+export const TOUR_SCORE_SCALE=1.2;
 /** Only what a heat stores (cards and criteria, as recordHeatWave keeps the player's): the per-move breakdown stays out
  * of saves, so a restored heat reads the same. */
 export function judgeCpuWave(wave:JudgedWave,difficulty:ContestDifficulty='tour'):JudgedWave{
- const scale=difficulty==='tour'?1:difficulty==='qs'?QS_SCORE_SCALE:CHALLENGER_SCORE_SCALE;
- return {...averageJudgeCards(wave.cards.map(score=>score*scale) as [number,number,number,number,number]),...(wave.criteria?{criteria:{...wave.criteria}}:{})};
+ const scale=difficulty==='tour'?TOUR_SCORE_SCALE:difficulty==='qs'?QS_SCORE_SCALE:CHALLENGER_SCORE_SCALE;
+ return {...averageJudgeCards(wave.cards.map(score=>Math.min(10,Math.round(score*scale*10)/10)) as [number,number,number,number,number]),...(wave.criteria?{criteria:{...wave.criteria}}:{})};
 }
 /** How cleanly a CPU rider (skill q, 0–1) did an authored move: the better the rider, the more often it is perfect;
  * the harder the move (`hard`, 0–1), the less often. */

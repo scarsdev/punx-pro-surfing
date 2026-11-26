@@ -122,7 +122,7 @@ test('Challenger draw heats carry learner difficulty and lower simulated CPU sco
  assert.equal(createDrawHeat(challengerEvent,challengerMatch,challenger.surferId).difficulty,'challenger');
  assert.equal(finish(tour,tourEvent).result,'advanced');assert.equal(finish(challenger,challengerEvent).result,'advanced');
  const cpuTotal=(event:TourEvent)=>event.matches.filter(m=>m.round===0&&m.heat).reduce((sum,m)=>sum+heatStandings(m.heat!).standings.filter(row=>row.surferId!==event.matches[0].surfers[0]).reduce((inner,row)=>inner+row.total,0),0);
- assert.equal(CHALLENGER_CPU_DIFFICULTY,.55);assert.ok(cpuTotal(challengerEvent)<cpuTotal(tourEvent));
+ assert.equal(CHALLENGER_CPU_DIFFICULTY,.8);assert.ok(cpuTotal(challengerEvent)<cpuTotal(tourEvent));
 });
 test('storage failure is reported, and completed heat IDs remain idempotent after reload',()=>{
  const c=newCareer('spike-dooley'),e=startTourEvent(c,'cloudbreak',27)!,done=finish(c,e);const store=storage();writeCareer(store,c);

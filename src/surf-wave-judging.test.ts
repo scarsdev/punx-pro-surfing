@@ -76,11 +76,12 @@ test('the scorer keeps bails and the wipeout for the judges, once each',()=>{
  s.reset();assert.equal(s.judged.length,0);
 });
 
-test('tour CPUs ride like pros (mostly 3–7, 8+ very rare); challengers stay well below',()=>{
+test('tour CPUs ride like pros (mostly 4–8, 8+ uncommon); challengers stay below',()=>{
  const scores=(difficulty:'tour'|'challenger')=>{const all:number[]=[];for(const b of ['jbay','snapper','teahupoo'] as const)for(let seed=1;seed<25;seed++)for(const r of contestPlan(b,seed,3,difficulty).rides)all.push(judgeContestRide(r).score);return all.sort((a,b)=>a-b);};
  const tour=scores('tour'),challenger=scores('challenger'),at=(a:number[],p:number)=>a[Math.floor(p*(a.length-1))];
- assert.ok(at(tour,.5)>3.5&&at(tour,.5)<6,`tour median ${at(tour,.5)}`);assert.ok(at(tour,.9)<7.5,`tour 90th ${at(tour,.9)}`);
- assert.ok(tour.filter(s=>s>=8).length/tour.length<.03);assert.ok(at(challenger,.9)<at(tour,.5));
+ // (Marked up Nov 26 2026: the contests' surfers were too easy to beat.)
+ assert.ok(at(tour,.5)>4.5&&at(tour,.5)<7,`tour median ${at(tour,.5)}`);assert.ok(at(tour,.9)<9,`tour 90th ${at(tour,.9)}`);
+ assert.ok(tour.filter(s=>s>=8).length/tour.length<.15);assert.ok(at(challenger,.5)>3&&at(challenger,.9)<at(tour,.9));
 });
 
 test('the last-3 strip reads oldest to newest, holds the newest during its reveal and marks counting heat waves',()=>{
