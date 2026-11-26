@@ -13,7 +13,7 @@ export {hueyIcon,hueyRow,ordinal} from './huey-icon';
  */
 const WAVE_ICON='<svg class="huey-wave" viewBox="0 0 20 14" aria-hidden="true"><path d="M1 12c3.5 0 5.5-2.6 6.4-5.6C8.5 2.9 11 1 14 1c2.6 0 4.6 1.6 5 3.6-1.3-.9-3-1-4.2-.2-1.6 1-1.9 3.2-.6 5 .9 1.3 2.6 2.4 4.8 2.6z"/></svg>';
 
-export interface HueyWaves {left:number;limit:number;/** The last one is being ridden. */last?:boolean;/** The wave of the set being ridden, or up next (1 = the first). */wave:number;/** The set is for one goal (a tour stage's tape), and starts again when it is made. */goal?:boolean}
+export interface HueyWaves {left:number;limit:number;/** The last one is being ridden. */last?:boolean;/** The wave of the set being ridden, or up next (1 = the first). */wave:number}
 /** The HUD. `place` 'surf': the statues top right of the game screen, under the gravity (air speed) badge by the ride
  * score, and the wave count top left under the location tag (the user, Nov 24 2026: both placements are theirs), clear
  * of the flow meter down the left edge and the Barrel Rockets in the bottom corner. 'menu': the statues top right of
@@ -23,7 +23,7 @@ export function createHueyHud(place:'surf'|'menu'='surf'){
  el.innerHTML='<span class="hh-row"></span>';document.body.append(el);
  const wavesEl=document.createElement('div');wavesEl.id='huey-waves';wavesEl.hidden=true;if(place==='surf')document.body.append(wavesEl);
  const row=el.querySelector<HTMLElement>('.hh-row')!;
- let shown='',settledAt=-Infinity,freshUntil=0;
+ let shown='',settledAt=-Infinity;
  /** Under the gravity badge (air-speed.ts; the ride score itself where the badge is not up) and the location tag
   * (play-corner-logo.ts), wherever they sit now: both move as the HUD changes between a ride and the wait for a wave,
   * so the places are read again a couple of times a second. The stylesheet's places until they are up. */
@@ -43,15 +43,7 @@ export function createHueyHud(place:'surf'|'menu'='surf'){
    row.innerHTML=hueyRow(held);
    el.setAttribute('aria-label',`${held} HUEY${held===1?'':'S'} in hand${waves?`, ${waves.last?'last wave':`wave ${waves.wave} of ${waves.limit}`}`:''}`);
    wavesEl.hidden=!waves;
-   // (The count is for the goal in hand, and says so: it starts again with each goal made.)
-   if(waves&&performance.now()>=freshUntil){wavesEl.innerHTML=`${WAVE_ICON}<b>${waves.last?'LAST WAVE':`${ordinal(waves.wave)} <small>/ ${waves.limit}</small>`}</b><i>${waves.goal?'FOR THIS GOAL':''}</i>`;wavesEl.classList.toggle('low',!!waves.last);}
-  },
-  /** A goal made: the count starts again, and says so for a few seconds (the user, Nov 26 2026: the count going
-   * 1, 1, 1, 1, 2, 3, 4, 5, 1 read as the game "losing track" of the waves). */
-  fresh(limit:number){
-   freshUntil=performance.now()+4500;shown='';wavesEl.hidden=false;wavesEl.classList.remove('low','fresh');void wavesEl.offsetWidth;wavesEl.classList.add('fresh');
-   wavesEl.innerHTML=`${WAVE_ICON}<b>GOAL MADE</b><i>${limit} FRESH WAVES FOR THE NEXT</i>`;
-   window.setTimeout(()=>{shown='';wavesEl.classList.remove('fresh');},4600);
+   if(waves){wavesEl.innerHTML=`${WAVE_ICON}<b>${waves.last?'LAST WAVE':`${ordinal(waves.wave)} <small>/ ${waves.limit}</small>`}</b>`;wavesEl.classList.toggle('low',!!waves.last);}
   },
   /** A beat of emphasis: a HUEY spent, or one found. */
   flash(kind:'spent'|'found'){el.classList.remove('spent','found');void el.offsetWidth;el.classList.add(kind);},
