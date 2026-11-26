@@ -1,4 +1,4 @@
-import {heatStandings,scoreNeededToLead,type HeatState} from './surf-heat';
+import {heatStandings,interferencePenalty,scoreNeededToLead,type HeatState} from './surf-heat';
 import {surferProfile} from './surf-roster';
 import {judgeSpread} from './surf-judge-panel';
 export {judgeSpread};
@@ -73,8 +73,10 @@ export function showScoreReveal(heat:HeatState,score:number,next:()=>void,cues:S
  for(const e of snap.standings){
   const li=el('li','',undefined,table);li.dataset.you=String(!e.computer);li.style.setProperty('--jersey',jersey(e.id));
   el('span','',`${e.rank}`,li);el('em','',e.name.toUpperCase(),li);
-  const waves=el('small','','',li);for(const w of [0,1]){const box=el('i','',e.best[w]?e.best[w].score.toFixed(2):'–',waves);if(e.computer&&answer&&e.best[w]?.id===answer.id)box.dataset.fresh='true';}
+  const waves=el('small','','',li);const penalty=interferencePenalty(e.best[1],e.interferences);
+  for(const w of [0,1]){const box=el('i','',e.best[w]?(w===1&&penalty?penalty.counts:e.best[w].score).toFixed(2):'–',waves);if(w===1&&penalty){box.dataset.penalty='true';box.title=`${e.best[1].score.toFixed(2)} · ${penalty.note}`;}if(e.computer&&answer&&e.best[w]?.id===answer.id)box.dataset.fresh='true';}
   el('b','',e.total.toFixed(2),li);el('u','',text.tags[e.id]??'',li);
+  if(penalty)el('li','sr-penalty',`${e.name.toUpperCase()} · ${penalty.note} (${e.best[1].score.toFixed(2)})`,table);
  }
  const versus=el('p','sr-versus','',board);
  if(answer){el('span','',`${rival.name.toUpperCase()} · WAVE ${answer.number}`,versus);el('b','',answer.score.toFixed(2),versus);}

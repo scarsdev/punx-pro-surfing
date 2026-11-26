@@ -5,6 +5,7 @@ import {createRideFinishAudio,finishHeatOutcome,FINISH_SOUNDS} from './ride-fini
 import './ride-finish.css';
 import {heatSurferColor} from './surf-heat-hud';
 import {createHeatWaveLedger} from './heat-wave-ledger';
+import {interferencePenalty} from './surf-heat';
 import {surferProfile} from './surf-roster';
 import {EXTRA_AUDIO} from './extra-audio';
 // Heat results in the menus' type system (front-menus.css supplies the fonts and colours; ride-finish.css): small
@@ -70,7 +71,13 @@ export function createRideFinishHud(restart:()=>void,careerLinks?:()=>{draw:stri
   for(const e of heat.standings){
    const row=document.createElement('tr');row.className=e.computer?'':'is-player';row.style.setProperty('--surfer-color',heatSurferColor(e.id));
    const label=document.createElement('th');label.scope='row';const line=document.createElement('div');line.className='finish-surfer';const rank=document.createElement('i');rank.textContent=String(e.rank);const nameLabel=document.createElement('b');nameLabel.textContent=e.name;const role=document.createElement('small');role.textContent=e.computer?'CPU':e.name.toLowerCase()==='you'?'':'YOU';const flag=document.createElement('img');const surfer=surferProfile(e.surferId);flag.src=`/flags/${surfer.flag}.svg`;flag.alt=surfer.country;line.append(rank,flag,nameLabel,role);label.append(line);row.append(label);
-   for(const value of [e.best[0]?.score.toFixed(2)??'—',e.best[1]?.score.toFixed(2)??'—',e.total.toFixed(2)]){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}tbody.append(row);
+   const penalty=interferencePenalty(e.best[1],e.interferences);
+   for(const [i,value] of [e.best[0]?.score.toFixed(2)??'—',e.best[1]?.score.toFixed(2)??'—',e.total.toFixed(2)].entries()){const cell=document.createElement('td');cell.textContent=value;
+    // An interference: the second wave struck through, what of it counts beside it.
+    if(i===1&&penalty){cell.textContent='';const was=document.createElement('s');was.textContent=value;const now=document.createElement('b');now.textContent=penalty.counts.toFixed(2);cell.append(was,now);cell.classList.add('is-penalised');}
+    row.append(cell);}
+   tbody.append(row);
+   if(penalty){const note=document.createElement('tr');note.className='finish-penalty';const cell=document.createElement('td');cell.colSpan=4;cell.textContent=`${e.name.toUpperCase()} · ${penalty.note}`;note.append(cell);tbody.append(note);}
   }
   const player=heat.standings.find(e=>!e.computer)!;
   for(const [label,value,detail] of [

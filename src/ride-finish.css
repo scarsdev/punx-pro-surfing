@@ -259,3 +259,8 @@ body.ride-finale aside,body.ride-finale header,body.ride-finale footer,body.ride
 #ride-finish .finish-next:focus-visible{outline:3px solid #fff;outline-offset:3px;text-decoration:none;color:var(--bc-navy)}
 #ride-finish .finish-career{gap:6px;margin-top:8px}
 #ride-finish .finish-career a{padding:9px 16px;background:#fff;color:var(--bc-navy);font:800 14px var(--bc-font);letter-spacing:.14em;text-transform:uppercase}
+
+/* An interference on the heat board (surf-heat.ts interferencePenalty): the second wave struck, what counts beside it, and a line saying why. */
+#ride-finish .finish-heat td.is-penalised s{opacity:.5;font-size:.72em;margin-right:8px}
+#ride-finish .finish-heat td.is-penalised b{font:inherit}
+#ride-finish .finish-heat tbody tr.finish-penalty td,#ride-finish .finish-heat tbody tr.finish-penalty td:last-child{padding:4px 10px;background:var(--bc-yellow);color:var(--bc-navy);font:700 11px var(--bc-font);letter-spacing:.14em;text-align:left}

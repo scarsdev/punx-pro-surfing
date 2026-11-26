@@ -2,7 +2,7 @@ import {contestPlan} from './contest-plan';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {averageJudgeCards,judgeSurfWave} from './surf-wave-judging';
-import {addInterference,heatInterferenceTotal,INTERFERENCE,advanceSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat,scoreNeededToLead,simulateOpponentWave} from './surf-heat';
+import {addInterference,interferencePenalty,heatInterferenceTotal,INTERFERENCE,advanceSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat,scoreNeededToLead,simulateOpponentWave} from './surf-heat';
 import {createSurfCombo} from './surf-combo';
 import {scoreTurn} from './surf-scoring';
 const wave=(n:number)=>averageJudgeCards([n,n,n,n,n]);
@@ -153,4 +153,12 @@ test('an interference halves the second counting wave, a second leaves only the 
  const back=restoreSurfHeat(JSON.stringify(heat));assert.equal(back?.interference?.player,1);
  for(let i=0;i<5;i++)addInterference(heat,'player');assert.equal(heat.interference!.player,INTERFERENCE.max);
  const junk=restoreSurfHeat(JSON.stringify({...heat,interference:{player:'x',ghost:2,'cpu-0':-1}}));assert.equal(junk?.interference,undefined);
+});
+test('an interference is on the board: what of the second wave counts, and why',()=>{
+ assert.equal(interferencePenalty({score:7.75},0),undefined);assert.equal(interferencePenalty(undefined,2),undefined);
+ assert.deepEqual(interferencePenalty({score:7.75},1),{counts:3.88,note:'INTERFERENCE · 2ND WAVE HALVED'});
+ assert.deepEqual(interferencePenalty({score:7.75},2),{counts:0,note:'INTERFERENCE ×2 · 2ND WAVE NOT COUNTED'});
+ const heat=newSurfHeat('duranbah');for(const [i,score] of [8.05,7.75].entries())recordHeatWave(heat,{cards:[score,score,score,score,score],dropped:[0,4],score},`w${i}`);
+ addInterference(heat,'player');addInterference(heat,'player');
+ const me=heatStandings(heat).standings.find(e=>e.id==='player')!;assert.equal(me.interferences,2);assert.equal(me.total,8.05);
 });

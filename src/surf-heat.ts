@@ -23,7 +23,7 @@ export interface HeatState {version:2;priority?:HeatPriority;breakId:BreakId;see
  /** A pool-runs heat (POOL_RUNS): the waves each surfer gets. It ends on the player's last, with `elapsed` set to the
   * clock's end so a finished heat reads the same everywhere. */runs?:number;
  /** An entrant who is an event's wildcard (tour-career.ts WILDCARDS): the NPC's name, worn over a roster surfer's slot. */npc?:{entrant:string;name:string}}
-export interface HeatStanding extends Entrant {best:HeatWave[];total:number;rank:number}
+export interface HeatStanding extends Entrant {best:HeatWave[];/** His drop-ins without priority (interferencePenalty). */interferences:number;total:number;rank:number}
 export interface HeatSnapshot {judges:JudgeCountry[];remaining:number;complete:boolean;standings:HeatStanding[];bestMove:HeatHighlight|null;bestCombo:HeatHighlight|null}
 export function newSurfHeat(breakId:BreakId,opponents:OpponentCount=1,seed=1,playerSurferId:SurferId='cletus-rawlins',difficulty:ContestDifficulty='tour'):HeatState{
  const player=surferProfile(playerSurferId);
@@ -35,9 +35,16 @@ export function heatInterferenceTotal(best:readonly {score:number}[],interferenc
  return best.reduce((sum,w,i)=>sum+(i===1&&interferences>=INTERFERENCE.lose?0:i===1&&interferences>=INTERFERENCE.halve?w.score/2:w.score),0);
 }
 /** A drop-in (surf-heat-priority.ts interferePriority) on this entrant's record. */
+/** How a board shows a surfer's second counting wave under his interferences: what of it counts, and the words for it
+ * (the user, Nov 26 2026: 8.05 + 7.75 shown as a total of 8.05 "doesnt add up": the penalty was never on the board). */
+export function interferencePenalty(second:{score:number}|undefined,interferences=0){
+ if(!second||interferences<INTERFERENCE.halve)return undefined;
+ const lost=interferences>=INTERFERENCE.lose;
+ return {counts:lost?0:Math.round(second.score/2*100)/100,note:lost?`INTERFERENCE ×${interferences} · 2ND WAVE NOT COUNTED`:'INTERFERENCE · 2ND WAVE HALVED'};
+}
 export function addInterference(heat:HeatState,id:string){const now=Math.min(INTERFERENCE.max,(heat.interference?.[id]??0)+1);heat.interference={...heat.interference,[id]:now};return now;}
 export function heatStandings(heat:HeatState):HeatSnapshot{
- const standings=heat.entrants.map(e=>{const best=[...e.waves].sort((a,b)=>b.score-a.score||a.number-b.number).slice(0,2);return {...e,waves:[...e.waves],best,total:Math.round(heatInterferenceTotal(best,heat.interference?.[e.id])*100)/100,rank:0};}).sort((a,b)=>b.total-a.total);
+ const standings=heat.entrants.map(e=>{const best=[...e.waves].sort((a,b)=>b.score-a.score||a.number-b.number).slice(0,2);return {...e,waves:[...e.waves],best,interferences:heat.interference?.[e.id]??0,total:Math.round(heatInterferenceTotal(best,heat.interference?.[e.id])*100)/100,rank:0};}).sort((a,b)=>b.total-a.total);
  standings.forEach((e,i)=>e.rank=i&&e.total===standings[i-1].total?standings[i-1].rank:i+1);
  return {judges:judgePanelForHeat(heat.seed),remaining:Math.max(0,HEAT_SECONDS-heat.elapsed),complete:heat.finished,standings,bestMove:heat.bestMove,bestCombo:heat.bestCombo};
 }

@@ -72,3 +72,7 @@
 @keyframes sr-drop{from{transform:translateY(-34px);opacity:0}to{transform:none;opacity:1}}
 @keyframes sr-slam{from{transform:scale(1.35)}to{transform:none}}
 @media(max-width:760px){#score-reveal .sr-standings li{grid-template-columns:26px minmax(0,1fr) auto 76px}#score-reveal .sr-standings u{display:none}#score-reveal .sr-judging>small{display:none}}
+
+/* An interference (surf-heat.ts interferencePenalty): the second wave's box shows what counts; a line under the surfer says why. */
+#score-reveal .sr-standings small i[data-penalty=true]{background:#ffe23d;color:#081a3d}
+#score-reveal .sr-standings li.sr-penalty{display:block;padding:4px 12px;border-left:14px solid #ffe23d;background:#ffe23d;color:#081a3d;font-weight:700;font-size:11px;letter-spacing:.14em}
