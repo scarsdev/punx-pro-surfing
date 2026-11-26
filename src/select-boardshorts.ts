@@ -365,7 +365,7 @@ export function fitBoardshorts(body:T.SkinnedMesh,material:T.Material,under:T.Sk
  * on the line, the select camera only saw them edge-on). */
 export const PANEL_FORWARD=.05;
 export const PANEL_STYLES=['solid','twin','pinstripes','chevron','check','diagonal','dots','zigzag','tartan','leopard','camo','hazard','patches'] as const;
-export type BoardshortPanel={style:typeof PANEL_STYLES[number];/** Across the leg (m). */width:number;color:T.ColorRepresentation;color2:T.ColorRepresentation;/** The shorts' own cloth in place of black: jean shorts. */cloth?:number};
+export type BoardshortPanel={style:typeof PANEL_STYLES[number];/** Across the leg (m). */width:number;color:T.ColorRepresentation;color2:T.ColorRepresentation;/** The shorts' own cloth in place of black: jean shorts. */cloth?:number;/** That cloth dyed, not denim (the player's pick of colour: shorts-colour.ts). */plain?:boolean};
 /** The black the shorts are cut in (a `cloth` is this much lighter, whatever the material's own shade). */
 const BLACK_CLOTH=new T.Color(0x141518),RIDE_BLACK_CLOTH=new T.Color(0x2b2e32);
 /** Print the side panel on a boardshorts material (the geometry's `panel`
@@ -414,5 +414,5 @@ float panelBar(float x,float centre,float half_,float aa){return 1.-smoothstep(h
  };
  material.customProgramCacheKey=()=>'boardshorts-panel';
  return {set(panel:BoardshortPanel){uniforms.panelColor.value.set(panel.color);uniforms.panelColor2.value.set(panel.color2);uniforms.panelWidth.value=panel.width;uniforms.panelStyle.value=PANEL_STYLES.indexOf(panel.style);
-  uniforms.panelDenim.value=panel.cloth===undefined?0:1;material.color.copy(black);if(panel.cloth!==undefined)material.color.multiply(new T.Color(panel.cloth)).multiply(new T.Color(1/reference.r,1/reference.g,1/reference.b));}};
+  uniforms.panelDenim.value=panel.cloth===undefined||panel.plain?0:1;material.color.copy(black);if(panel.cloth!==undefined)material.color.multiply(new T.Color(panel.cloth)).multiply(new T.Color(1/reference.r,1/reference.g,1/reference.b));}};
 }

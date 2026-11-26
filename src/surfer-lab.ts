@@ -121,6 +121,7 @@ import type {FaceplantPose} from './beach-faceplant';
 import {surferStanceSign,stanceRideInput,type SurferStance} from './surfer-stance';
 import {applySurferLighting} from './surfer-lighting';
 import {printBoardshortPanel} from './select-boardshorts';
+import {playerShorts} from './shorts-colour';
 import {PLAIN_PANEL,createLookHair,createLookMullet,createLookStubble,loadLookHair,surferLook,tintLookHair,type SurferLook} from './surfer-looks';
 import {riderProfile,type RiderId} from './surf-roster';
 
@@ -606,7 +607,7 @@ let closeoutUp:number[]|undefined;
   setReplayBoard(id:import('./surf-quiver').BoardId|undefined,input?:import('./surf-quiver').BoardFlexInput,length?:number){boardVisual.updateHandlingVisual(id,input,length);boardGroup.userData.deckPad=boardVisual.root.userData.deckPad;},
   setKit(color:number,board:number){kitColor=color;boardVisual.setFinish(board);applyKit();},
   /** Dress the rider as the picked surfer: his hair and boardshorts, as at player select. */
-  setSurfer(id:RiderId){look=surferLook(id);applyLook();setNativeModel(riderProfile(id).nativeModel??baseNativeUrl);},
+  setSurfer(id:RiderId){const own=surferLook(id);look={...own,panel:playerShorts(own.panel)};applyLook();setNativeModel(riderProfile(id).nativeModel??baseNativeUrl);},
   /** Dress the rider in a look of its own, not a roster surfer's: an NPC's (npc.ts). */
   setLook(next:SurferLook){look=next;applyLook();},
   get secondaryMotion(){return secondaryEnabled;},set secondaryMotion(value:boolean){secondaryEnabled=value;secondaryPose?.clear();},

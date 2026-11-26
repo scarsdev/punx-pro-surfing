@@ -8,6 +8,7 @@ import {SECRET_SURFERS,SURFERS,riderProfile,type RiderId} from './surf-roster';
 import {nativeJoint} from './surf-native-retarget';
 import {selectionStanceSign} from './surfer-stance';
 import {fitBoardshorts,printBoardshortPanel} from './select-boardshorts';
+import {playerShorts} from './shorts-colour';
 import {ANATOMY_HEAD,createLookHair,createLookMullet,createLookStubble,fitLookHair,loadLookHair,surferLook,tintLookHair} from './surfer-looks';
 import {SELECT_SHOW,closeUp,landing,lockDrop,selectCamera,spoutFall,spoutRise,spoutSqueeze,SELECT_CAMERA_AZIMUTH} from './select-show';
 import {createSelectStage,SELECT_PEDESTAL_RADIUS} from './select-stage';
@@ -102,7 +103,7 @@ export function createSelectPreview(host:HTMLElement){
   const profile=riderProfile(id);
   // Only a hint of the surfer's colour, in the rim light (the ring stays the menus' cream).
   rim.color.set(0xff8a4a).lerp(new T.Color(profile.accent),.15);
-  const look=surferLook(id);kit?.print.set(look.panel);
+  const look=surferLook(id);kit?.print.set(shadowed?look.panel:playerShorts(look.panel));
   if(kit?.hairMesh)tintLookHair(kit.hairMesh,look,model.getObjectByName('Eyebrows') as T.Mesh|undefined);
   if(id==='cletus-rawlins'||profile.model||profile.nativeModel){key.intensity=1.7;hemisphere.intensity=.34;rim.intensity=2.2;fill.intensity=.3;scene.environmentIntensity=.12;return;}
   key.intensity=1.8;hemisphere.intensity=.34;rim.intensity=2.8;fill.intensity=.28;scene.environmentIntensity=.14;
@@ -337,6 +338,8 @@ export function createSelectPreview(host:HTMLElement){
   if(backdrop.root.visible)post.render(clock);
  }
  return {ready,
+  /** The shorts again, after the player changes their colour. */
+  redress(){wardrobe();},
   /** Show a surfer. With the show on he arrives in the spout (again, if he is already the one standing there: the
    * screen reopening); asked twice while he is still on his way, the second is ignored. `dark`: as a dark
    * silhouette (a secret surfer still locked). */

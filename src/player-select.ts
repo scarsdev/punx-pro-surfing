@@ -17,6 +17,7 @@ import {boardConfirmEvent,boardSelectEvent,LOCKED_SURFER_EVENT} from './audio-al
 import {boardItem,lockInfo,ownedSurfers,surferItem} from './ownership';
 import {paintLock,pressBuy} from './ownership-lock';
 import './front-menus.css';
+import {SHORTS_COLOURS,readShortsColour,stepShortsColour} from './shorts-colour';
 import './player-select.css';
 
 /** Each surfer's name in katakana, under the Latin name (roster order). */
@@ -52,7 +53,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   +`<button type="button" class="sm-item select-board-confirm"><span class="sm-row"><i class="sm-mark"></i><span class="sm-label select-board-confirm-label">LOCK IN</span><i class="sm-mark"></i></span><span class="select-status select-board-status">←  →  CHOOSE YOUR BOARD</span></button></div>`
   +`<div class="select-banner" aria-hidden="true">BOARD LOCKED</div><div class="select-flash" aria-hidden="true"></div>`
   // (The prompts sit bottom right: the athlete's board runs off the bottom left.)
-  +`<footer class="sm-foot select-footer"><span class="sm-spacer"></span><span class="sm-chip">←↑↓→  SELECT</span><span class="sm-chip">×  LOCK IN</span><span class="sm-chip">○  BACK</span></footer></div>`;
+  +`<footer class="sm-foot select-footer"><span class="sm-spacer"></span><span class="sm-chip">←↑↓→  SELECT</span><span class="sm-chip select-shorts">L1 R1  SHORTS  ·  <b></b></span><span class="sm-chip">×  LOCK IN</span><span class="sm-chip">○  BACK</span></footer></div>`;
  const musicMedia=document.createElement('audio');musicMedia.hidden=true;musicMedia.className='select-music';musicMedia.dataset.audioRole='player-select-theme';musicMedia.dataset.audioSource=ARCADE_AUDIO.playerSelectTheme;root.append(musicMedia);
  const music=createSelectMusic(musicMedia,PLAYER_SELECT_MUSIC_VARIANTS);
  document.body.append(root);
@@ -271,6 +272,8 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
    if(!locked&&gamepadEnabled()){
     let pad:Gamepad|undefined;try{pad=Array.from(navigator.getGamepads?.()??[]).find((p):p is Gamepad=>!!p&&p.connected&&p.mapping==='standard');}catch{}
     const intent=padInput.read(pad,now);
+    // L1 / R1: the boardshorts' colour.
+    {const l=!!pad?.buttons[4]?.pressed,r=!!pad?.buttons[5]?.pressed;if(shoulderArmed&&(l||r)&&!shoulderHeld)stepShorts(r?1:-1);shoulderHeld=l||r;if(!shoulderHeld)shoulderArmed=true;}
     if(intent.dx||intent.dy){choose(moveSurferSelection(index,intent.dx,intent.dy,GRID_ROWS),true);buttons[index].focus({preventScroll:true});}
     if(intent.confirm)lock();else if(intent.back)back();
    }
@@ -281,6 +284,11 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   const audio=music.status;root.dataset.musicPlaying=String(audio.playing);root.dataset.musicPosition=String(audio.position);root.dataset.musicLevel=String(audio.level);root.dataset.musicError=audio.error;
   frame=requestAnimationFrame(tick);
  }
+ // The player's boardshort colour: L1 / R1 on the pad, Q / E on the keys (shorts-colour.ts).
+ let shoulderHeld=false,shoulderArmed=false;
+ const shortsLabel=(pick=readShortsColour())=>{root.querySelector('.select-shorts b')!.textContent=SHORTS_COLOURS[pick].name.toUpperCase();};
+ function stepShorts(by:number){shortsLabel(stepShortsColour(by));preview?.redress();showCue('ui:select-swap');}
+ shortsLabel();
  function key(event:KeyboardEvent){
   if(!visible)return;if(event.type==='keydown')void music.unlock();if(event.code==='Tab')return;
   if(event.type==='keydown'&&['Space','Enter'].includes(event.code)&&[motion,sound,root.querySelector('.select-back')].includes(event.target as HTMLButtonElement)){event.stopPropagation();return;}
@@ -293,6 +301,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   if(locked)return;
   const dir:Record<string,[number,number]>={ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0],ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1]};
   if(dir[event.code]){choose(moveSurferSelection(index,...dir[event.code],GRID_ROWS),true);buttons[index].focus({preventScroll:true});}
+  else if(!event.repeat&&(event.code==='KeyQ'||event.code==='KeyE'))stepShorts(event.code==='KeyE'?1:-1);
   else if(!event.repeat&&['Enter','Space'].includes(event.code))lock();else if(event.code==='Escape'){event.preventDefault();event.stopImmediatePropagation();back();}
  }
  confirm.onclick=lock;root.querySelector<HTMLButtonElement>('.select-board-confirm')!.onclick=lockBoard;root.querySelectorAll<HTMLButtonElement>('.select-board-step').forEach(button=>{button.onclick=()=>stepBoard(Number(button.dataset.step));});root.querySelector<HTMLButtonElement>('.select-back')!.onclick=back;

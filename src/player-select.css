@@ -158,3 +158,7 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
  .select-top .sm-chip:not(.select-back){display:none}
  .select-footer{gap:18px}
 }
+
+/* The boardshort colour picked with L1 / R1 (shorts-colour.ts). */
+.select-shorts b{font-weight:500;color:var(--sm-cream)}
+[data-phase=board] .select-shorts,[data-phase=locked] .select-shorts{visibility:hidden}
