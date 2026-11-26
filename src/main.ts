@@ -3139,7 +3139,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   const requestedPop=popupPointer||(padSteering?padInput.aerial:rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'));
   const priority=competitionActive?enableHeatPriority(heat):undefined;
   const denied=priority&&m.takeoff.phase==='paddling'?priorityReason(priority,'player'):'';
-  // With no priority he can still go: a drop-in, an interference (surf-heat.ts). Back from a wave or out of waves, not.
+  // With no priority he can still go, unpenalised. Back from a wave or out of waves, not.
   const dropIn=denied===NO_PRIORITY;
   const beforeEntry=m.takeoff.phase;
   // A-frame: paddling, the board's nose turned toward the other shoulder takes it (paddleNoseSwitchesShoulder), still
@@ -3153,10 +3153,9 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   stepPaddleEntry(m,dt,t,s,{effort:autoPop?1:effort,back:autoPop?0:back,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:autoPop?autoPopNow(m,t,s):requestedPop&&(!denied||dropIn)});
   if(beforeEntry==='paddling'&&m.takeoff.phase!=='paddling'&&m.takeoff.phase!=='missed'&&priority){
    if(!dropIn)claimPriority(priority,'player',competitionWaveId,HEAT_SECONDS+10);
-   else if(interferePriority(priority,'player',competitionWaveId,HEAT_SECONDS+10)){
-    const n=addInterference(heat,'player');saveHeat();showFlow(flowmeter.dropIn());actionAudio.wildlifeCue('sfx:drop-in');
-    rideCall.show('DROP-IN',n>=2?'INTERFERENCE · ONLY YOUR BEST WAVE COUNTS':'INTERFERENCE · YOUR 2ND WAVE IS HALVED','rule');
-   }
+   // (No interference for it: the user, Nov 26 2026, "we cant penalise users when they cant even see the other surfer".
+   // The rival's ride is not drawn on his wave, so the wave is simply his and scores in full.)
+   else if(interferePriority(priority,'player',competitionWaveId,HEAT_SECONDS+10))saveHeat();
   }
   // Popped too early (surf-takeoff.ts TOO_EARLY_MESSAGE): called on screen and voiced, once a press.
   if(m.takeoff!==tooEarlyEntry){tooEarlyEntry=m.takeoff;tooEarlyCalls=0;}

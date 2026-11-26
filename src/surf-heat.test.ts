@@ -150,7 +150,9 @@ test('an interference halves the second counting wave, a second leaves only the 
  heat.entrants[0].waves.push({cards:[8,8,8,8,8],dropped:[0,4],score:8,id:'a',number:1},{cards:[6,6,6,6,6],dropped:[0,4],score:6,id:'b',number:2});
  assert.equal(heatStandings(heat).standings.find(e=>e.id==='player')!.total,14);
  assert.equal(addInterference(heat,'player'),1);assert.equal(heatStandings(heat).standings.find(e=>e.id==='player')!.total,11);
- const back=restoreSurfHeat(JSON.stringify(heat));assert.equal(back?.interference?.player,1);
+ // (The player is no longer given one: a saved one is let go on a reload, a rival's kept.)
+ const back=restoreSurfHeat(JSON.stringify(heat));assert.equal(back?.interference,undefined);assert.equal(heatStandings(back!).standings.find(e=>e.id==='player')!.total,14);
+ assert.equal(restoreSurfHeat(JSON.stringify({...heat,interference:{'cpu-0':1}}))?.interference?.['cpu-0'],1);
  for(let i=0;i<5;i++)addInterference(heat,'player');assert.equal(heat.interference!.player,INTERFERENCE.max);
  const junk=restoreSurfHeat(JSON.stringify({...heat,interference:{player:'x',ghost:2,'cpu-0':-1}}));assert.equal(junk?.interference,undefined);
 });

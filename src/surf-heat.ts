@@ -143,7 +143,8 @@ export function restoreSurfHeat(raw:string|null):HeatState|null{
   if(new Set(restored.entrants.map(e=>e.surferId)).size!==restored.entrants.length)return null;
   if(h.npc&&typeof h.npc.name==='string'&&h.npc.name.length>0&&h.npc.name.length<=40){const worn=restored.entrants.find(e=>e.id===h.npc.entrant);if(worn){worn.name=h.npc.name;restored.npc={entrant:worn.id,name:h.npc.name};}}
   if(h.interference&&typeof h.interference==='object'&&!Array.isArray(h.interference))for(const [id,n] of Object.entries(h.interference as Record<string,unknown>))
-   if(restored.entrants.some(e=>e.id===id)&&Number.isInteger(n)&&(n as number)>0&&(n as number)<=INTERFERENCE.max)restored.interference={...restored.interference,[id]:n as number};
+   // (The player's are no longer given, main.ts: one saved before that is let go.)
+   if(id!=='player'&&restored.entrants.some(e=>e.id===id)&&Number.isInteger(n)&&(n as number)>0&&(n as number)<=INTERFERENCE.max)restored.interference={...restored.interference,[id]:n as number};
   for(const key of ['bestMove','bestCombo'] as const){const v=h[key];if(v&&typeof v.name==='string'&&Number.isFinite(v.points)&&v.points>=0)restored[key]={name:v.name,points:v.points};}
   if(h.priority!==undefined){const priority=restorePriority(h.priority,restored.entrants.map(e=>e.id));if(!priority||restored.entrants.some(e=>e.waves.length>10||e.waves.length>(priority.attempts[e.id]??0)||e.waves.some(w=>priority.claims[w.id]!==e.id)))return null;restored.priority=priority;}
   return restored;
