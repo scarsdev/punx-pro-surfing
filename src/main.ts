@@ -651,7 +651,9 @@ if(careerBoard){const labels=showdown?['RIPPER','FINAL'] as const:['GOAL','TAPE'
 // stage; giving up, or none in hand, is GAME OVER and back to the PRO TOUR with the three HUEYS restored. Tour only:
 // Free Surf, the 2-minute run, the Nominator and the Wave of the Day have none of it.
 const hueyKind=showdown?'showdown' as const:ladderVenue&&isFreeSurf?'tape' as const:isTourMode&&!invalidTourRoute?'heat' as const:undefined;
-const hueySession=(()=>{try{return sessionStorage;}catch{return undefined;}})();
+// (Kept with the save, not the tab: closing the game no longer hands a stage's waves back, and the count goes with the
+// online save to the player's other device.)
+const hueySession=careerStorage;
 const hueyStage=hueyKind==='tape'?readHueyStage(hueySession,`tape:${careerSurfer}:${ladderTier}:${ladderVenue}`):undefined;
 const hueyHud=hueyKind?createHueyHud('surf'):undefined,hueyScreens=createHueyScreens(),hueyCues=createAssignedCues();
 let hueysHeld=readHueys(careerStorage).held,hueyLastWave=false,hueyHeatHeld=false,hueyOnWave=false;
