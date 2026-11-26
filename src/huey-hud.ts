@@ -13,7 +13,8 @@ export {hueyIcon,hueyRow,ordinal} from './huey-icon';
  */
 const WAVE_ICON='<svg class="huey-wave" viewBox="0 0 20 14" aria-hidden="true"><path d="M1 12c3.5 0 5.5-2.6 6.4-5.6C8.5 2.9 11 1 14 1c2.6 0 4.6 1.6 5 3.6-1.3-.9-3-1-4.2-.2-1.6 1-1.9 3.2-.6 5 .9 1.3 2.6 2.4 4.8 2.6z"/></svg>';
 
-export interface HueyWaves {left:number;limit:number;/** The last one is being ridden. */last?:boolean;/** The wave of the set being ridden, or up next (1 = the first). */wave:number;/** The set is for one goal (a tour stage's tape), and starts again when it is made. */goal?:boolean}
+export interface HueyWaves {left:number;limit:number;/** The last one is being ridden. */last?:boolean;/** The wave of the set being ridden, or up next (1 = the first). */wave:number;/** The set is for one goal (a tour stage's tape) and starts again when it is made: `wave` then counts every wave
+ * ridden at the stage, and `left` is what the goal in hand still has. */goal?:boolean}
 /** The HUD. `place` 'surf': the statues top right of the game screen, under the gravity (air speed) badge by the ride
  * score, and the wave count top left under the location tag (the user, Nov 24 2026: both placements are theirs), clear
  * of the flow meter down the left edge and the Barrel Rockets in the bottom corner. 'menu': the statues top right of
@@ -39,12 +40,12 @@ export function createHueyHud(place:'surf'|'menu'='surf'){
   el,
   set(held:number,waves?:HueyWaves){
    if(place==='surf'){const now=performance.now();if(now-settledAt>400){settledAt=now;settle();}}
-   const key=`${held}|${waves?`${waves.wave}/${waves.limit}/${!!waves.last}`:''}`;if(key===shown)return;shown=key;
+   const key=`${held}|${waves?`${waves.wave}/${waves.limit}/${!!waves.last}/${waves.left}`:''}`;if(key===shown)return;shown=key;
    row.innerHTML=hueyRow(held);
-   el.setAttribute('aria-label',`${held} HUEY${held===1?'':'S'} in hand${waves?`, ${waves.last?'last wave':`wave ${waves.wave} of ${waves.limit}`}`:''}`);
+   el.setAttribute('aria-label',`${held} HUEY${held===1?'':'S'} in hand${waves?`, ${waves.last?'last wave':waves.goal?`wave ${waves.wave}, ${waves.left} left for this goal`:`wave ${waves.wave} of ${waves.limit}`}`:''}`);
    wavesEl.hidden=!waves;
-   // (The count is for the goal in hand, and says so: it starts again with each goal made.)
-   if(waves&&performance.now()>=freshUntil){wavesEl.innerHTML=`${WAVE_ICON}<b>${waves.last?'LAST WAVE':`${ordinal(waves.wave)} <small>/ ${waves.limit}</small>`}</b><i>${waves.goal?'FOR THIS GOAL':''}</i>`;wavesEl.classList.toggle('low',!!waves.last);}
+   // (A tour stage: the wave of the whole stage, and what is left for the goal in hand, which starts again with each goal.)
+   if(waves&&performance.now()>=freshUntil){wavesEl.innerHTML=`${WAVE_ICON}<b>${waves.last?'LAST WAVE':waves.goal?`${ordinal(waves.wave)} <small>WAVE</small>`:`${ordinal(waves.wave)} <small>/ ${waves.limit}</small>`}</b><i>${waves.goal?waves.last?'FOR THIS GOAL':`${waves.left} LEFT FOR THIS GOAL`:''}</i>`;wavesEl.classList.toggle('low',!!waves.last);}
   },
   /** A goal made: the count starts again, and says so for a few seconds (the user, Nov 26 2026: the count going
    * 1, 1, 1, 1, 2, 3, 4, 5, 1 read as the game "losing track" of the waves). */
