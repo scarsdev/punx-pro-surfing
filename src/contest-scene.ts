@@ -33,6 +33,18 @@ export function createContestWaveSheet(lighting:ReturnType<typeof createLighting
   for(const key of ['position','surfaceFlow','foamWeight'])geometry.attributes[key].needsUpdate=true;geometry.computeVertexNormals();mesh.visible=true;
  },dispose(){geometry.dispose();water.material.dispose();}};
 }
+/** An authored rival ride's pose (contest-action.ts) put onto the motion his surfer is drawn from. `dx`, `du`: carried
+ * off his own line (lineup-rival.ts easing him onto it from where he got to his feet). */
+export function poseContestRider(m:ReturnType<typeof startDynamicRide>,ride:ContestRide,pose:ReturnType<typeof contestAction>,t:number,ws:WaveSettings,dx=0,du=0){
+ m.age=pose.age;m.x=pose.x+dx;m.u=pose.u+du;m.heading=m.course=pose.heading;m.speed=ws.speed;m.bank=pose.bank;m.lean=pose.bank;m.power=pose.bank?1:0;m.compression=pose.air?.9:pose.landing?.8:.45;
+ m.aerial.phase=pose.air?'flight':pose.landing>0?'landing':'grounded';m.aerial.flightTime=pose.airProgress*(ride.moves.find(m=>m.kind==='air')?.duration??0);m.aerial.time=pose.landing*.6;m.aerial.progress=pose.airProgress;m.aerial.height=pose.height;m.aerial.spin=pose.spin;
+ m.aerial.landings=ride.moves.filter(move=>move.kind==='air'&&move.landed&&pose.age>=move.start+move.duration).length;
+ m.aerial.grab.id=pose.grab>0?'indy':null;m.aerial.grab.weight=pose.grab;
+ const c=faceContact(m.x,m.u,t,ws),basis=new T.Matrix4().makeBasis(c.along,c.normal,new T.Vector3().crossVectors(c.along,c.normal));
+ const rotation=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),pose.spin).multiply(pose.air?new T.Quaternion():new T.Quaternion().setFromRotationMatrix(basis));
+ m.aerial.orientation=rotation.toArray();m.aerial.position=[c.position.x,c.position.y+pose.height,c.position.z];m.aerial.impact=5;
+ if(pose.failed)m.reason='Opponent missed the landing';
+}
 /** Three lower-detail set waves and only the real heat entrants. The primary
  * player's contact solver and camera remain independent of this background. */
 export function createContestScene(lighting:ReturnType<typeof createLightingUniforms>){
@@ -94,20 +106,13 @@ export function createContestScene(lighting:ReturnType<typeof createLightingUnif
   actors.forEach(a=>a.carrier.visible=false);
   const messages:string[]=[];
   rides.forEach((ride,index)=>{
-   if(!ride||heat.priority&&heat.priority.claims[ride.id]!==heat.entrants[index+1].id)return;const ws=settingsFor(ride.wave),t=origin(ws)+elapsed-ride.start,a=actor(index,ws),entry=heat.entrants[index+1];
+   // (A ride he took early, on the player's own wave, is drawn there: lineup-rival.ts.)
+   if(!ride||heat.early&&Object.hasOwn(heat.early,ride.id)||heat.priority&&heat.priority.claims[ride.id]!==heat.entrants[index+1].id)return;const ws=settingsFor(ride.wave),t=origin(ws)+elapsed-ride.start,a=actor(index,ws),entry=heat.entrants[index+1];
    if(a.id!==ride.id||elapsed<a.age){a.id=ride.id;a.motion=startDynamicRide(t,ws);a.lab.resetAnimation();labelActor(a,entry.name);
     // (A GROM COMP rival is a grom: drawn at grom size.)
     a.lab.bodyScale=heat.field==='groms'?GROM_SCALE:1;}
    a.age=elapsed;a.carrier.visible=true;a.carrier.position.set(crestShift(ws,t),0,transform(ride.wave,ws,t));a.lab.handedness=hand;
-   const pose=contestAction(ride,elapsed,t,ws),m=a.motion;
-   m.age=pose.age;m.x=pose.x;m.u=pose.u;m.heading=m.course=pose.heading;m.speed=ws.speed;m.bank=pose.bank;m.lean=pose.bank;m.power=pose.bank?1:0;m.compression=pose.air?.9:pose.landing?.8:.45;
-   m.aerial.phase=pose.air?'flight':pose.landing>0?'landing':'grounded';m.aerial.flightTime=pose.airProgress*(ride.moves.find(m=>m.kind==='air')?.duration??0);m.aerial.time=pose.landing*.6;m.aerial.progress=pose.airProgress;m.aerial.height=pose.height;m.aerial.spin=pose.spin;
-   m.aerial.landings=ride.moves.filter(move=>move.kind==='air'&&move.landed&&pose.age>=move.start+move.duration).length;
-   m.aerial.grab.id=pose.grab>0?'indy':null;m.aerial.grab.weight=pose.grab;
-   const c=faceContact(m.x,m.u,t,ws),basis=new T.Matrix4().makeBasis(c.along,c.normal,new T.Vector3().crossVectors(c.along,c.normal));
-   const rotation=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),pose.spin).multiply(pose.air?new T.Quaternion():new T.Quaternion().setFromRotationMatrix(basis));
-   m.aerial.orientation=rotation.toArray();m.aerial.position=[c.position.x,c.position.y+pose.height,c.position.z];m.aerial.impact=5;
-   if(pose.failed)m.reason='Opponent missed the landing';
+   const pose=contestAction(ride,elapsed,t,ws),m=a.motion;poseContestRider(m,ride,pose,t,ws);
    a.lab.update(t,ws,0,m.u,m.heading,false,m);a.label.position.copy(a.lab.position).add(new T.Vector3(0,3,0));
    if(index===0)focusPoint.copy(a.lab.position).add(a.carrier.position).multiply(new T.Vector3(hand,1,1));
    messages.push(`${entry.name}\u0000${pose.label}`);

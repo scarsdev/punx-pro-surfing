@@ -58,6 +58,9 @@ import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
 import {createBlowoutMist} from './blowout-mist';
 import {BLOWOUT} from './surf-blowout';
+import {createLineupRival,rivalGoes} from './lineup-rival';
+import {PADDLE_ENTRY_LEAD_TIME} from './surf-takeoff';
+import {rivalTakesWave,nextRivalRide} from './surf-heat';
 import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,entryPeelDelay,takeoffSpotShift,calmTakeoffMiss,takeoffWindow,type PaddleEntry} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showScoreReveal} from './score-reveal';
@@ -1383,6 +1386,8 @@ const oceanGeometry=new THREE.PlaneGeometry(1800,1800,OCEAN_GRID-1,OCEAN_GRID-1)
 // Keep the ocean opaque so it is present in the wave's refraction buffer.
 const oceanWater=createWater(lighting,clearwaterUniforms,openOceanUniforms,nagiWater);
 const contestScene=createContestScene(lighting);scene.add(contestScene.root);
+// The heat's rival in the lineup beside the player, taking his priority waves (lineup-rival.ts).
+const lineupRival=createLineupRival();
 window.addEventListener('beforeunload',()=>contestScene.dispose());
 const breakEnvironment=createBreakEnvironment({onPhotoChange:()=>updatePhotoStatus()});waveWorld.add(breakEnvironment.root);
 // The very shallow reef in front of a suck and its coral heads (Nias: suck-shelf.ts), in the wave's own coordinates.
@@ -1643,7 +1648,7 @@ document.getElementById('barrel-marker')!.addEventListener('change',()=>updateWa
 const renderedWaterContact=createRenderedFaceProjector(geometry,nx,nu);
 // Gameplay always uses the previous slimmer body and its refined V4 motion.
 // Old bookmarked Tripo query parameters must not reload the muscular surface.
-const surferLab=createSurferLab();waveWorld.add(surferLab.root);surferLab.enabled=false;
+const surferLab=createSurferLab();waveWorld.add(surferLab.root);surferLab.enabled=false;waveWorld.add(lineupRival.root);
 // Moonlight round the rider's outline by night (rider-moon-rim.ts); his materials are patched as they appear.
 const riderMoonRim=createRiderMoonRim();let riderRimTick=0;
 // In the GROM tier (its sessions and the GROM COMP) the player is a grom: drawn at grom size.
@@ -2653,6 +2658,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   return {shared:sharedSheet,isolated:globalThis.crossOriginIsolated,stride:sheet.stride,...waveSheetHost?.diagnostics,checks:{...sheetChecks}};},
  /** Measuring (tools/perf): a fresh free-surf wave now, out of any pause. */
  ride(){if(paused)togglePause();startFreeSurfRide();return surfMotion?.takeoff?.phase??null;},
+ // The heat's rival in the lineup (lineup-rival.ts). `heatWave(true)`: a new heat wave with the rival holding priority.
+ lineupRival(){const at=lineupRival.position;return {state:lineupRival.state,at:at?at.toArray().map(v=>+v.toFixed(2)):null,rider:surferLab.position.toArray().map(v=>+v.toFixed(2)),queue:heat.priority?.queue.slice()??null,early:heat.early??null,elapsed:+heat.elapsed.toFixed(1),rival:heat.entrants[1]?.waves.map(w=>w.score)??[],phase:surfMotion?.takeoff?.phase??null};},
+ heatWave(rivalFirst=false,goes=false){devRivalGoes=goes;if(paused)togglePause();const p=enableHeatPriority(heat);if(p&&rivalFirst&&!p.riding['cpu-0'])p.queue=['cpu-0',...p.queue.filter(id=>id!=='cpu-0')];startCompetitionRide(true,true);return lineupRival.state;},
  /** Today's conditions on this wave (daily-forecast.ts) and the Wave of the Day (wave-of-the-day.ts): what the wave took. */
  forecast(){const f=todaysForecast();return {forecast:f,lines:f&&forecastLines(f),conditions:settings.conditions,variant:settings.waveVariant,wind:forecastWind,wotd:wotd&&{day:wotd.day,breakId:wotd.breakId,seed:wotd.seed,variant:wotd.variant,save:readWotd(careerStorage).days[wotd.day],board:dayBoard}};},
  /** The surfer's-eyes view (pov-camera.ts): where it looks and where the rider's head faces (radians), how much of it
@@ -3469,6 +3477,21 @@ function changeSurfer(){
   if(isFreeSurf)startFreeSurfRide();else startRide(false,0,!!surfMotion?.takeoff);
  },()=>{clearRideKeys();frameClock.reset();if(paused)pauseMenu?.open();},undefined,isFreeSurf?'freesurf':'tour');
 }
+/** The player paddling for a new heat wave: the rival beside him if he is in the lineup (not away on a wave of his own,
+ * nor out of waves). Holding priority the rival takes this wave or lets it go, and the player is told which. */
+let devRivalGoes=false,rivalCall:[string,string]|undefined;
+function seatLineupRival(){
+ lineupRival.clear();rivalCall=undefined;
+ const m=surfMotion,rival=heat.entrants[1],p=heat.priority,cpu='cpu-0';
+ if(!m||!isDynamic(m)||!m.takeoff||m.takeoff.worldZ===undefined||!rival||!p||heat.runs||heat.finished||heat.opponents!==1||p.riding[cpu]||!p.queue.includes(cpu))return;
+ const holds=p.queue[0]===cpu,ride=holds&&(devRivalGoes||rivalGoes(heat.seed,p.attempts[cpu]??0))?rivalTakesWave(heat,0,heat.elapsed+PADDLE_ENTRY_LEAD_TIME):undefined;
+ // (Not seated to wait if his own scheduled wave comes before this one has passed: he is out the back for it.)
+ if(!ride){const next=nextRivalRide(heat,0);if(holds&&next&&next.start<heat.elapsed+PADDLE_ENTRY_LEAD_TIME+4)return;}
+ lineupRival.enhancedLighting=surferLab.enhancedLighting;
+ lineupRival.begin({time:surfStartTime+m.age,s:rideWaveSettings(),x:m.x,worldZ:m.takeoff.worldZ,u:m.u,surferId:rival.surferId,name:rival.name,scale:heat.field==='groms'?GROM_SCALE:1,priority:holds,ride});
+ // (Called once the heat is on screen: the versus intro may still be up.)
+ rivalCall=ride?[`${rival.name.toUpperCase()} HAS PRIORITY`,'PADDLING FOR THIS WAVE · THE NEXT ONE IS YOURS']:holds?[`${rival.name.toUpperCase()} LETS IT GO`,'THIS WAVE IS YOURS']:undefined;
+}
 function startCompetitionRide(withEntry=true,selectionConfirmed=false){
  if(isFreeSurf){startFreeSurfRide();return;}
  // (A pool heat's report carries the pool's stand-in break, tour-career.ts POOL_HEAT_BREAK.)
@@ -3491,7 +3514,7 @@ function startCompetitionRide(withEntry=true,selectionConfirmed=false){
  const match=draw?.match;
  // (The rounds before the quarterfinals, tour-career.ts openingRounds: R1 or R2 beside the clock.)
  {const event=match&&draw?{...(match.round<0?{labels:[match.id==='r2'?'R2':'R1','H1'] as const}:{}),round:match.round<0?undefined:match.round as 0|1|2,heat:match.slot+1,heats:draw.event.matches.filter(m=>m!==match&&m.heat).map(m=>m.heat!)}:{};heatHud.setEvent(event);heatBug.setEvent(event);}
- startRide(false,0,withEntry);competitionActive=!!id;competitionWaveId=crypto.randomUUID();if(id&&withEntry)enableHeatPriority(heat);saveHeat();
+ startRide(false,0,withEntry);competitionActive=!!id;competitionWaveId=crypto.randomUUID();if(id&&withEntry){enableHeatPriority(heat);seatLineupRival();}saveHeat();
  if(showVersus){
   const begin=()=>heatVersus.start(heat,()=>{clearRideKeys();frameClock.reset();},{finals});
   // Held behind the broadcast transition (stage-preload.ts): the versus intro waits for the reveal.
@@ -5749,6 +5772,8 @@ function frame(now:number){
   heatHud.update(careerBoard??heat,showBoard,paused,waveCloseout.departing,
    !!surfMotion&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')&&!waveCloseout.active,careerBoard?careerBoardView:undefined);
   heatBug.update(careerBoard??heat,showBoard,paused,waveCloseout.departing,careerBoard?careerBoardView:undefined);}
+ if(rivalCall&&competitionActive&&!paused&&!heatVersus.active&&!playerSelect.active&&lineupRival.state!=='away'){rideCall.show(rivalCall[0],rivalCall[1],'rule');rivalCall=undefined;}
+ if(!competitionActive||rideFinish.active||!surfMotion||lineupRival.state==='waiting'&&heat.priority?.riding['cpu-0'])lineupRival.clear();else lineupRival.update(paused||document.hidden||heatVersus.active||playerSelect.active?0:dt,time,rideWaveSettings(),heat.elapsed);
  finishScene.update(rideFinish);finishHud.update(rideFinish);
  if(rideFinish.active&&!flyAround.active){
   const end=rideFinish.target,island=rideFinish.id==='cloudbreak',venueShot=finishVenueShot(rideFinish.id,end);

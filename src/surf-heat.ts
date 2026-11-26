@@ -1,6 +1,6 @@
 import {createHeatPriority,advancePriority,claimPriority,releasePriority,restorePriority,type HeatPriority} from './surf-heat-priority';
 import {validJudgeCriteria} from './surf-wave-judging';
-import {contestPlan,cpuExecution,judgeContestRide,judgeCpuWave,type ContestDifficulty} from './contest-plan';
+import {contestPlan,cpuExecution,judgeContestRide,judgeCpuWave,type ContestDifficulty,type ContestRide} from './contest-plan';
 import {surferProfile,surferForName,heatRivals,isSurferId,GROM_FIELD,type SurferId} from './surf-roster';
 import {judgePanelForHeat,type JudgeCountry} from './surf-judge-panel';
 import {isBreakId,type BreakId} from './break-profile';
@@ -20,6 +20,7 @@ interface Entrant {id:string;surferId:SurferId;name:string;computer:boolean;wave
 export interface HeatState {version:2;priority?:HeatPriority;breakId:BreakId;seed:number;opponents:OpponentCount;elapsed:number;finished:boolean;entrants:Entrant[];bestMove:HeatHighlight|null;bestCombo:HeatHighlight|null;/** Challenger learner heats use a separate scoring calibration. */difficulty?:ContestDifficulty;
  /** The GROM COMP's field (surf-roster.ts GROM_FIELD): every surfer but the player is a grom. */field?:'groms';
  /** Interferences (drop-ins without priority) by entrant (heatInterferenceTotal). */interference?:Record<string,number>;
+ /** Scheduled rival rides taken early, on the player's wave (rivalTakesWave): the heat time each started, by ride id. */early?:Record<string,number>;
  /** A pool-runs heat (POOL_RUNS): the waves each surfer gets. It ends on the player's last, with `elapsed` set to the
   * clock's end so a finished heat reads the same everywhere. */runs?:number;
  /** An entrant who is an event's wildcard (tour-career.ts WILDCARDS): the NPC's name, worn over a roster surfer's slot. */npc?:{entrant:string;name:string}}
@@ -74,6 +75,24 @@ export function simulateOpponentWave(seed:number,round:number,index:number,diffi
  }
  return judgeCpuWave(judgeSurfWave(moves),difficulty);
 }
+/** When a rival's ride is over: on its schedule, or sooner where he took it early (HeatState.early). */
+const rivalRideEnd=(heat:HeatState,ride:ContestRide)=>{const at=heat.early?.[ride.id];return at===undefined?ride.end:at+(ride.end-ride.start);};
+/** The rival's next scheduled ride not yet begun. */
+export function nextRivalRide(heat:HeatState,index=0){
+ if(heat.runs||heat.finished)return undefined;
+ return contestPlan(heat.breakId,heat.seed,heat.opponents,heat.difficulty??'tour').rides.find(r=>r.index===index&&r.start>heat.elapsed&&!(heat.early&&Object.hasOwn(heat.early,r.id))
+  &&!(heat.priority&&(Object.hasOwn(heat.priority.claims,r.id)||heat.priority.missed.includes(r.id))));
+}
+/** The rival, holding priority in the lineup, takes the wave the player is sitting on (the user, Nov 26 2026: "have the
+ * CPU NPC there in the line trying to paddle for a wave and using their priority"): his next scheduled ride, begun at
+ * heat time `at` instead, so he rides and scores as many waves as before. Only with priority, and only a ride that
+ * still fits before the horn. */
+export function rivalTakesWave(heat:HeatState,index:number,at:number):ContestRide|undefined{
+ const ride=heat.priority&&Number.isFinite(at)&&at>=heat.elapsed?nextRivalRide(heat,index):undefined;
+ if(!ride||at+(ride.end-ride.start)>HEAT_SECONDS)return undefined;
+ if(!claimPriority(heat.priority!,`cpu-${index}`,ride.id,at+(ride.end-ride.start)+3))return undefined;
+ heat.early={...heat.early,[ride.id]:at};return ride;
+}
 /** CPU rides run on the heat clock, independently of player wipeouts and wave count. */
 export function advanceSurfHeat(heat:HeatState,dt:number){
  if(heat.runs)return;
@@ -95,7 +114,7 @@ export function advanceSurfHeat(heat:HeatState,dt:number){
  heat.entrants.slice(1).forEach((e,index)=>{
   for(const ride of plan.rides.filter(r=>r.index===index)){
    if(heat.priority&&heat.priority.claims[ride.id]!==e.id)continue;
-   if(heat.elapsed+1e-8<ride.end||e.waves.some(w=>w.id===ride.id))continue;
+   if(heat.elapsed+1e-8<rivalRideEnd(heat,ride)||e.waves.some(w=>w.id===ride.id))continue;
    e.waves.push({...judgeContestRide(ride,heat.difficulty??'tour'),id:ride.id,number:e.waves.length+1});
   }
  });
@@ -142,6 +161,8 @@ export function restoreSurfHeat(raw:string|null):HeatState|null{
   });
   if(new Set(restored.entrants.map(e=>e.surferId)).size!==restored.entrants.length)return null;
   if(h.npc&&typeof h.npc.name==='string'&&h.npc.name.length>0&&h.npc.name.length<=40){const worn=restored.entrants.find(e=>e.id===h.npc.entrant);if(worn){worn.name=h.npc.name;restored.npc={entrant:worn.id,name:h.npc.name};}}
+  if(h.early&&typeof h.early==='object'&&!Array.isArray(h.early))for(const [id,at] of Object.entries(h.early as Record<string,unknown>))
+   if(typeof at==='number'&&Number.isFinite(at)&&at>=0&&at<=HEAT_SECONDS&&/^cpu-\d-\d+$/.test(id))restored.early={...restored.early,[id]:at};
   if(h.interference&&typeof h.interference==='object'&&!Array.isArray(h.interference))for(const [id,n] of Object.entries(h.interference as Record<string,unknown>))
    // (The player's are no longer given, main.ts: one saved before that is let go.)
    if(id!=='player'&&restored.entrants.some(e=>e.id===id)&&Number.isInteger(n)&&(n as number)>0&&(n as number)<=INTERFERENCE.max)restored.interference={...restored.interference,[id]:n as number};
