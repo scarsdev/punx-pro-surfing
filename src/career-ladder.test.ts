@@ -82,11 +82,11 @@ test('every gate is a series, open from the start: goals and key goals are shown
  const p=tierProgress(l,'grom');assert.equal(p.keysDone,2);assert.equal(p.keys,3);assert.equal(p.gateOpen,true);
 });
 
-test('a stop\'s event waits for its warm-up: some of the goals a session can make on its tape',()=>{
+test('a stop\'s event waits for its warm-up: every goal a session can make on its tape',()=>{
  const l=newLadder('cletus-rawlins');
  const open=tapeFor('duranbah').filter(g=>!!g.read&&!g.hidden&&!/\b(heat|final)\b/i.test(g.label));
- const need=Math.min(3,Math.max(1,Math.floor(open.length/2)));
- assert.deepEqual(warmUp(l,'duranbah'),{need,done:0,ready:false});assert.equal(need,3);
+ const need=open.length;
+ assert.deepEqual(warmUp(l,'duranbah'),{need,done:0,ready:false});assert.ok(need>3);
  open.slice(0,need-1).forEach(g=>l.goals[g.id]={value:g.target,done:true});
  assert.deepEqual(warmUp(l,'duranbah'),{need,done:need-1,ready:false});
  l.goals[open[need-1].id]={value:open[need-1].target,done:true};
@@ -95,8 +95,8 @@ test('a stop\'s event waits for its warm-up: some of the goals a session can mak
  const other=newLadder('cletus-rawlins');
  for(const g of tapeFor('sunset'))if(g.hidden||!g.read||/\b(heat|final)\b/i.test(g.label))other.goals[g.id]={value:g.target,done:true};
  assert.equal(warmUp(other,'sunset').done,0);assert.equal(warmUp(other,'sunset').ready,false);
- // Every stop asks for at least one goal and at most three, never more than it has.
- for(const t of LADDER_TIERS)for(const v of TIERS[t].gate.events!){const w=warmUp(newLadder('cletus-rawlins'),v);assert.ok(w.need>=1&&w.need<=3,`${t} ${v}`);assert.equal(w.ready,false,v);}
+ // Every stop asks for all it has.
+ for(const t of LADDER_TIERS)for(const v of TIERS[t].gate.events!){const w=warmUp(newLadder('cletus-rawlins'),v);assert.ok(w.need>=1,`${t} ${v}`);assert.equal(w.ready,false,v);}
 });
 
 test('saves round-trip per surfer; an old RIPPER win is dropped; damaged or out-of-order saves start fresh',()=>{

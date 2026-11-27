@@ -294,13 +294,13 @@ export function tierProgress(l:Ladder,t:LadderTier){
  return {done:done.length,total:goals.length,keysDone,keys:keys.length,gateOpen:tierOpen(l,t)&&!l.won.includes(t)&&(series||done.length>=TIERS[t].goalsToGate&&keysDone===keys.length),won:l.won.includes(t)};
 }
 /** The warm-up before a stop's event (user, Nov 24 2026: every tour stop is a contest event, and its Goal Tape session
- * comes first: "Goal tape is non-skippable its essential"). The event opens once WARM_UP_GOALS goals are made on the
- * stop's tape in a session there: the tape the session carries (the venue's own tier's), counting only goals a
- * session's wave can make (not a heat's or an event's, nor the hidden one). A short tape asks for half of what it has. */
-export const WARM_UP_GOALS=3;
+ * comes first: "Goal tape is non-skippable its essential"). The event opens once the tape is complete (the user, Nov 27
+ * 2026: "they shouldnt be able to surf the event until the goal tape is complete"; three goals were enough until then):
+ * every goal made on the stop's tape in a session there: the tape the session carries (the venue's own tier's), counting only goals a
+ * session's wave can make (not a heat's or an event's, nor the hidden one). */
 export function warmUp(l:Ladder,venue:LadderVenue){
  const open=tapeFor(venue).filter(g=>!!g.read&&!g.hidden&&!/\b(heat|final)\b/i.test(g.label));
- const need=Math.min(WARM_UP_GOALS,Math.max(1,Math.floor(open.length/2))),done=open.filter(g=>l.goals[g.id]?.done).length;
+ const need=open.length,done=open.filter(g=>l.goals[g.id]?.done).length;
  return {need:open.length?need:0,done,ready:!open.length||done>=need};
 }
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);

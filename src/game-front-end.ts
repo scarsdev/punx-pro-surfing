@@ -455,9 +455,15 @@ function ladderHub(){
   const relegated=pro&&cut.cut,next=relegated?undefined:events.find(v=>!c.events.some(e=>e.breakId===v)),won=l.won.includes(tier);
   const tally=(v:LadderVenue)=>{const tape=tapeFor(v,tier);return `TAPE ${tape.filter(g=>l.goals[g.id]?.done).length}/${tape.length}`;};
   const warm=next?warmUp(l,next):undefined;
-  const primary=active&&match?gateItem.replace(`${info.gate.label} · `,`${STOPS[active.breakId].name.toUpperCase()} · `)
+  // (An event already under way waits too, for a save from when three goals opened it: its tape finished first, the
+  // heat locked and not staged until then.)
+  const owed=active&&match?warmUp(l,active.breakId):undefined,heatLocked=!!owed&&!owed.ready;
+  if(heatLocked)hubHeat=undefined;
+  const primary=heatLocked?smItem({id:`tape-${active!.breakId}`,label:`GOAL TAPE · ${STOPS[active!.breakId].name.toUpperCase()}`,desc:`${owed!.need-owed!.done} MORE GOAL${owed!.need-owed!.done===1?'':'S'} TO OPEN ${roundLabel(match!)} · TEN WAVES FOR ALL OF THEM`})
+    +smItem({label:`${STOPS[active!.breakId].name.toUpperCase()} · ${roundLabel(match!)}`,desc:`LOCKED · FINISH THE GOAL TAPE · ${owed!.done} / ${owed!.need} GOALS`,disabled:true})
+   :active&&match?gateItem.replace(`${info.gate.label} · `,`${STOPS[active.breakId].name.toUpperCase()} · `)
    // (The stop's Goal Tape session comes first, career-ladder.ts warmUp: its event is locked until the warm-up is done.)
-   :next&&!warm!.ready?smItem({id:`tape-${next}`,label:`WARM-UP · ${STOPS[next].name.toUpperCase()}`,desc:`GOAL TAPE SESSION · ${warm!.need-warm!.done} MORE GOAL${warm!.need-warm!.done===1?'':'S'} TO OPEN THE EVENT`})
+   :next&&!warm!.ready?smItem({id:`tape-${next}`,label:`WARM-UP · ${STOPS[next].name.toUpperCase()}`,desc:`GOAL TAPE SESSION · ${warm!.need-warm!.done} MORE GOAL${warm!.need-warm!.done===1?'':'S'} TO OPEN THE EVENT · TEN WAVES FOR ALL OF THEM`})
     +smItem({label:`${STOPS[next].name.toUpperCase()} EVENT`,desc:`LOCKED · WARM UP FIRST · ${warm!.done} / ${warm!.need} GOALS`,disabled:true})
    :next?smItem({id:'enter-qs-event',label:`ENTER ${STOPS[next].name.toUpperCase()}`,desc:`${info.name} EVENT ${events.indexOf(next)+1} OF ${events.length} · ROUND ONE · ROUND TWO · QUARTERFINAL · SEMIFINAL · FINAL`})
     +smItem({id:`tape-${next}`,label:`GOAL TAPE · ${STOPS[next].name.toUpperCase()}`,desc:`WARM-UP DONE · ${tally(next)} · SURF IT AGAIN`})
