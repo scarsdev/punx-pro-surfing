@@ -136,7 +136,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'snapper-backdoor',label:'Backdoor a section: drive in under its lip from behind the peak',target:1,mode:'wave',read:r=>r.tubes.some(t=>t.backdoor)?1:0},
   // (A rider left alone rides the point out: the goal is surfing it all the way.)
   {id:'snapper-point',label:'Rock to the end of the point, with five moves on the way',target:1,mode:'wave',read:r=>r.end==='made'&&r.moves.length>=5?1:0},
-  {id:'snapper-drive',label:'Tube drive: pump inside a 3-second tube',hidden:true,riddle:"Three heartbeats in the dark, and still rowing",target:1,mode:'wave',read:r=>r.tubes.some(t=>t.time>=3&&t.pumps>=1)?1:0},
+  {id:'snapper-drive',label:'Tube drive: pump inside a 10-second tube',hidden:true,riddle:"Ten heartbeats in the dark, and still rowing",target:1,mode:'wave',read:r=>r.tubes.some(t=>t.time>=10&&t.pumps>=1)?1:0},
  ],
  // Long walls that change their mind: wedges, mushy patches and racing walls, then the Impossibles.
  jbay:[
