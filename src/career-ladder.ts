@@ -108,7 +108,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'dbah-air',label:'First air: launch at the lip and land it',button:'✕ released at the lip',key:true,target:1,mode:'wave',read:r=>airs(r).length},
   {id:'dbah-tube',label:'Get covered: ride the sandbank pocket and come out',key:true,target:1,mode:'wave',read:r=>r.tubes.length},
   {id:'dbah-combo',label:'3-section combo: a move in three sections in a row, no fall',key:true,target:3,unit:'sections',mode:'wave',read:r=>r.sectionChain},
-  {id:'dbah-sides',// (However the wave ends: the user, Nov 27 2026, "most waves finish with user hitting sand or rocks rather than on feet.
+  // (However the wave ends: the user, Nov 27 2026, "most waves finish with user hitting sand or rocks rather than on feet.
   // Make it so they must travel 100m metres minimum to qualify"; the distance is said on the goal.)
   {id:'dbah-sides',label:'Catch a left and a right on the split peak',button:'ride 100 m each way · steer left or right as you paddle in',target:2,unit:'ways',mode:'collect',read:r=>r.distance>=100?r.side:''},
   {id:'dbah-indy',label:'Grab an Indy',button:'○ in the air',target:1,mode:'wave',read:r=>airs(r).some(m=>m.grabs.includes('indy'))?1:0},

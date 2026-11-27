@@ -49,7 +49,9 @@ test('going left and right off the peak collects across waves',()=>{
  assert.equal(l.goals['dbah-sides'].done,false);
  const both=recordLadderRide(l,'duranbah',ride({side:'left'}));
  assert.ok(both.completed.some(g=>g.id==='dbah-sides'));
- assert.equal(recordLadderRide(newLadder('cletus-rawlins'),'duranbah',ride({side:'left',end:'wipeout'})).ladder.goals['dbah-sides'],undefined);
+ // (100 m ridden counts however the wave ends; a shorter ride does not.)
+ assert.deepEqual(recordLadderRide(newLadder('cletus-rawlins'),'duranbah',ride({side:'left',end:'wipeout'})).ladder.goals['dbah-sides']?.tokens,['left']);
+ assert.equal(recordLadderRide(newLadder('cletus-rawlins'),'duranbah',ride({side:'left',distance:99})).ladder.goals['dbah-sides'],undefined);
 });
 
 test('rail to rail counts bottom turns straight into a move off the top',()=>{
