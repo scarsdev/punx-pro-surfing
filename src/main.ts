@@ -577,7 +577,10 @@ function recordTapeWave(judging:import('./surf-wave-judging').JudgedWave,valid:b
  // C-O-M-B-O on this wave alone: all five once taken; whatever it held, unless it ended in a wipeout.
  if(summary)summary.letters=comboLetters.complete?5:summary.end==='wipeout'?0:comboLetters.count;
  // (Only the venue the tape is for: a pause-menu change of location surfs on without it.)
- if(!summary||!valid||!ladder||!ladderVenue||summary.breakId!==ladderVenue)return;
+ // Dev: each Goal Tape wave on file (debug/judging, kind 'tape'): which way it went, how far, how it ended and whether it
+ // counted, to answer "I rode it and the goal did not tick" from what was logged.
+ const tapeLog=(counted:boolean)=>{if(import.meta.env.DEV&&summary&&ladderVenue)void fetch('/__judge-log',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'tape',venue:ladderVenue,counted,valid,side:summary.side,distance:Math.round(summary.distance),end:summary.end,tubes:summary.tubes.map(t=>Math.round(t.time*10)/10),moves:summary.moves.length,sectionChain:summary.sectionChain,letters:summary.letters,wavesUsed:hueyStage?.used,goals:ladder?.goals})}).catch(()=>{});};
+ if(!summary||!valid||!ladder||!ladderVenue||summary.breakId!==ladderVenue){tapeLog(false);return;}
  if(careerBoard){const waves=careerBoard.entrants[0].waves;waves.push({...judging,id:summary.id,number:waves.length+1});summary.heatTotal=boardTotal();}
  else if(competitionActive){summary.inHeat=true;summary.heatTotal=heatStandings(heat).standings.find(e=>e.id==='player')?.total;}
  // A heavy hold-down breathed through, then this wave: the QS's hold-down goal reads the pair.
@@ -585,7 +588,7 @@ function recordTapeWave(judging:import('./surf-wave-judging').JudgedWave,valid:b
  // (A heat's round, for a final's goals; Waimea's Eddie on a day it goes.)
  if(competitionActive&&requestedTourDraw&&requestedTourDraw.match.round>=0)summary.round=requestedTourDraw.match.round as 0|1|2;
  summary.eddie=ladderVenue==='waimea'&&routeQuery.get('eddie')==='1'&&eddieDay();
- tapeResult(recordLadderRide(ladder,ladderVenue,summary,ladderTier));
+ tapeResult(recordLadderRide(ladder,ladderVenue,summary,ladderTier));tapeLog(true);
 }
 let heldDownLast=false,heatBehindLate='';
 /** A QS heat's result on its venue's tape, once it ends: won, scoring waves, the margin, and a comeback (behind with a
