@@ -106,6 +106,9 @@ export function createRideLog(){
    strokeFrom=NaN;wasReleasing=false;fork=undefined;wipeout=undefined;pendingEnd=undefined;
    zones=(start.zones??[]).map(zone=>({zone,entered:false,log:{kind:zone.kind,label:zone.label,made:false,wiped:false,tubed:false,moves:[]}}));
   },
+  /** The way the wave is being ridden, changed after it began: an A-frame's shoulder can still be switched on the drop
+   * (a-frame-mirror.ts shoulderChoiceOpen), and the ride is the way it went, not the way it was set up. */
+  side(side:'left'|'right'){if(ride)ride.side=side;},
   /** Once per simulation step while the wave is under way, with the moves that settled this step. */
   step(step:RideStep,cards:readonly TrickScore[],at=0){
    if(!ride)return;

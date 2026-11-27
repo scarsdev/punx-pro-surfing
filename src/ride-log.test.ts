@@ -131,3 +131,11 @@ test('peek reads the wave so far without ending it', () => {
  const so=log.peek()!;assert.equal(so.end,'wipeout','read as a fall now: only what is certain');assert.equal(so.distance,10);
  assert.ok(log.active,'still under way');assert.equal(log.finish(5)!.end,'made');
 });
+
+test('a ride switched to the other shoulder on the drop is logged the way it went',()=>{
+ const log=createRideLog();log.begin({id:'w1',breakId:'duranbah',side:'left',board:'shortboard',height:2,x:0});
+ log.side('right');
+ log.step({x:40,speed:8,riding:true},[]);
+ assert.equal(log.finish(3)?.side,'right');
+ log.side('left');assert.equal(log.active,false,'nothing to change with no wave under way');
+});

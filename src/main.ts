@@ -3122,6 +3122,9 @@ shoulderFade.style.cssText='position:fixed;inset:0;z-index:28;pointer-events:non
 function switchShoulder(){
  setHandedness(-handedness as 1|-1);
  sessionNotice(handedness===-1?'Going right':'Going left');
+ // (A switch on the drop comes after the Goal Tape's ride log began: without this a right set up as a left stayed a left,
+ // and "a left and a right" was never made. The user, Nov 27 2026.)
+ rideLog.side(handedness===-1?'right':'left');
  if(settings.profile)try{localStorage.setItem(`breakwater.aFrameShoulder.${settings.profile.id}`,String(handedness));}catch{}
  if(reducedMotion.matches)return;
  shoulderFade.style.transition='none';shoulderFade.style.opacity='.9';
