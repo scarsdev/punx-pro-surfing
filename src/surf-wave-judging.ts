@@ -85,6 +85,9 @@ export const JUDGING={
  /** The most a wave can score: capFloor + capRange × (execution of counted majors)², less capPerError a mistake. */capFloor:6.9,capRange:3.1,capPerError:.6,
  /** Each mistake also comes straight off the wave. */errorDeduction:.25,
  /** Speed, power and flow scale the wave between these. */flowLow:.92,flowHigh:1.05,
+ /** The whole scale is hard at the bottom and middle (the user, Nov 27 2026: "the judging is too generous still you
+  * shouldnt get a 5 for two average airs and two re-entries"): the wave's mark is 10 × (mark / 10) ^ strict, so a 5
+  * becomes a 3.0 and a 7 a 5.4 while a 9 stays an 8.3 and a 10 a 10. */strict:1.75,
  /** A barrel's tube rhythm (tube-rhythm.ts) hit on the beat lifts its grade by up to `lift` (accuracy², in full from
   * `full` prompts judged, none under `min`), past the barrel's band ceiling by as much: a long tube held on the beat
   * is worth more than one ridden hands-free. */
@@ -209,7 +212,7 @@ export function judgeSurfWave(moves:readonly TrickScore[],stackLift=0):JudgedWav
  const majors=counted.filter(c=>c.grade>=MAJOR_GRADE);
  const execution=majors.length?majors.reduce((sum,c)=>sum+EXECUTION_VALUE[c.execution],0)/majors.length:1;
  const cap=JUDGING.capFloor+JUDGING.capRange*execution**2-JUDGING.capPerError*errors;
- const judged=round(Math.max(0,Math.min(10,cap,raw*(JUDGING.flowLow+(JUDGING.flowHigh-JUDGING.flowLow)*flow)-JUDGING.errorDeduction*errors)));
+ const judged=round(10*(Math.max(0,Math.min(10,cap,raw*(JUDGING.flowLow+(JUDGING.flowHigh-JUDGING.flowLow)*flow)-JUDGING.errorDeduction*errors))/10)**JUDGING.strict);
  const mark=round(Math.min(10,judged+Math.max(0,Number.isFinite(stackLift)?stackLift:0))),stack=round(mark-judged);
  const families=new Set(counted.filter(c=>c.grade>=1.5).map(c=>c.family)).size;
  const links=majors.filter((c,i)=>i>0&&majors.some((x,j)=>j!==i&&linked(x.move,c.move))).length;

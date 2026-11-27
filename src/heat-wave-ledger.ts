@@ -28,7 +28,7 @@ export function createHeatWaveLedger(host:HTMLElement){
   detail.append(heading,cards,note);
   if(wave.criteria){const block=document.createElement('dl');block.className='finish-criteria';block.style.cssText='display:grid;grid-template-columns:1fr auto;gap:8px 24px;margin-top:16px';
    for(const [key,label] of [['commitment','Commitment & risk'],['difficulty','Degree of difficulty'],['execution','Execution'],['variety','Variety / range'],['combination','Combination'],['speedPowerFlow','Speed / power / flow']] as const){const raw=wave.criteria[key];if(raw===undefined)continue;const term=document.createElement('dt'),value=document.createElement('dd');term.textContent=label;value.textContent=`${Math.round(raw*100)} / 100`;value.style.margin='0';block.append(term,value);}detail.append(block);
-   const explanation=document.createElement('p');explanation.textContent='Each move is graded on its own: its difficulty, how perfectly it was done, its risk and the size of the wave. The best move counts in full; others add only what they show that is new, so repeats add little. Linked majors, speed and flow lift the wave. 9+ needs majors done perfectly; every error takes marks off.';detail.append(explanation);
+   const explanation=document.createElement('p');explanation.textContent='Each move is graded on its own: its difficulty, how perfectly it was done, its risk and the size of the wave. The best move sets the wave; others add only what they show that is new, so repeats add little. Linked majors, speed and flow lift it. Marks are hard to come by: an average wave is a 3 or a 4, and 9+ needs majors done perfectly. Every error takes marks off.';detail.append(explanation);
   }
  }
  return {update(heat:HeatSnapshot){

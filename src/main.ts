@@ -64,7 +64,7 @@ import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,en
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showScoreReveal} from './score-reveal';
 import {judgeSurfWave} from './surf-wave-judging';
-import {judgesNote,noteShown,noteLevel,repeatTags,bestCall,bestsLine,readJudgesNotes,saveJudgesNotes} from './judges-note';
+import {judgesNote,rideFaults,noteShown,noteLevel,repeatTags,bestCall,bestsLine,readJudgesNotes,saveJudgesNotes} from './judges-note';
 import {createScoreRevealAudio} from './score-reveal-audio';
 import {createContestScene} from './contest-scene';
 import {barrelEntryTime,hasBarrelLine} from './surf-barrel-line';
@@ -3539,12 +3539,12 @@ function beginWaveCloseout(wipedOut=false,pullingOff=false){
  pullOff=undefined;pullOffNext=false;pullOffTaps.reset();pullOffHud.show(false,0);
  surfScoring.endSection(wipedOut);collectFlow();surfScoring.finishRide();scoringRecords.record([],surfScoring.total,eligibleSession()&&isFreeSurf);
  const result=competitionActive?submitCompetitionWave():waveSummary();
- if(!competitionActive){recordFinishedWave(result);paddleNote=judgesNotes&&freeSurfScores?judgesNote(result.judging).text:undefined;}
+ if(!competitionActive){recordFinishedWave(result);paddleNote=judgesNotes&&freeSurfScores?judgesNote(result.judging,rideFaults(surfScoring.judged)).text:undefined;}
  // (No wave score card with Free Surf's scores off: the next wave just rolls in.)
  // A heat wave: its score revealed over the whole screen (the user, Nov 25 2026: "use it for all other events"), the game
  // and the heat's clock stopped under it; leaving it, the wave's end plays on and he paddles back out. Not after the horn:
  // the heat's last wave goes to the judges on the beach (beginRideFinish).
- if(competitionActive&&!heat.finished&&heat.elapsed<HEAT_SECONDS){const score=result.judging.score;const note=judgesNote(result.judging),told=judgesNotes&&noteShown(note,noteLevel(isTourMode||careerEventId?routeCircuit:undefined))?note.text:'';requestAnimationFrame(()=>{if(!scoreRevealOpen&&competitionActive)revealScore(score,()=>{if(paused)togglePause();},told);});}
+ if(competitionActive&&!heat.finished&&heat.elapsed<HEAT_SECONDS){const score=result.judging.score;const note=judgesNote(result.judging,rideFaults(surfScoring.judged)),told=judgesNotes&&noteShown(note,noteLevel(isTourMode||careerEventId?routeCircuit:undefined))?note.text:'';requestAnimationFrame(()=>{if(!scoreRevealOpen&&competitionActive)revealScore(score,()=>{if(paused)togglePause();},told);});}
  else if(competitionActive||freeSurfScores)previousWaveHud.show(competitionActive?heat.entrants[0].name:riderProfile(riderId).name,result.judging.score);
  if(wipedOut){clearRideKeys();praiseAudio.reset();
   // The eraser wipe; with the game's MOTION off, the fade to black.

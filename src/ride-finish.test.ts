@@ -45,7 +45,7 @@ test('judges summarize only banked moves and do not change earned points',()=>{
  const input=[turn,air,bail],before=JSON.stringify(input),total=turn.points+air.points;
  const result=finishSummary(total,2,input);assert.equal(result.total,total);assert.equal(JSON.stringify(input),before);assert.equal(result.cards.length,5);assert(result.cards.every(n=>n>=0&&n<=10));
  // The bail is one error to the judges (judging knocked back Oct 2026: a roundhouse and a big 360 is a good wave, not 7+).
- assert(result.judging.score>5);assert.equal(result.judging.errors,1);assert(result.judging.score<finishSummary(total,2,[turn,air]).judging.score);assert(!result.best.includes('100,000'));
+ assert(result.judging.score>3);assert.equal(result.judging.errors,1);assert(result.judging.score<finishSummary(total,2,[turn,air]).judging.score);assert(!result.best.includes('100,000'));
  const preview=finishSummary(0,0,[],true);assert.deepEqual(preview.cards,[0,0,0,0,0]);assert.equal(preview.judging.score,0);assert.equal(preview.total,0);
 });
 

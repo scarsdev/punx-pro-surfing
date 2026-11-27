@@ -42,9 +42,10 @@ test('the same move again adds next to nothing; a new kind of move adds much mor
 // Knocked back a point or two (user, Oct 2026): perfect lip moves alone are average, an elite perfect wave stays under 8.5.
 test('8+ needs several top-tier moves done perfectly; good lip moves alone are average',()=>{
  const lipMoves=wave([flair('cutback',{timing:'perfect'},{commitment:1.45}),filler(),flair('release',{release:false,timing:'perfect'},{commitment:1.45}),filler(),flair('snap',{},{commitment:1.45})]).score;
- assert.ok(lipMoves>4.5&&lipMoves<6.5,`three perfect lip moves ${lipMoves}`);
+ // (The scale made hard at the bottom and middle Nov 27 2026: JUDGING.strict.)
+ assert.ok(lipMoves>3&&lipMoves<5,`three perfect lip moves ${lipMoves}`);
  const elite=wave([barrel(5,.8,.9),filler(),special('kickflip-indy','perfect'),filler(),flair('release',{release:false,timing:'perfect'},{commitment:1.45})]).score;
- assert.ok(elite>=7&&elite<8.5,`elite wave ${elite}`);
+ assert.ok(elite>=6.5&&elite<8.5,`elite wave ${elite}`);
 });
 
 test('a 10 needs every major perfect, the full range of moves and no errors; anything short of that cannot reach it',()=>{
@@ -80,8 +81,9 @@ test('tour CPUs ride like pros (mostly 4–8, 8+ uncommon); challengers stay bel
  const scores=(difficulty:'tour'|'challenger')=>{const all:number[]=[];for(const b of ['jbay','snapper','teahupoo'] as const)for(let seed=1;seed<25;seed++)for(const r of contestPlan(b,seed,3,difficulty).rides)all.push(judgeContestRide(r).score);return all.sort((a,b)=>a-b);};
  const tour=scores('tour'),challenger=scores('challenger'),at=(a:number[],p:number)=>a[Math.floor(p*(a.length-1))];
  // (Marked up Nov 26 2026: the contests' surfers were too easy to beat.)
- assert.ok(at(tour,.5)>4.5&&at(tour,.5)<7,`tour median ${at(tour,.5)}`);assert.ok(at(tour,.9)<9,`tour 90th ${at(tour,.9)}`);
- assert.ok(tour.filter(s=>s>=8).length/tour.length<.15);assert.ok(at(challenger,.5)>3&&at(challenger,.9)<at(tour,.9));
+ // (And down with the whole scale Nov 27 2026, JUDGING.strict: the player's waves fall the same way.)
+ assert.ok(at(tour,.5)>3&&at(tour,.5)<5.5,`tour median ${at(tour,.5)}`);assert.ok(at(tour,.9)<9,`tour 90th ${at(tour,.9)}`);
+ assert.ok(tour.filter(s=>s>=8).length/tour.length<.15);assert.ok(at(challenger,.5)>1.8&&at(challenger,.9)<at(tour,.9));
 });
 
 test('the last-3 strip reads oldest to newest, holds the newest during its reveal and marks counting heat waves',()=>{
@@ -126,8 +128,10 @@ test('the stacked bonus is the one arcade reward in the marks: each tier lifts t
  const roundhouse=()=>ride(scoreTurn({duration:1.6,arc:2.8,bank:.6,slip:.03,entrySpeed:13,exitSpeed:12.5,power:1,grab:0,minU:.16,maxU:.25,timing:'perfect'}),{commitment:1.5,height:6,flow:1.3});
  const near=()=>[barrel(10,1,.95,{height:6,flow:1.3}),special('varial-sexchange','clean',{height:6,flow:1.3}),flair('carve360',{},{commitment:1.5,height:6,flow:1.3}),roundhouse()];
  const base=wave(near()).score,top=judgeSurfWave(near(),stackMarkLift(['crazy']));clock=0;
- assert.ok(base<10&&base>9,`${base}`);
- assert.equal(top.score,10);assert.equal(top.stack,Math.round((10-base)*100)/100);
+ assert.ok(base<10&&base>8.5,`${base}`);
+ assert.equal(top.score,Math.min(10,Math.round((base+STACK_BONUS.marks.crazy)*100)/100));assert.equal(top.stack,Math.round((top.score-base)*100)/100);
+ const dream=()=>[barrel(10,1,.95,{height:6,flow:1.3}),special('varial-sexchange','perfect',{height:6,flow:1.3}),flair('carve360',{},{commitment:1.5,height:6,flow:1.3}),roundhouse()];
+ assert.equal(judgeSurfWave(dream(),stackMarkLift(['crazy'])).score,10);clock=0;
  // Nothing for nothing: a wave with no moves stays 0, a negative or broken lift adds nothing.
  assert.equal(judgeSurfWave([],1).score,0);
  assert.equal(judgeSurfWave(moves(),-1).score,plain.score);clock=0;

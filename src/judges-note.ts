@@ -1,5 +1,6 @@
 import {MANEUVER_BANDS,type JudgedWave,type ManeuverClass} from './surf-wave-judging';
 import type {SessionRecords} from './surf-session-records';
+import type {TrickScore} from './surf-scoring';
 
 /**
  * What the wave criteria panel used to teach, kept without giving the score away (the user, Nov 26 2026: the live panel
@@ -34,17 +35,34 @@ export function repeatTags(judging:JudgedWave){
  return tags;
 }
 
-/** The one thing most worth telling him about the wave just surfed. */
-export function judgesNote(judging:JudgedWave):JudgesNote{
- const c=judging.criteria,errors=judging.errors??0,repeats=waveRepeats(judging)[0];
- if(!c||!judging.moves?.length)return {kind:'empty',text:errors?'Nothing landed. A lost move scores nothing: finish one turn clean first.':'No moves banked. Link a turn off the top to get on the board.'};
- if(errors)return {kind:'error',text:`${errors} move${errors>1?'s':''} lost. Each one takes marks off and stops a wave reaching 9+.`};
- if(repeats&&repeats.count>=3)return {kind:'repeat',text:`${repeats.label} ×${repeats.count}. Repeats add next to nothing: show range.`};
- if((c.execution??1)<.75)return {kind:'execution',text:'Not clean. Hit the gauge dead centre, land square, commit at the lip.'};
- if(repeats)return {kind:'repeat',text:`${repeats.label} twice. The second adds little: try a different move.`};
- if(c.variety<.34)return {kind:'variety',text:'One kind of surfing. Mix rail turns, lip moves, airs and barrels.'};
- if(judging.score>=8)return {kind:'praise',text:'Excellent. Hard moves, done clean, with range.'};
- return {kind:'praise',text:'Clean wave. Harder moves on bigger sections earn 8+.'};
+/** What went wrong on the ride, from its moves (surf-scoring.ts `judged`): the wipeout and how many scoring moves came
+ * before it, and the moves lost on the way (a trick not landed, a barrel he was clipped in). */
+export interface RideFaults {fell:boolean;/** Scoring moves landed before the fall. */before:number;lost:string[]}
+export function rideFaults(moves:readonly Pick<TrickScore,'name'|'status'|'lame'|'flowLost'|'kind'>[]):RideFaults{
+ const fall=moves.findIndex(m=>m.status==='bailed'&&/^wipeout$/i.test(m.name));
+ const scoring=(m:typeof moves[number])=>m.status==='banked'&&!m.lame&&!/bottom turn|^pump/i.test(m.name);
+ return {fell:fall>=0,before:(fall>=0?moves.slice(0,fall):moves).filter(scoring).length,
+  lost:moves.filter(m=>m.status==='bailed'&&!m.flowLost&&!/^wipeout$/i.test(m.name)).map(m=>m.name.replace(/^super air · /i,''))};
+}
+const lostText=(name:string)=>/barrel/i.test(name)?'You got clipped in the barrel. Come out clean to score it.':`You lost the ${name}. Land it or leave it out.`;
+
+/** The one thing most worth telling him about the wave just surfed, said plainly (the user, Nov 27 2026: the notes were
+ * "erroneous and not to the point enough. Like if user wipes out after a few moves say - you fell early try not wiping
+ * out!"). What went wrong comes first, in the order it cost him: the fall, a lost move, repeats, small or sloppy surfing. */
+export function judgesNote(judging:JudgedWave,ride?:RideFaults):JudgesNote{
+ const c=judging.criteria,repeats=waveRepeats(judging)[0],moves=judging.moves??[],best=Math.max(0,...moves.map(m=>m.grade));
+ if(ride?.fell)return {kind:'error',text:ride.before===0?'You fell before landing a move. Stay on your feet first.'
+  :ride.before<=4?'You fell early. Try not wiping out!':'You wiped out. Finish on your feet to keep your marks.'};
+ if(ride?.lost.length)return {kind:'error',text:ride.lost.length>1?`You lost ${ride.lost.length} moves. Land them or leave them out.`:lostText(ride.lost[0])};
+ if(!ride&&judging.errors)return {kind:'error',text:`You lost ${judging.errors>1?`${judging.errors} moves`:'a move'}. Land them or leave them out.`};
+ if(!c||!moves.length)return {kind:'empty',text:'No moves. Hit the lip or throw a turn to score.'};
+ if(repeats&&repeats.count>=3)return {kind:'repeat',text:`${repeats.label} ${repeats.count} times. Same move over and over: mix it up.`};
+ if(best<3.5)return {kind:'variety',text:'Only small moves. Go bigger: airs, barrels, hard hits at the lip.'};
+ if((c.execution??1)<.75)return {kind:'execution',text:'Sloppy timing. Hit the gauge in the middle and land square.'};
+ if(repeats)return {kind:'repeat',text:`${repeats.label} twice. Swap one for a different move.`};
+ if(c.variety<.34)return {kind:'variety',text:'All one kind of move. Add an air, a barrel or a big turn.'};
+ if(judging.score>=8)return {kind:'praise',text:'Excellent. Big moves, done clean, with range.'};
+ return {kind:'praise',text:'Clean wave. Bigger, harder moves score higher.'};
 }
 export function noteShown(note:JudgesNote,level:NoteLevel){
  return level==='learner'||(level==='mid'?note.kind!=='praise':note.kind==='empty'||note.kind==='error'||note.kind==='repeat');
