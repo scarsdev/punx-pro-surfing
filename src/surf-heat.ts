@@ -126,6 +126,13 @@ export function sealSurfHeat(heat:HeatState):boolean{
  heat.finished=true;return true;
 }
 export function recordHeatWave(heat:HeatState,wave:JudgedWave,id:string,highlights:{move?:HeatHighlight;combo?:HeatHighlight}={},final=false):boolean{
+ const recorded=recordWave(heat,wave,id,highlights);
+ // The final call ends the heat whether or not there was a wave to record: the horn can sound with the player still
+ // paddling, no wave his (the heat then never finished and the game sat stopped, waiting on a result: Nov 27 2026).
+ if(final&&!heat.runs&&heat.elapsed>=HEAT_SECONDS)heat.finished=true;
+ return recorded;
+}
+function recordWave(heat:HeatState,wave:JudgedWave,id:string,highlights:{move?:HeatHighlight;combo?:HeatHighlight}):boolean{
  if(heat.finished)return false;
  const player=heat.entrants[0];
  if(player.waves.length>=(heat.runs??HEAT_WAVE_LIMIT))return false;
@@ -144,7 +151,6 @@ export function recordHeatWave(heat:HeatState,wave:JudgedWave,id:string,highligh
  player.waves.push({...averageJudgeCards(wave.cards),...(validJudgeCriteria(wave.criteria)?{criteria:{...wave.criteria}}:{}),id,number:player.waves.length+1});
  if(heat.priority&&claim){claim.recorded=true;releasePriority(heat.priority,'player',heat.elapsed);}
  for(const key of ['move','combo'] as const){const value=highlights[key],target=key==='move'?'bestMove':'bestCombo';if(value&&Number.isFinite(value.points)&&value.points>0&&value.points>(heat[target]?.points??0))heat[target]={...value};}
- if(final&&heat.elapsed>=HEAT_SECONDS)heat.finished=true;
  return true;
 }
 export function restoreSurfHeat(raw:string|null):HeatState|null{

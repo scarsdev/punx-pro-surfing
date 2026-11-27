@@ -2,7 +2,7 @@ import {contestPlan} from './contest-plan';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {averageJudgeCards,judgeSurfWave} from './surf-wave-judging';
-import {addInterference,interferencePenalty,heatInterferenceTotal,INTERFERENCE,advanceSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat,scoreNeededToLead,simulateOpponentWave} from './surf-heat';
+import {addInterference,enableHeatPriority,interferencePenalty,heatInterferenceTotal,INTERFERENCE,advanceSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat,scoreNeededToLead,simulateOpponentWave} from './surf-heat';
 import {createSurfCombo} from './surf-combo';
 import {scoreTurn} from './surf-scoring';
 const wave=(n:number)=>averageJudgeCards([n,n,n,n,n]);
@@ -163,4 +163,12 @@ test('an interference is on the board: what of the second wave counts, and why',
  const heat=newSurfHeat('duranbah');for(const [i,score] of [8.05,7.75].entries())recordHeatWave(heat,{cards:[score,score,score,score,score],dropped:[0,4],score},`w${i}`);
  addInterference(heat,'player');addInterference(heat,'player');
  const me=heatStandings(heat).standings.find(e=>e.id==='player')!;assert.equal(me.interferences,2);assert.equal(me.total,8.05);
+});
+
+test('the horn with no wave of the player\'s still ends the heat on the final call',()=>{
+ const heat=newSurfHeat('jbay');enableHeatPriority(heat);heat.elapsed=HEAT_SECONDS;
+ assert.equal(recordHeatWave(heat,{cards:[0,0,0,0,0],dropped:[0,4],score:0},'unclaimed',{},true),false);
+ assert.equal(heat.finished,true);assert.equal(heat.entrants[0].waves.length,0);
+ const early=newSurfHeat('jbay');enableHeatPriority(early);early.elapsed=60;
+ recordHeatWave(early,{cards:[0,0,0,0,0],dropped:[0,4],score:0},'unclaimed',{},false);assert.equal(early.finished,false);
 });
