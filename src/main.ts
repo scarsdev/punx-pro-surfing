@@ -70,7 +70,7 @@ import {createContestScene} from './contest-scene';
 import {barrelEntryTime,hasBarrelLine} from './surf-barrel-line';
 import {readCareer,writeCareer,newCareer,startTourEvent,eventPlacings,saveFinishedCareerHeat,createDrawHeat,nextPlayerMatch,isCareerCircuit,POOL_HEAT_BREAK,type CareerStorage,type CareerCircuit} from './tour-career';
 import {createRideLog,rideSectionAt,rideZones,type RideStep,type RideSummary} from './ride-log';
-import {currentTier,readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEvent,eddieDay,tapeFor,venueTier,tierProgress,warmUp,resetTape,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
+import {currentTier,readLadder,writeLadder,recordLadderRide,recordLadderLive,recordLadderHeat,recordLadderEvent,eddieDay,tapeFor,venueTier,tierProgress,warmUp,resetTape,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
 import {createHeatPriority} from './surf-heat-priority';
 import {createCareerTapeHud} from './career-tape-hud';
 import {nextObjective} from './objectives';
@@ -609,14 +609,14 @@ function recordTapeEvent(){
 }
 /** Goals moved on the tape: saved, the tape and board repainted, and any made called out. */
 /** Mid-wave, a few times a second: the goals the ride so far has made for certain, so the bar shows the next one. */
-let tapeLiveAt=0,tapeLiveIds='';
+let tapeLiveAt=0;
 /** The goal-made sound, with its banner (mid-wave, or at the wave's end for a goal only then certain). */
 function goalSound(){try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:goal-complete');}
 function tapeLive(now:number){
  if(!careerTape||!ladder||!ladderVenue||now<tapeLiveAt)return;tapeLiveAt=now+250;
- const peek=rideLog.peek();let made:string[]=[];
- if(peek&&peek.breakId===ladderVenue){peek.letters=comboLetters.complete?5:0;made=recordLadderRide(ladder,ladderVenue,peek,ladderTier).completed.map(g=>g.id);}
- const ids=made.join('|');if(ids!==tapeLiveIds){tapeLiveIds=ids;if(careerTape.madeOnWave(new Set(made))>0)goalSound();}
+ // Banked at once (career-ladder.ts recordLadderLive): saved, ticked on the list and called, whatever becomes of the wave.
+ const peek=rideLog.peek();
+ if(peek&&peek.breakId===ladderVenue&&eligibleSession()){peek.letters=comboLetters.complete?5:0;tapeResult(recordLadderLive(ladder,ladderVenue,peek,ladderTier));}
 }
 function tapeResult(result:{ladder:NonNullable<typeof ladder>;completed:import('./career-ladder').TapeGoal[]}){
  if(!ladderVenue||result.ladder===ladder)return;
@@ -733,7 +733,7 @@ function hueyContinue(){
 function restartTape(){
  if(hueyKind!=='tape'||!ladder||!ladderVenue)return;
  const next=resetTape(ladder,ladderVenue);if(next===ladder)return;
- ladder=next;writeLadder(careerStorage,ladder);tapeLiveIds='';paintTape();paintBoard();
+ ladder=next;writeLadder(careerStorage,ladder);paintTape();paintBoard();
 }
 /** Game over: the stage is not passed and the HUEYS go back to three. Its goal list starts again with the next set of
  * waves (restartTape); unlocks and results stay. (A heat stands as lost, as any lost heat does.) */

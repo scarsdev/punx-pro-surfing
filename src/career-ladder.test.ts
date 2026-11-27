@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {hiddenClue,GOAL_TAPES,LADDER_TIERS,LOCALS,TIER_TAPES,TIERS,eddieDay,recordLadderEvent,bestTwo,currentTier,localMark,localWaves,localsBest,recordLadderHeat,newLadder,railTransfers,readLadder,recordLadderRide,tapeFor,tierGoals,tierProgress,venueTier,warmUp,resetTape,winTierGate,writeLadder,LADDER_KEY,type Ladder} from './career-ladder';
+import {hiddenClue,GOAL_TAPES,LADDER_TIERS,LOCALS,TIER_TAPES,TIERS,eddieDay,recordLadderEvent,bestTwo,currentTier,localMark,localWaves,localsBest,recordLadderHeat,newLadder,railTransfers,readLadder,recordLadderRide,recordLadderLive,tapeFor,tierGoals,tierProgress,venueTier,warmUp,resetTape,winTierGate,writeLadder,LADDER_KEY,type Ladder} from './career-ladder';
 import type {RideMove,RideSummary} from './ride-log';
 import {isBreakId} from './break-profile';
 
@@ -247,4 +247,14 @@ test('a hidden goal gives its riddle once the tape\'s own goals are made, never 
  assert.equal(hiddenClue(tape,{...made(own.length),[secret.id]:{value:2,done:true}}),undefined);
  // Every hidden goal on every tape has a riddle.
  for(const t of LADDER_TIERS)for(const g of tierGoals(t))if(g.hidden)assert.ok(g.riddle&&g.riddle.length>12,g.id);
+});
+
+test('a goal made mid-wave is banked at once, and the wave\'s end is still recorded',()=>{
+ const l=newLadder('cletus-rawlins'),air={id:1,name:'Straight air',maneuver:'straight-air',family:'air',grabs:[],airHeight:1,execution:'clean',rotation:0,held:0,backdoor:false,section:0,at:3} as unknown as RideSummary['moves'][number];
+ const mid=ride({id:'wave-1',moves:[air],distance:40,end:'wipeout'});
+ const live=recordLadderLive(l,'duranbah',mid);
+ assert.ok(live.completed.some(g=>g.id==='dbah-air'));assert.equal(live.ladder.goals['dbah-air'].done,true);assert.deepEqual(live.ladder.rides,[],'the ride is not yet seen');
+ assert.equal(recordLadderLive(live.ladder,'duranbah',mid).ladder,live.ladder,'nothing new: the same ladder back');
+ const end=recordLadderRide(live.ladder,'duranbah',ride({id:'wave-1',moves:[air],distance:140,side:'left',end:'wipeout'}));
+ assert.deepEqual(end.ladder.goals['dbah-sides']?.tokens,['left']);assert.ok(!end.completed.some(g=>g.id==='dbah-air'),'not completed twice');assert.deepEqual(end.ladder.rides,['wave-1']);
 });

@@ -321,22 +321,27 @@ const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 /** A finished wave at a venue: every goal on its tape it moved on, and the ones it completed. Waves at a venue whose
  * tier isn't open yet, or seen before (the same ride delivered twice), change nothing. */
 export function recordLadderRide(l:Ladder,venue:LadderVenue,r:RideSummary,tier=venueTier(venue)){return recordOnTape(l,venue,tier,r.id,g=>g.read?.(r));}
+/** The wave still being ridden (ride-log.ts peek: what it has made for certain so far): its goals are banked as they are
+ * made, so a wave skipped, restarted or lost before its end keeps them (the user, Nov 27 2026: First Air made on three
+ * waves, called complete each time and never ticked). The wave's end is still recorded with recordLadderRide. */
+export function recordLadderLive(l:Ladder,venue:LadderVenue,r:RideSummary,tier=venueTier(venue)){return recordOnTape(l,venue,tier,r.id,g=>g.read?.(r),true);}
 /** A heat at a QS or CT venue has ended: the goals its result moved (the same ride-or-heat id counts once). */
 export function recordLadderHeat(l:Ladder,venue:LadderVenue,h:HeatOutcome,tier=venueTier(venue)){return recordOnTape(l,venue,tier,`heat:${h.id}`,g=>g.readHeat?.(h));}
 /** An event at a CT stop is complete: its podium and win. */
 export function recordLadderEvent(l:Ladder,venue:LadderVenue,e:EventOutcome,tier=venueTier(venue)){return recordOnTape(l,venue,tier,`event:${e.id}`,g=>g.readEvent?.(e));}
-function recordOnTape(l:Ladder,venue:LadderVenue,tier:LadderTier|undefined,id:string,pick:(g:TapeGoal)=>number|string|undefined):{ladder:Ladder;completed:TapeGoal[]}{
+function recordOnTape(l:Ladder,venue:LadderVenue,tier:LadderTier|undefined,id:string,pick:(g:TapeGoal)=>number|string|undefined,live=false):{ladder:Ladder;completed:TapeGoal[]}{
  if(!tier||!tierOpen(l,tier)||!id||l.rides.includes(id))return {ladder:l,completed:[]};
- const next:Ladder={...l,goals:{...l.goals},rides:[...l.rides,id].slice(-256)},completed:TapeGoal[]=[];
+ // (Live, mid-wave: the ride is not marked as seen, so its end is still recorded; nothing moved hands the ladder back.)
+ const next:Ladder={...l,goals:{...l.goals},rides:live?l.rides:[...l.rides,id].slice(-256)},completed:TapeGoal[]=[];let moved=false;
  for(const g of tapeFor(venue,tier)){
   const prior=next.goals[g.id]??{value:0,done:false};if(prior.done)continue;
   const read=pick(g);if(read===undefined)continue;let state:GoalState;
   if(g.mode==='collect'){const tokens=[...new Set([...(prior.tokens??[]),...(typeof read==='string'&&read?[read]:[])])];state={value:tokens.length,tokens,done:tokens.length>=g.target};}
   else{const v=finite(read)?read:0;state={value:Math.max(prior.value,v),done:Math.max(prior.value,v)>=g.target};}
-  if(state.value!==prior.value||state.done!==prior.done)next.goals[g.id]=state;
+  if(state.value!==prior.value||state.done!==prior.done){next.goals[g.id]=state;moved=true;}
   if(state.done)completed.push(g);
  }
- return {ladder:next,completed};
+ return {ladder:live&&!moved?l:next,completed};
 }
 /** The tier's gate was won: the tier is won and its board earned. Only an open gate can be won. */
 export function winTierGate(l:Ladder,t:LadderTier):{ladder:Ladder;reward?:BoardId}{
