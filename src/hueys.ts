@@ -8,9 +8,11 @@ import type {LadderTier,LadderVenue} from './career-ladder';
  * - A tour stage gives HUEYS.waves waves for all of its goals together (the user, Nov 26 2026: "10 waves per goal stage
  *   ... users can learn to tick off 2-3-4 goals per wave"); a goal made hands none back. A wave is used once it is being ridden (the pop-up made); a
  *   missed paddle costs nothing.
- * - Out of waves without the goal: a HUEY buys another set at the same stage, or the run is given up.
+ * - Out of waves with goals left: a HUEY buys another set at the same stage, and the goal list starts again (the user,
+ *   Nov 27 2026: "each new effort of 10 waves after using a life(HUEY) the goal list resets"), or the run is given up.
  * - No HUEYS left, or the continue declined: game over. Back to the PRO TOUR with the stage not passed; the HUEYS in
- *   hand go back to HUEYS.start. Goals already made, unlocks and career results are never taken back.
+ *   hand go back to HUEYS.start, and the stage's goal list starts again. A complete tape, unlocks and career results are
+ *   never taken back.
  * - A hidden Gilgamesh statue (GILGAMESH_STATUES) is one more HUEY, to HUEYS.cap at most, found once in a save.
  */
 export const HUEYS={/** In hand on a new save, and again after a game over. */start:3,/** The most in hand (statues). */cap:5,

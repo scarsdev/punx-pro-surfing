@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {hiddenClue,GOAL_TAPES,LADDER_TIERS,LOCALS,TIER_TAPES,TIERS,eddieDay,recordLadderEvent,bestTwo,currentTier,localMark,localWaves,localsBest,recordLadderHeat,newLadder,railTransfers,readLadder,recordLadderRide,tapeFor,tierGoals,tierProgress,venueTier,warmUp,winTierGate,writeLadder,LADDER_KEY,type Ladder} from './career-ladder';
+import {hiddenClue,GOAL_TAPES,LADDER_TIERS,LOCALS,TIER_TAPES,TIERS,eddieDay,recordLadderEvent,bestTwo,currentTier,localMark,localWaves,localsBest,recordLadderHeat,newLadder,railTransfers,readLadder,recordLadderRide,tapeFor,tierGoals,tierProgress,venueTier,warmUp,resetTape,winTierGate,writeLadder,LADDER_KEY,type Ladder} from './career-ladder';
 import type {RideMove,RideSummary} from './ride-log';
 import {isBreakId} from './break-profile';
 
@@ -82,6 +82,15 @@ test('every gate is a series, open from the start: goals and key goals are shown
  const p=tierProgress(l,'grom');assert.equal(p.keysDone,2);assert.equal(p.keys,3);assert.equal(p.gateOpen,true);
 });
 
+test('a new set of waves starts the stop\'s goal list again, until the tape is complete',()=>{
+ const open=tapeFor('duranbah').filter(g=>!!g.read&&!g.hidden&&!/\b(heat|final)\b/i.test(g.label));
+ const l=newLadder('cletus-rawlins');open.slice(0,-2).forEach(g=>l.goals[g.id]={value:g.target,done:true});l.goals['other-venue-goal']={value:1,done:true};
+ const again=resetTape(l,'duranbah');
+ assert.equal(warmUp(again,'duranbah').done,0);assert.deepEqual(again.goals,{'other-venue-goal':{value:1,done:true}});assert.equal(warmUp(l,'duranbah').done,open.length-2,'the ladder passed in is untouched');
+ open.forEach(g=>l.goals[g.id]={value:g.target,done:true});
+ assert.equal(resetTape(l,'duranbah'),l,'a complete tape is kept');
+ assert.equal(resetTape(newLadder('cletus-rawlins'),'duranbah').goals&&true,true);
+});
 test('a stop\'s event waits for its warm-up: every goal a session can make on its tape',()=>{
  const l=newLadder('cletus-rawlins');
  const open=tapeFor('duranbah').filter(g=>!!g.read&&!g.hidden&&!/\b(heat|final)\b/i.test(g.label));

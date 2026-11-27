@@ -108,7 +108,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'dbah-air',label:'First air: launch at the lip and land it',button:'✕ released at the lip',key:true,target:1,mode:'wave',read:r=>airs(r).length},
   {id:'dbah-tube',label:'Get covered: ride the sandbank pocket and come out',key:true,target:1,mode:'wave',read:r=>r.tubes.length},
   {id:'dbah-combo',label:'3-section combo: a move in three sections in a row, no fall',key:true,target:3,unit:'sections',mode:'wave',read:r=>r.sectionChain},
-  {id:'dbah-sides',label:'Go left and go right off the peak',button:'steer to a shoulder as you paddle',target:2,unit:'ways',mode:'collect',read:r=>r.distance>=30&&r.end!=='wipeout'?r.side:''},
+  {id:'dbah-sides',label:'Ride one wave left and another wave right',button:'steer left or right as you paddle in',target:2,unit:'ways',mode:'collect',read:r=>r.distance>=30&&r.end!=='wipeout'?r.side:''},
   {id:'dbah-indy',label:'Grab an Indy',button:'○ in the air',target:1,mode:'wave',read:r=>airs(r).some(m=>m.grabs.includes('indy'))?1:0},
   {id:'dbah-height',label:'Boost a 1.5 m air',hidden:true,riddle:"Leave the water by more than a grom stands tall",target:1.5,unit:'m',mode:'wave',read:r=>Math.max(0,...airs(r).map(m=>m.airHeight))},
  ],
@@ -302,6 +302,15 @@ export function warmUp(l:Ladder,venue:LadderVenue){
  const open=tapeFor(venue).filter(g=>!!g.read&&!g.hidden&&!/\b(heat|final)\b/i.test(g.label));
  const need=open.length,done=open.filter(g=>l.goals[g.id]?.done).length;
  return {need:open.length?need:0,done,ready:!open.length||done>=need};
+}
+/** A new set of waves at a stop whose tape is not complete: its goal list starts again (the user, Nov 27 2026: "each new
+ * effort of 10 waves after using a life(HUEY) the goal list resets"). The goals a session makes are cleared (not the
+ * hidden one, nor a heat's or an event's); a complete tape is never touched. */
+export function resetTape(l:Ladder,venue:LadderVenue):Ladder{
+ if(warmUp(l,venue).ready)return l;
+ const goals={...l.goals};let changed=false;
+ for(const g of tapeFor(venue))if(g.read&&!g.hidden&&!/\b(heat|final)\b/i.test(g.label)&&goals[g.id]){delete goals[g.id];changed=true;}
+ return changed?{...l,goals}:l;
 }
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 /** A finished wave at a venue: every goal on its tape it moved on, and the ones it completed. Waves at a venue whose

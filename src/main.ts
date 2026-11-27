@@ -70,7 +70,7 @@ import {createContestScene} from './contest-scene';
 import {barrelEntryTime,hasBarrelLine} from './surf-barrel-line';
 import {readCareer,writeCareer,newCareer,startTourEvent,eventPlacings,saveFinishedCareerHeat,createDrawHeat,nextPlayerMatch,isCareerCircuit,POOL_HEAT_BREAK,type CareerStorage,type CareerCircuit} from './tour-career';
 import {createRideLog,rideSectionAt,rideZones,type RideStep,type RideSummary} from './ride-log';
-import {currentTier,readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEvent,eddieDay,tapeFor,venueTier,tierProgress,warmUp,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
+import {currentTier,readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEvent,eddieDay,tapeFor,venueTier,tierProgress,warmUp,resetTape,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
 import {createHeatPriority} from './surf-heat-priority';
 import {createCareerTapeHud} from './career-tape-hud';
 import {nextObjective} from './objectives';
@@ -705,7 +705,7 @@ function hueyStageFailed(){
  if(hueysHeld<1){hueyGameOver('out-of-continues');return;}
  const rival=heat.entrants[1]?.name??'',next=ladder&&ladderVenue?nextObjective(tapeFor(ladderVenue,ladderTier),ladder.goals,false):undefined;
  const goal=hueyKind==='heat'?`GOAL · BEAT ${rival}`:showdown?`GOAL · BEAT ${showdown.name}'S ${showdown.mark.toFixed(2)}`:next?`GOAL · ${next.hidden?'FIND THE HIDDEN OBJECTIVE':next.label}`:'GOAL · MAKE A GOAL ON THE TAPE';
- const offer=hueyKind==='heat'?'SURF THE HEAT AGAIN':`${showdown?showdown.limit:HUEYS.waves} MORE WAVES`;
+ const offer=hueyKind==='heat'?'SURF THE HEAT AGAIN':showdown?`${showdown.limit} MORE WAVES`:`${HUEYS.waves} NEW WAVES · THE GOAL LIST STARTS AGAIN`;
  void continueGameOverAudio.playContinue();
  hueyScreens.showContinue({held:hueysHeld,stage:hueyStageName(),goal,offer:`${offer} · ${hueysHeld-1} LEFT AFTER`,onContinue:hueyContinue,onGiveUp:()=>hueyGameOver('declined-continue')});
 }
@@ -719,17 +719,25 @@ function hueyContinue(){
  if(hueyKind==='heat'){hueyHeatHeld=false;try{sessionStorage.removeItem(heatStorageKey);}catch{/* the finished heat is replaced below */}clearRideFinish();startCompetitionRide(true);return;}
  if(showdown&&careerBoard){showdown.waves=0;showdown.over=false;careerBoard.entrants[0].waves=[];paintBoard();}
  if(hueyStage){refillWaves(hueyStage);writeHueyStage(hueySession,hueyStage);}
+ restartTape();
  startFreeSurfRide();
 }
-/** Game over: the stage is not passed and the HUEYS go back to three. Nothing banked is lost: goals made, unlocks and
- * results stay. (A heat stands as lost, as any lost heat does.) */
+/** A new set of waves at a stage: its goal list starts again (career-ladder.ts resetTape). */
+function restartTape(){
+ if(hueyKind!=='tape'||!ladder||!ladderVenue)return;
+ const next=resetTape(ladder,ladderVenue);if(next===ladder)return;
+ ladder=next;writeLadder(careerStorage,ladder);tapeLiveIds='';paintTape();paintBoard();
+}
+/** Game over: the stage is not passed and the HUEYS go back to three. Its goal list starts again with the next set of
+ * waves (restartTape); unlocks and results stay. (A heat stands as lost, as any lost heat does.) */
 function hueyGameOver(reason:ContinueGameOverReason){
  if(!paused)togglePause();clearRideKeys();
  hueysHeld=restoreHueys(careerStorage).held;
  if(hueyStage){refillWaves(hueyStage);writeHueyStage(hueySession,hueyStage);}
+ restartTape();
  if(hueyKind==='heat'){hueyHeatHeld=false;if(settleLostHeat(tourStorage)==='event-complete')recordTapeEvent();}
  void continueGameOverAudio.playGameOver(reason);
- hueyScreens.showGameOver({reason,stage:hueyStageName(),cost:hueyKind==='heat'?`THE HEAT STANDS AS LOST · HUEYS BACK TO ${HUEYS.start}`:`HUEYS BACK TO ${HUEYS.start} · YOUR GOALS AND UNLOCKS ARE KEPT`,
+ hueyScreens.showGameOver({reason,stage:hueyStageName(),cost:hueyKind==='heat'?`THE HEAT STANDS AS LOST · HUEYS BACK TO ${HUEYS.start}`:showdown?`HUEYS BACK TO ${HUEYS.start} · YOUR UNLOCKS ARE KEPT`:`HUEYS BACK TO ${HUEYS.start} · THE GOAL LIST STARTS AGAIN`,
   onDone:()=>{location.href=hueyKind==='heat'?careerDrawUrl():ladderHubUrl();}});
 }
 // Dev: ?waves=1 and ?hueys=0 on a tour stage's address set the waves left and the HUEYS in hand, to reach the two
