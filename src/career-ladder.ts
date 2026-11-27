@@ -108,8 +108,9 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
  duranbah:[
   {id:'dbah-air',label:'First air: launch at the lip and land it',button:'✕ released at the lip',key:true,target:1,mode:'wave',read:r=>airs(r).length},
   // (What counts is said on the goal: the user, Nov 27 2026, got barrelled and was not told why it did not tick.)
-  // (Five seconds: the user's call the same day, "it should be 5 seconds".)
-  {id:'dbah-tube',label:'Get covered: a 5-second tube, and come out',button:'out through the mouth on your feet',key:true,target:5,unit:'s',mode:'wave',read:r=>Math.max(0,...r.tubes.map(t=>t.time))},
+  // (Three seconds: the user's call the same day, first five, then "change 5 sec barrell to 3 secs as dbah wedges make
+  // it hard to do 5 sec".)
+  {id:'dbah-tube',label:'Get covered: a 3-second tube, and come out',button:'out through the mouth on your feet',key:true,target:3,unit:'s',mode:'wave',read:r=>Math.max(0,...r.tubes.map(t=>t.time))},
   {id:'dbah-combo',label:'3-section combo: a move in three sections in a row, no fall',key:true,target:3,unit:'sections',mode:'wave',read:r=>r.sectionChain},
   // (However the wave ends: the user, Nov 27 2026, "most waves finish with user hitting sand or rocks rather than on feet.
   // Make it so they must travel 100m metres minimum to qualify"; the distance is said on the goal.)
