@@ -579,7 +579,9 @@ function recordTapeWave(judging:import('./surf-wave-judging').JudgedWave,valid:b
  // (Only the venue the tape is for: a pause-menu change of location surfs on without it.)
  // Dev: each Goal Tape wave on file (debug/judging, kind 'tape'): which way it went, how far, how it ended and whether it
  // counted, to answer "I rode it and the goal did not tick" from what was logged.
- const tapeLog=(counted:boolean)=>{if(import.meta.env.DEV&&summary&&ladderVenue)void fetch('/__judge-log',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'tape',venue:ladderVenue,counted,valid,side:summary.side,distance:Math.round(summary.distance),end:summary.end,tubes:summary.tubes.map(t=>Math.round(t.time*10)/10),moves:summary.moves.length,sectionChain:summary.sectionChain,letters:summary.letters,wavesUsed:hueyStage?.used,goals:ladder?.goals})}).catch(()=>{});};
+ const tapeLog=(counted:boolean)=>{if(import.meta.env.DEV&&summary&&ladderVenue){const body=JSON.stringify({kind:'tape',at:new Date().toISOString(),venue:ladderVenue,counted,valid,side:summary.side,distance:Math.round(summary.distance),end:summary.end,tubes:summary.tubes.map(t=>Math.round(t.time*10)/10),moves:summary.moves.length,sectionChain:summary.sectionChain,letters:summary.letters,wavesUsed:hueyStage?.used,hueys:hueysHeld,goals:ladder?.goals});
+  // (A moment after the judges' log of the same wave: written in the same millisecond the two shared a file name.)
+  window.setTimeout(()=>void fetch('/__judge-log',{method:'POST',headers:{'content-type':'application/json'},body}).catch(()=>{}),400);}};
  if(!summary||!valid||!ladder||!ladderVenue||summary.breakId!==ladderVenue){tapeLog(false);return;}
  if(careerBoard){const waves=careerBoard.entrants[0].waves;waves.push({...judging,id:summary.id,number:waves.length+1});summary.heatTotal=boardTotal();}
  else if(competitionActive){summary.inHeat=true;summary.heatTotal=heatStandings(heat).standings.find(e=>e.id==='player')?.total;}
