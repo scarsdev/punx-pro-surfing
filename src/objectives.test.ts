@@ -50,3 +50,10 @@ test('button hints cut into words and chips: face symbols, shoulder buttons and 
  assert.deepEqual(hintParts('weave rail to rail'),[{text:'weave rail to rail'}]);
  assert.deepEqual(hintParts(''),[]);
 });
+
+test('a left-and-right goal says which way is still to get',()=>{
+ const g=tapeFor('duranbah').find(x=>x.id==='dbah-sides')!;
+ assert.equal(objectiveCount(g,undefined),'(0/2)');
+ assert.equal(objectiveCount(g,{value:1,tokens:['left'],done:false}),'(1/2 · need a right)');
+ assert.equal(objectiveCount(g,{value:1,tokens:['right'],done:false}),'(1/2 · need a left)');
+});

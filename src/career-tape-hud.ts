@@ -38,6 +38,8 @@ export function createCareerTapeHud(parent:HTMLElement=document.body){
  // A banner ends with its swipe (the 3 s CSS animation), so a slow frame never holds it past what's seen; `age` (game
  // time) only backs that up.
  let queue:Banner[]=[],age=Infinity,bannerOn=false;
+ /** Goals already called on the wave being ridden (madeOnWave), so the wave's end does not call them again. */
+ const called=new Set<string>();
  const BANNER_SECONDS=3,NEXT_SECONDS=3.5;
  const show=(next:Banner)=>{
   banner.querySelector('strong')!.textContent=next.kicker;banner.querySelector('.ob-detail b')!.textContent=next.label;banner.querySelector('.ob-detail small')!.textContent=next.detail;
@@ -91,13 +93,27 @@ export function createCareerTapeHud(parent:HTMLElement=document.body){
    if(onBar&&upNext()?.id===onBar.id)paintCount(true);
   },
   /** The goals the wave being ridden has made so far (none: between waves). */
-  madeOnWave(ids:ReadonlySet<string>){madeNow=ids;paintStrip();},
-  /** Goals made on the wave just finished: OBJECTIVE COMPLETE for each in turn, and MISSION COMPLETE if that was the
-   * tape's last. */
+  madeOnWave(ids:ReadonlySet<string>){
+   // A goal made mid-wave is called at once (the user, Nov 27 2026: "as soon as a goal is completed user will see a
+   // banner ... so they can achieve multiple goals per wave"), and not again when the wave ends.
+   let fresh=0;
+   for(const g of tape)if(ids.has(g.id)&&!called.has(g.id)&&!goals[g.id]?.done){
+    called.add(g.id);fresh++;
+    queue.push({kicker:'Objective complete',label:g.label,detail:`${venue} · ${tape.filter(x=>goals[x.id]?.done||ids.has(x.id)).length} / ${tape.length}`});
+   }
+   if(!ids.size)called.clear();
+   madeNow=ids;paintStrip();
+   if(!bannerOn&&queue.length)show(queue.shift()!);
+   return fresh;
+  },
+  /** Goals made on the wave just finished: OBJECTIVE COMPLETE for each not already called mid-wave, and MISSION COMPLETE
+   * if that was the tape's last. Returns how many it called now. */
   complete(made:readonly TapeGoal[],tally:string){
-   for(const g of made)queue.push({kicker:'Objective complete',label:g.label,detail:tally});
+   let fresh=0;
+   for(const g of made)if(!called.delete(g.id)){queue.push({kicker:'Objective complete',label:g.label,detail:tally});fresh++;}
    if(made.length&&tape.length&&tape.every(g=>goals[g.id]?.done))queue.push({kicker:'Mission complete',label:`${venue} goal tape`,detail:`All ${tape.length} objectives`,kind:'mission'});
    if(!bannerOn&&queue.length)show(queue.shift()!);
+   return fresh;
   },
   /** A banner of its own (a gate won or lost, a find), after any already waiting. */
   announce(kicker:string,label:string,detail:string){queue.push({kicker,label,detail});if(!bannerOn)show(queue.shift()!);},

@@ -605,11 +605,13 @@ function recordTapeEvent(){
 /** Goals moved on the tape: saved, the tape and board repainted, and any made called out. */
 /** Mid-wave, a few times a second: the goals the ride so far has made for certain, so the bar shows the next one. */
 let tapeLiveAt=0,tapeLiveIds='';
+/** The goal-made sound, with its banner (mid-wave, or at the wave's end for a goal only then certain). */
+function goalSound(){try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:goal-complete');}
 function tapeLive(now:number){
  if(!careerTape||!ladder||!ladderVenue||now<tapeLiveAt)return;tapeLiveAt=now+250;
  const peek=rideLog.peek();let made:string[]=[];
  if(peek&&peek.breakId===ladderVenue){peek.letters=comboLetters.complete?5:0;made=recordLadderRide(ladder,ladderVenue,peek,ladderTier).completed.map(g=>g.id);}
- const ids=made.join('|');if(ids!==tapeLiveIds){tapeLiveIds=ids;careerTape.madeOnWave(new Set(made));}
+ const ids=made.join('|');if(ids!==tapeLiveIds){tapeLiveIds=ids;if(careerTape.madeOnWave(new Set(made))>0)goalSound();}
 }
 function tapeResult(result:{ladder:NonNullable<typeof ladder>;completed:import('./career-ladder').TapeGoal[]}){
  if(!ladderVenue||result.ladder===ladder)return;
@@ -618,7 +620,7 @@ function tapeResult(result:{ladder:NonNullable<typeof ladder>;completed:import('
  if(result.completed.length)hueyGoalMade();
  // The stop's warm-up is done (career-ladder.ts warmUp): its event is open, entered from the PRO TOUR.
  if(isFreeSurf&&!warmedUp&&warmUp(ladder,ladderVenue).ready)careerTape?.announce('WARM-UP DONE',`${ladderVenueName} EVENT UNLOCKED`,'ENTER IT FROM THE PRO TOUR');
- if(result.completed.length){const tape=tapeFor(ladderVenue,ladderTier);careerTape!.complete(result.completed,`${ladderVenueName} · ${tape.filter(g=>ladder!.goals[g.id]?.done).length} / ${tape.length}`);try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:goal-complete');rewardFollowers(result.completed.length*FOLLOWER_GAINS.goal[ladderTier??'grom'],result.completed.length>1?`${result.completed.length} GOALS MADE`:'GOAL MADE');}
+ if(result.completed.length){const tape=tapeFor(ladderVenue,ladderTier);if(careerTape!.complete(result.completed,`${ladderVenueName} · ${tape.filter(g=>ladder!.goals[g.id]?.done).length} / ${tape.length}`)>0)goalSound();rewardFollowers(result.completed.length*FOLLOWER_GAINS.goal[ladderTier??'grom'],result.completed.length>1?`${result.completed.length} GOALS MADE`:'GOAL MADE');}
 }
 const careerHubUrl=()=>`/?screen=tour&surferId=${careerSurfer}&circuit=${routeCircuit}`;
 // A lost heat left with its continue unanswered (huey-heat.ts) stands as lost before the draw is read.

@@ -33,6 +33,10 @@ export function objectiveCount(g:TapeGoal,s:GoalState|undefined):string{
  if(unit.startsWith('/'))return v>0?`(${fmt(v)} ${unit})`:'';
  if(g.target<=1&&!unit)return '';
  const measure=/^(m|s)(\s|$)|^%/.test(unit);
+ // (Which of a collect goal's values is still to get, once one is in: the user, Nov 27 2026, "let user know which
+ // direction wave they still havent done".)
+ const need=g.wants&&v>0?Object.entries(g.wants).filter(([token])=>!s?.tokens?.includes(token)).map(([,name])=>name):[];
+ if(need.length)return `(${fmt(Math.min(v,g.target))}/${fmt(g.target)} · need ${need.join(' and ')})`;
  return `(${fmt(Math.min(v,g.target))}/${fmt(g.target)}${measure?` ${unit}`:''})`;
 }
 /** The share of the target made, for the bar's progress line. */

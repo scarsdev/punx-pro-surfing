@@ -28,6 +28,7 @@ export interface TapeGoal {
  target:number;unit?:string;
  /** wave: the best single wave's value counts. collect: distinct values over the waves (both sides of the peak). */
  mode:'wave'|'collect';
+ /** A collect goal's values by name ('a right'), so the count can say which is still to get. */wants?:Readonly<Record<string,string>>;
  /** What a wave did toward it (ride-log.ts). */read?:(r:RideSummary)=>number|string;
  /** What a whole heat did toward it, read as the heat ends (a QS heat's result). */readHeat?:(h:HeatOutcome)=>number;
  /** Where the event finished, read as it completes (a CT stop's podium). */readEvent?:(e:EventOutcome)=>number;
@@ -110,7 +111,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'dbah-combo',label:'3-section combo: a move in three sections in a row, no fall',key:true,target:3,unit:'sections',mode:'wave',read:r=>r.sectionChain},
   // (However the wave ends: the user, Nov 27 2026, "most waves finish with user hitting sand or rocks rather than on feet.
   // Make it so they must travel 100m metres minimum to qualify"; the distance is said on the goal.)
-  {id:'dbah-sides',label:'Catch a left and a right on the split peak',button:'ride 100 m each way · steer left or right as you paddle in',target:2,unit:'ways',mode:'collect',read:r=>r.distance>=100?r.side:''},
+  {id:'dbah-sides',label:'Catch a left and a right on the split peak',button:'ride 100 m each way · steer left or right as you paddle in',target:2,unit:'ways',mode:'collect',wants:{left:'a left',right:'a right'},read:r=>r.distance>=100?r.side:''},
   {id:'dbah-indy',label:'Grab an Indy',button:'○ in the air',target:1,mode:'wave',read:r=>airs(r).some(m=>m.grabs.includes('indy'))?1:0},
   {id:'dbah-height',label:'Boost a 1.5 m air',hidden:true,riddle:"Leave the water by more than a grom stands tall",target:1.5,unit:'m',mode:'wave',read:r=>Math.max(0,...airs(r).map(m=>m.airHeight))},
  ],
