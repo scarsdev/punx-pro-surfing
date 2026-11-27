@@ -107,7 +107,8 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
  // The wedge: an A-frame over sand with an air section and a quick pocket tube.
  duranbah:[
   {id:'dbah-air',label:'First air: launch at the lip and land it',button:'✕ released at the lip',key:true,target:1,mode:'wave',read:r=>airs(r).length},
-  {id:'dbah-tube',label:'Get covered: ride the sandbank pocket and come out',key:true,target:1,mode:'wave',read:r=>r.tubes.length},
+  // (What counts is said on the goal: the user, Nov 27 2026, got barrelled and was not told why it did not tick.)
+  {id:'dbah-tube',label:'Get covered: ride the sandbank pocket and come out',button:'1.2 s under the lip, then out through the mouth on your feet',key:true,target:1,mode:'wave',read:r=>r.tubes.length},
   {id:'dbah-combo',label:'3-section combo: a move in three sections in a row, no fall',key:true,target:3,unit:'sections',mode:'wave',read:r=>r.sectionChain},
   // (However the wave ends: the user, Nov 27 2026, "most waves finish with user hitting sand or rocks rather than on feet.
   // Make it so they must travel 100m metres minimum to qualify"; the distance is said on the goal.)
