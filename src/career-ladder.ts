@@ -130,7 +130,8 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
  // The rock and the Superbank: a fast, wide opening tube behind the rock, then the sand point's turns and sections.
  snapper:[
   duel('snapper','snapper-local',true),
-  {id:'snapper-tube',label:'Hold a 3-second tube and come out',key:true,target:3,unit:'s',mode:'wave',read:r=>Math.max(0,...r.tubes.map(t=>t.time))},
+  // (Ten seconds: the user, Nov 27 2026, "snapper should be 10sec", Duranbah's being three.)
+  {id:'snapper-tube',label:'Hold a 10-second tube and come out',button:'out through the mouth on your feet',key:true,target:10,unit:'s',mode:'wave',read:r=>Math.max(0,...r.tubes.map(t=>t.time))},
   {id:'snapper-stall',label:'Stall for the tube: hold back in it, then come out',button:'pull back on the stick (S) in the tube',target:.6,unit:'s stalled',mode:'wave',read:r=>Math.max(0,...r.tubes.map(t=>t.stall))},
   {id:'snapper-backdoor',label:'Backdoor a section: drive in under its lip from behind the peak',target:1,mode:'wave',read:r=>r.tubes.some(t=>t.backdoor)?1:0},
   // (A rider left alone rides the point out: the goal is surfing it all the way.)
