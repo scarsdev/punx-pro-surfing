@@ -48,7 +48,9 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
  devStatsControl?:{get:()=>string;set:(value:string)=>void;options:readonly {value:string;label:string}[]},
  /** The ride's music source (player-music.ts): its AUDIO rows at the top of the tab, and its file pickers mounted in
   * this dialog (outside it the modal would make them inert). */
- musicControl?:{rows:readonly BmRow[];mount?:(root:HTMLElement)=>void}){
+ musicControl?:{rows:readonly BmRow[];mount?:(root:HTMLElement)=>void},
+ /** JUDGES' NOTES (judges-note.ts): the tip after each wave and the tricks list's REPEAT tags; and the bests' line. */
+ notesControl?:{get:()=>boolean;set:(on:boolean)=>void},bestsLine?:()=>string){
  const root=document.createElement('dialog');root.className='pause-lounge';root.setAttribute('aria-label','Pause menu');
  document.body.append(root);
  musicControl?.mount?.(root);
@@ -81,6 +83,8 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
   ...(devStatsControl?[{kind:'choice',id:'pause-dev-stats',label:'Dev · Stat Points',options:devStatsControl.options,get:devStatsControl.get,set:v=>devStatsControl.set(String(v)),def:'earned',help:'Dev server only. Ride with no stat points (a novice), 3 on every rating, or all 36, in place of your own: tricks, spin, lift, speed and grip all follow. Earned: your own.'} satisfies BmRow]:[]),
   ...(flowControl?[{kind:'choice',id:'pause-flow-difficulty',label:'Flow Meter',options:(['easy','medium','hard'] as const).map(d=>({value:d,label:d[0].toUpperCase()+d.slice(1)})),get:flowControl.get,set:v=>flowControl.set(v as FlowDifficulty),def:'easy',help:()=>`${FLOW_DIFFICULTY[flowControl.get()].label.toLowerCase().replace(/^./,c=>c.toUpperCase())}. How quickly the flow meter fills as you link moves, and how fast it cools.`} satisfies BmRow]:[]),
   ...(scoresControl?[{kind:'choice',id:'pause-scores',label:'Scores',options:[{value:true,label:'On'},{value:false,label:'Off · Just Surf'}],get:scoresControl.get,set:v=>scoresControl.set(!!v),def:true,help:'Turn off to just surf: no points, combos, judging or wave scores on screen. Your choice is remembered.'} satisfies BmRow]:[]),
+  ...(notesControl?[{kind:'choice',id:'pause-judges-notes',label:"Judges' Notes",options:ON_OFF,get:notesControl.get,set:v=>notesControl.set(!!v),def:true,help:'One line after each wave on why it scored what it did, and a REPEAT tag when you do the same kind of move again. Fewer notes as your career climbs. Your choice is remembered.'} satisfies BmRow]:[]),
+  ...(bestsLine?[{kind:'note',id:'pause-bests',text:bestsLine} satisfies BmRow]:[]),
   ...(replayControl?[{kind:'choice',id:'pause-super-air-replays',label:'Super Air Replays',options:ON_OFF,get:replayControl.get,set:v=>replayControl.set(!!v),def:true,help:'Automatically replay landed and wiped-out Super Air attempts. Your choice is remembered.'} satisfies BmRow]:[]),
   ...(outfitControl?[{kind:'choice',id:'pause-outfit',label:'Outfit',options:[{value:'tee',label:'Tee + Boardies'},{value:'boardshorts',label:'Boardies Only'}],get:outfitControl.get,set:v=>outfitControl.set(v as 'boardshorts'|'tee'),help:'What your surfer wears: a T-shirt over the boardshorts, or the boardshorts alone.'} satisfies BmRow]:[]),
  ];

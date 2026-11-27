@@ -71,6 +71,9 @@ export function createSurfComboHud(){
  let lastResult='',lastChainKey='',previousCount=0;
  const reduced=reducedMotionQuery;
  let entries=new Map<string,HTMLElement>();
+ // REPEAT (judges-note.ts repeatTags): a move whose kind has been done before on this wave, by the list's own key.
+ let repeats:ReadonlyMap<string,number>|undefined;
+ const tagRepeats=()=>{for(const [key,entry] of entries){const n=repeats?.get(key);if(n)entry.dataset.repeat=`REPEAT ×${n} · ADDS LITTLE`;else delete entry.dataset.repeat;}};
  // How long each move has been on the screen (s, not counting pauses): the newest hits at full size, then it shrinks
  // and fades the longer it stays, making room for the next (the user, Oct 26 2026: "have the newest move hit the screen
  // at current size and the longer it stays on screen the more it reduces and fades in size making room for the nexts
@@ -92,6 +95,8 @@ export function createSurfComboHud(){
   const wordWrap=document.createElement('span');wordWrap.className='combo-link-word-wrap';wordWrap.append(word,tier,grade,ghost,burst);entry.append(plus,wordWrap);
   return entry;};
  return {
+  /** The moves to tag REPEAT (none: no tags). */
+  setRepeats(tags:ReadonlyMap<string,number>|undefined){repeats=tags?.size?tags:undefined;tagRepeats();},
   update(score:SurfScoring,enabled:boolean,paused=false){
    // The LINK YOUR LINE panel stays off the screen (user, Oct 2026: "remove link your line from the screen to allow flow
    // meter more vertical space"), and with it the room the other HUD kept for it (body.surf-combos); the chain of
@@ -174,7 +179,7 @@ export function createSurfComboHud(){
      entry.querySelector<HTMLElement>('.combo-link-plus')!.hidden=i===0;
      next.set(key,entry);
     });
-    chainMoves.replaceChildren(...next.values(),...(lameEntry?[lameEntry]:[]));entries=next;lastChainKey=chainKey;
+    chainMoves.replaceChildren(...next.values(),...(lameEntry?[lameEntry]:[]));entries=next;lastChainKey=chainKey;tagRepeats();
     chain.setAttribute('aria-label',`Linked tricks: ${c.moves.join(' plus ')}`);
    }
    // Each move's size and fade by its age (held at full size for its hit, then down to 55% and 35% over 5 s), and no

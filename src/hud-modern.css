@@ -344,3 +344,7 @@ body #surf-combo-timer[data-holding=true] .ct-seg.on{filter:drop-shadow(0 0 5px 
 :where(html.motion-reduced) #boost-hud .boost-track::after{transition:none}
 @media(max-height:760px){#boost-hud#boost-hud .boost-keys{display:none}}
 @media(max-width:700px){#boost-hud#boost-hud#boost-hud{right:24px;bottom:112px;width:170px;transform:rotateZ(1.5deg)}#boost-hud#boost-hud #boost-label{font-size:16px}}
+
+/* REPEAT (judges-note.ts): on a move in the tricks list whose kind has already been done on this wave; the judges add
+   little for it. A small yellow tag after the name, in the stack tag's type. */
+body #surf-combo-chain .combo-link-entry[data-repeat]::after{content:attr(data-repeat);flex:none;align-self:center;padding:2px 7px;background:#ffe23d;color:#081a3d;font:900 calc(12px*var(--k,1))/1.2 system-ui,sans-serif;letter-spacing:.08em;white-space:nowrap;text-shadow:none}

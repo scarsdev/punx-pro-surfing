@@ -63,6 +63,8 @@ import {rivalTakesWave,nextRivalRide} from './surf-heat';
 import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,entryPeelDelay,takeoffSpotShift,calmTakeoffMiss,takeoffWindow,type PaddleEntry} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showScoreReveal} from './score-reveal';
+import {judgeSurfWave} from './surf-wave-judging';
+import {judgesNote,noteShown,noteLevel,repeatTags,bestCall,bestsLine,readJudgesNotes,saveJudgesNotes} from './judges-note';
 import {createScoreRevealAudio} from './score-reveal-audio';
 import {createContestScene} from './contest-scene';
 import {barrelEntryTime,hasBarrelLine} from './surf-barrel-line';
@@ -510,6 +512,8 @@ const freeSurfAirSpeedChoice=isFreeSurf&&!ladderVenue;
 // SCORES (free-surf-scores.ts): Free Surf may turn them off, wave after wave with nothing counting on screen.
 let freeSurfScores=freeSurfAirSpeedChoice?readFreeSurfScores(careerStorage):true;
 applyFreeSurfScores(freeSurfScores||!!wotd);
+// The judges' notes (judges-note.ts): on until switched off in the pause menu; Free Surf's waits for the paddle back out.
+let judgesNotes=readJudgesNotes(careerStorage),paddleNote:string|undefined;
 let airSpeed=(()=>{
  if(ladderTier)return AIR_SPEED_BY_TIER[ladderTier];
  if(freeSurfAirSpeedChoice)try{const v=Number(localStorage.getItem(FREE_SURF_AIR_SPEED_STORAGE));if(v>0)return nearestAirSpeed(v);}catch{/* no storage */}
@@ -3378,8 +3382,13 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
     ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
  collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepStatue(m,s);stepWildlife(m,s,dt,t);stepParkGaps(m,s,dt,scored);stepStack(m,s,scored);stepNominator(scored,isDynamic(m)?m.aerial:undefined);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
- scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
- if(highScoreWatch.check(surfScoring.total,eligibleSession()&&isFreeSurf)){actionAudio.newHighScore();earnBarrelRocket('high-score');}
+ // Bests beaten are called as it happens (judges-note.ts bestCall): the air and the tube as they bank, the wave as its
+ // points pass the old best.
+ {const was=scoringRecords.best,beaten=scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
+  if(freeSurfScores)for(const key of beaten)if(key!=='highestWave'){const call=bestCall(key,was[key],scoringRecords.best[key]);if(call)rideCall.show(call[0],call[1],'gap');}
+  if(highScoreWatch.check(surfScoring.total,eligibleSession()&&isFreeSurf)){actionAudio.newHighScore();earnBarrelRocket('high-score');const call=freeSurfScores&&bestCall('highestWave',was.highestWave,surfScoring.total);if(call)rideCall.show(call[0],call[1],'gap');}}
+ // REPEAT on a move in the tricks list whose kind has been done before on this wave (the judges add little for it).
+ if(scored.some(move=>move.status==='banked'))comboHud.setRepeats(judgesNotes?repeatTags(judgeSurfWave(surfScoring.judged)):undefined);
  for(const move of scored)if(move.status==='banked'&&move.kind==='air'){const look=playstylePresentation(settings.playstyle,move);stylePunch=Math.max(stylePunch,look.cameraPunch);}
  for(const move of scored)if(move.status==='banked'&&move.kind==='air'&&(move.rotation>=360||move.duration>=1.5))studio?.highlight({kind:'big-air',id:`${tubeRunId}:air:${move.id}`,label:move.name,eligible:eligibleSession()});
  if(isDynamic(m)&&m.barrel.lastExit&&m.barrel.lastExit.id!==tubeExitHandled){
@@ -3530,12 +3539,12 @@ function beginWaveCloseout(wipedOut=false,pullingOff=false){
  pullOff=undefined;pullOffNext=false;pullOffTaps.reset();pullOffHud.show(false,0);
  surfScoring.endSection(wipedOut);collectFlow();surfScoring.finishRide();scoringRecords.record([],surfScoring.total,eligibleSession()&&isFreeSurf);
  const result=competitionActive?submitCompetitionWave():waveSummary();
- if(!competitionActive)recordFinishedWave(result);
+ if(!competitionActive){recordFinishedWave(result);paddleNote=judgesNotes&&freeSurfScores?judgesNote(result.judging).text:undefined;}
  // (No wave score card with Free Surf's scores off: the next wave just rolls in.)
  // A heat wave: its score revealed over the whole screen (the user, Nov 25 2026: "use it for all other events"), the game
  // and the heat's clock stopped under it; leaving it, the wave's end plays on and he paddles back out. Not after the horn:
  // the heat's last wave goes to the judges on the beach (beginRideFinish).
- if(competitionActive&&!heat.finished&&heat.elapsed<HEAT_SECONDS){const score=result.judging.score;requestAnimationFrame(()=>{if(!scoreRevealOpen&&competitionActive)revealScore(score,()=>{if(paused)togglePause();});});}
+ if(competitionActive&&!heat.finished&&heat.elapsed<HEAT_SECONDS){const score=result.judging.score;const note=judgesNote(result.judging),told=judgesNotes&&noteShown(note,noteLevel(isTourMode||careerEventId?routeCircuit:undefined))?note.text:'';requestAnimationFrame(()=>{if(!scoreRevealOpen&&competitionActive)revealScore(score,()=>{if(paused)togglePause();},told);});}
  else if(competitionActive||freeSurfScores)previousWaveHud.show(competitionActive?heat.entrants[0].name:riderProfile(riderId).name,result.judging.score);
  if(wipedOut){clearRideKeys();praiseAudio.reset();
   // The eraser wipe; with the game's MOTION off, the fade to black.
@@ -3599,14 +3608,14 @@ if(import.meta.hot)import.meta.hot.dispose(()=>scoreRevealAudio.dispose());
 /** A heat wave's score, revealed over the whole screen (score-reveal.ts): the judges' scores, the wave score, where the
  * heat stands; the crowd answers it and the announcer reads it (score-reveal-audio.ts). The game is stopped under it
  * (the heat's clock with it) and its music plays on; `next` runs as the player leaves it. */
-function revealScore(score:number,next:()=>void){
+function revealScore(score:number,next:()=>void,note=''){
  if(!paused)togglePause();
  scoreRevealOpen=true;
  try{scoreRevealAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}
  const venue=isWavePool?'WAVE POOL':settings.profile?BREAK_NAMES[settings.profile.id].split(' · ')[0].toUpperCase():'';
  showScoreReveal(heat,score,()=>{scoreRevealOpen=false;scoreRevealAudio.stop();next();},
   {card:()=>{scoreRevealAudio.card();padHaptics.pulse('rhythm-hit');},score:excellent=>{scoreRevealAudio.score(score);padHaptics.pulse(excellent?'combo-complete':'rhythm-hit');}},
-  motionReduced(),venue?`PUNX PRO TOUR · ${venue}`:'PUNX PRO TOUR');
+  motionReduced(),venue?`PUNX PRO TOUR · ${venue}`:'PUNX PRO TOUR',note);
 }
 function beginRideFinish(preview=false){
  if(!surfMotion||!settings.profile||rideFinish.active||breakComplete||competitionActive&&!preview&&heat.elapsed<HEAT_SECONDS)return;
@@ -4167,7 +4176,9 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  if(sessionDesk?.heat?.status==='open'&&Date.now()<Date.parse(sessionDesk.heat.closesAt)&&withEntry&&!test){const own=sessionDesk.heat.standings.find(row=>row.player.id===sessionDesk!.playerId);asyncWaveNumber=Math.max(0,...(own?.waves.map(w=>w.waveNumber)??[]),...communityOutbox.items.filter(i=>i.kind==='heat'&&i.heatId===sessionDesk?.heat?.id).map(i=>i.kind==='heat'?i.payload.waveNumber:0),asyncWaveNumber)+1;}
  settings.conditions=normalizeSessionConditions({...sessionSetup.conditions,waveIndex:sessionDesk?.heat?Math.max(0,asyncWaveNumber-1):sessionWaveIndex++});settings.equipment=sessionSetup.board;settings.playstyle=sessionSetup.style;
  // Today's conditions (daily-forecast.ts): each wave takes the tide at its takeoff; the Wave of the Day its day's, held.
- {const today=todaysForecast();if(today){settings.conditions=wotd?wotd.conditions:forecastConditions(today,tideAt(today.breakId).level,settings.conditions.waveIndex);if(!forecastShown){forecastShown=true;showForecast(today);}}setForecastWind(today);}
+ {const today=todaysForecast();if(today){settings.conditions=wotd?wotd.conditions:forecastConditions(today,tideAt(today.breakId).level,settings.conditions.waveIndex);if(!forecastShown){forecastShown=true;showForecast(today);paddleNote=undefined;}}setForecastWind(today);}
+ // The last wave's judges' note, bottom centre as he paddles back out (Free Surf has no score board to carry it).
+ if(paddleNote&&cornerLogo&&judgesNotes&&freeSurfScores)cornerLogo.setConditions(["JUDGES' NOTE",paddleNote.toUpperCase()],9);paddleNote=undefined;
  Object.assign(settings,resolveSessionWaveSettings(settings));
  // Each wave rolls its own racing / fat sections (demo rides stay authored-only).
  // A fresh wave on every takeoff (user): truly random in free surf and the
@@ -4205,7 +4216,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  // The safety ski starts this wave out the back, not racing over past him from where the last one left it; and this
  // wave's heckle from its lifeguard is rolled (surf-crew.ts CREW.heckle: Snapper's more).
  crew.reset(settings.profile?.id);
- surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);broadcastDirector.reset();beachSpotHeld=beachSpotSearchedAt=filmerStand=undefined;filmerLooked=-Infinity;
+ surfScoring.reset();comboHud.setRepeats(undefined);landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);broadcastDirector.reset();beachSpotHeld=beachSpotSearchedAt=filmerStand=undefined;filmerLooked=-Infinity;
  carveTime.reset();scriptedCircleHeld=false;
  rideAudio.reset();actionAudio.reset(true);if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
  boostPreview=0;
@@ -5453,7 +5464,8 @@ pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()
  {get:()=>flyLook,set:setFlyLook},
  import.meta.env.DEV?{get:()=>devStats,set:v=>{devStats=v in DEV_STAT_PRESETS?v as DevStats:'earned';try{localStorage.setItem(DEV_STATS_STORAGE,devStats);}catch{}applyRiderUpgrades();},
   options:[{value:'earned',label:'Earned'},{value:'none',label:'None · Novice'},{value:'half',label:'Half · 18'},{value:'max',label:'Maxed · 36'}]}:undefined,
-  playerMusic);
+  playerMusic,
+ {get:()=>judgesNotes,set:on=>{judgesNotes=on;saveJudgesNotes(on,careerStorage);if(!on){paddleNote=undefined;comboHud.setRepeats(undefined);}}},()=>bestsLine(scoringRecords.best));
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;

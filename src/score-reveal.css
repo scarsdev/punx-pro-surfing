@@ -76,3 +76,8 @@
 /* An interference (surf-heat.ts interferencePenalty): the second wave's box shows what counts; a line under the surfer says why. */
 #score-reveal .sr-standings small i[data-penalty=true]{background:#ffe23d;color:#081a3d}
 #score-reveal .sr-standings li.sr-penalty{display:block;padding:4px 12px;border-left:14px solid #ffe23d;background:#ffe23d;color:#081a3d;font-weight:700;font-size:11px;letter-spacing:.14em}
+
+/* The judges' note (judges-note.ts): one line on why, shown with the heat board, after the score has landed. */
+#score-reveal .sr-note{display:flex;align-items:center;gap:14px;margin:0;padding:9px 16px;background:#081a3df2;border-left:14px solid #2bb6e6;font-weight:700;font-size:clamp(14px,2.1vh,18px);letter-spacing:.02em;opacity:0;transform:translateY(10px);transition:.3s}
+#score-reveal .sr-note small{flex:none;font-size:clamp(10px,1.4vh,12px);color:#7fe9f2}
+#score-reveal[data-stage=rival] .sr-note,#score-reveal[data-stage=done] .sr-note{opacity:1;transform:none}

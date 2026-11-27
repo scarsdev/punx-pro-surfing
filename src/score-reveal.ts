@@ -47,7 +47,7 @@ export function scoreRevealText(heat:HeatState,score:number){
 }
 
 /** `event`: the broadcast's top line ('WAVE POOL · ROUND ONE'). */
-export function showScoreReveal(heat:HeatState,score:number,next:()=>void,cues:ScoreRevealCues={},instant=false,event=''){
+export function showScoreReveal(heat:HeatState,score:number,next:()=>void,cues:ScoreRevealCues={},instant=false,event='',note=''){
  document.getElementById('score-reveal')?.remove();
  const T=SCORE_REVEAL,text=scoreRevealText(heat,score),snap=heatStandings(heat);
  const me=heat.entrants[0],rival=heat.entrants[1],wave=me.waves.at(-1),answer=heat.runs?rival?.waves.find(w=>w.number===wave?.number):undefined;
@@ -80,6 +80,8 @@ export function showScoreReveal(heat:HeatState,score:number,next:()=>void,cues:S
  }
  const versus=el('p','sr-versus','',board);
  if(answer){el('span','',`${rival.name.toUpperCase()} · WAVE ${answer.number}`,versus);el('b','',answer.score.toFixed(2),versus);}
+ // The judges' note (judges-note.ts): why the wave scored what it did, once the scores are up.
+ if(note){const line=el('p','sr-note','',board);el('small','',"JUDGES' NOTE",line);el('span','',note,line);}
  const foot=el('div','sr-foot','',board),standing=el('p','sr-standing',text.standing,foot);standing.dataset.won=String(heat.finished&&text.won);
  const button=el('button','sr-next',text.next,foot);button.type='button';
  document.body.append(root);
